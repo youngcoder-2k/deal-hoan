@@ -148,14 +148,24 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { orderId, orderIds, platform = "Shopee", status, note } = body;
+    const { orderId, orderIds, items, platform = "Shopee", status, note } = body;
+
+    const itemPairs: Array<{ orderId: string; platform?: string }> = Array.isArray(items)
+      ? items
+          .map((it: { orderId?: unknown; platform?: unknown }) => ({
+            orderId: String(it?.orderId || "").trim(),
+            platform: typeof it?.platform === "string" && it.platform.trim() ? it.platform.trim() : undefined,
+          }))
+          .filter((it) => Boolean(it.orderId))
+      : [];
 
     const targetIds: string[] = Array.from(
-      new Set(
-        (Array.isArray(orderIds) ? orderIds : orderId ? [orderId] : [])
+      new Set([
+        ...(Array.isArray(orderIds) ? orderIds : orderId ? [orderId] : [])
           .map((id) => String(id || "").trim())
-          .filter(Boolean)
-      )
+          .filter(Boolean),
+        ...itemPairs.map((it) => it.orderId),
+      ])
     );
 
     if (targetIds.length === 0 || !status) {
@@ -167,13 +177,32 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Chưa cấu hình kết nối cơ sở dữ liệu." }, { status: 500 });
     }
 
-    const { data: existingRows, error: fetchError } = await db
+    let query = db
       .from("cashback_orders")
-      .select("user_id,order_id,order_value,commission_amount,cashback_amount,note")
-      .in("order_id", targetIds)
-      .eq("platform", platform);
+      .select("user_id,order_id,platform,order_value,commission_amount,cashback_amount,note")
+      .in("order_id", targetIds);
 
-    if (fetchError || !existingRows || existingRows.length === 0) {
+    const filterSinglePlatform =
+      itemPairs.length === 0 &&
+      typeof platform === "string" &&
+      platform.trim() !== "" &&
+      platform.trim().toLowerCase() !== "all";
+    if (filterSinglePlatform) {
+      query = query.eq("platform", platform.trim());
+    }
+
+    const { data: rawRows, error: fetchError } = await query;
+    const allowedPairSet =
+      itemPairs.length > 0
+        ? new Set(itemPairs.map((it) => `${it.platform || ""}:${it.orderId.toUpperCase()}`))
+        : null;
+    const existingRows = (rawRows || []).filter((row) => {
+      if (!allowedPairSet) return true;
+      const oid = String(row.order_id || "").trim().toUpperCase();
+      return allowedPairSet.has(`${row.platform || ""}:${oid}`) || allowedPairSet.has(`:${oid}`);
+    });
+
+    if (fetchError || existingRows.length === 0) {
       return NextResponse.json({ error: "Chưa tìm thấy đơn hàng cần cập nhật." }, { status: 404 });
     }
 
@@ -181,9 +210,11 @@ export async function PATCH(request: NextRequest) {
     const failedOrders: Array<{ orderId: string; error: string }> = [];
 
     for (const row of existingRows) {
+      const rowPlatform =
+        (row.platform as "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada") || "Shopee";
       const defaultNote =
         status === "completed"
-          ? "Admin duyệt giải ngân Shopee"
+          ? `Admin duyệt giải ngân ${rowPlatform}`
           : `Admin cập nhật trạng thái sang ${status}`;
       const finalNote =
         status === "completed"
@@ -194,7 +225,7 @@ export async function PATCH(request: NextRequest) {
       const result = await recordCashbackOrder({
         userId: row.user_id,
         orderId: row.order_id,
-        platform,
+        platform: rowPlatform,
         orderValue: Number(row.order_value) || 0,
         ...(Number.isSafeInteger(comm) && comm >= 0 ? { commissionAmount: comm } : {}),
         status,

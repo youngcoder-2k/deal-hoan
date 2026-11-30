@@ -28,17 +28,21 @@ export async function GET(request: NextRequest) {
       const { data } = await supabaseAdmin
         .from("cashback_orders")
         .select("*")
-        .eq("platform", "Shopee")
         .order("ordered_at", { ascending: false })
-        .limit(200);
+        .limit(300);
 
       const { isSyntheticTestOrder } = await import("@/lib/deals/shopee-import");
-      const seenOrderIds = new Set<string>();
+      const seenKeys = new Set<string>();
       recentOrders = (data || []).filter((o: Record<string, unknown>) => {
         if (isSyntheticTestOrder(o)) return false;
+        const comm = Number(o.commission_amount) || 0;
+        const cash = Number(o.cashback_amount) || 0;
+        if (comm <= 0 && cash <= 0) return false;
         const normId = String(o.order_id || "").trim().toUpperCase();
-        if (!normId || seenOrderIds.has(normId)) return false;
-        seenOrderIds.add(normId);
+        const plat = String(o.platform || "Shopee").trim();
+        const dedupKey = `${plat}:${normId}`;
+        if (!normId || seenKeys.has(dedupKey)) return false;
+        seenKeys.add(dedupKey);
         return true;
       });
     }

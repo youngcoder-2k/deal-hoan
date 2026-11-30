@@ -1,5 +1,6 @@
 export interface PayoutOrderCandidate {
   orderId: string;
+  platform?: "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada" | string;
   userId?: string;
   subId?: string;
   productName?: string;
@@ -163,6 +164,7 @@ export function reconcilePayoutOrders(
     }
 
     const comm = Math.round(Number(ord.commissionAmount) || 0);
+    if (comm <= 0) continue;
     const netComm = Math.round(comm * 0.89);
     const cashback = Math.round(netComm * userPercent);
     const profit = Math.max(0, netComm - cashback);

@@ -265,6 +265,7 @@ export default function AdminUsersClient({
   const [lastSyncResult, setLastSyncResult] = useState<string | null>(null);
   const [recentSyncedOrders, setRecentSyncedOrders] = useState<Array<{
     orderId: string;
+    platform: "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada";
     subId: string;
     userId: string;
     productName: string;
@@ -280,19 +281,24 @@ export default function AdminUsersClient({
   const [payoutFromDate, setPayoutFromDate] = useState("");
   const [payoutToDate, setPayoutToDate] = useState("");
   const [payoutDateField, setPayoutDateField] = useState<"completedAt" | "orderedAt">("completedAt");
+  const [platformFilter, setPlatformFilter] = useState<"all" | "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada">("all");
   const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "pending" | "completed" | "rejected">("all");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSettlingOrders, setIsSettlingOrders] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
 
-  // Lọc sạch các đơn demo/test giả lập và khử trùng lặp theo Mã đơn Shopee
+  // Lọc sạch đơn test giả lập, bỏ các đơn 0đ (không phát sinh hoa hồng/tiền hoàn) và khử trùng theo (sàn + mã đơn)
   const filteredRecentSyncedOrders = useMemo(() => {
     const dedupMap = new Map<string, (typeof recentSyncedOrders)[number]>();
     for (const ord of recentSyncedOrders) {
       if (isSyntheticTestOrder(ord)) continue;
-      const key = String(ord.orderId || "").trim().toUpperCase();
-      if (key && !dedupMap.has(key)) {
-        dedupMap.set(key, ord);
+      const comm = Number(ord.commissionAmount) || 0;
+      const cash = Number(ord.cashbackAmount) || 0;
+      if (comm <= 0 && cash <= 0) continue;
+      const plat = ord.platform || "Shopee";
+      const key = `${plat}:${String(ord.orderId || "").trim().toUpperCase()}`;
+      if (ord.orderId && !dedupMap.has(key)) {
+        dedupMap.set(key, { ...ord, platform: plat });
       }
     }
     return Array.from(dedupMap.values()).sort((a, b) => {
@@ -302,9 +308,14 @@ export default function AdminUsersClient({
     });
   }, [recentSyncedOrders]);
 
+  const platformScopedOrders = useMemo(() => {
+    if (platformFilter === "all") return filteredRecentSyncedOrders;
+    return filteredRecentSyncedOrders.filter((ord) => ord.platform === platformFilter);
+  }, [filteredRecentSyncedOrders, platformFilter]);
+
   // Tính toán số dư tổng của hệ thống DealHoàn và khoản DealHoàn nhận lại sau đối soát
   const financialStats = useMemo(() => {
-    const orders = filteredRecentSyncedOrders;
+    const orders = platformScopedOrders;
     const userPercent = (boosterSettings.userCashbackPercent ?? 88) / 100;
     let totalCommission = 0;
     let completedCommission = 0;
@@ -332,11 +343,11 @@ export default function AdminUsersClient({
           pendingCustomerCashback += cash;
         }
       }
-    } else {
-      totalCommission = stats.totalCommission || 173000;
+    } else if (platformFilter === "all") {
+      totalCommission = stats.totalCommission || 0;
       totalNetCommission = Math.round(totalCommission * 0.89);
-      completedCommission = stats.totalCompletedCommission || 100433;
-      pendingCommission = stats.totalPendingCommission || 72567;
+      completedCommission = stats.totalCompletedCommission || 0;
+      pendingCommission = stats.totalPendingCommission || 0;
       totalCustomerCashback = Math.round(totalNetCommission * userPercent);
       completedCustomerCashback = Math.round((stats.totalBalance || 0) * 0.89);
       pendingCustomerCashback = Math.round((stats.totalPendingBalance || 0) * 0.89);
@@ -350,7 +361,7 @@ export default function AdminUsersClient({
     const totalWithdrawn = stats.totalWithdrawn || 0;
 
     // Số dư quỹ tiền thực tế của hệ thống DealHoàn:
-    // Tiền sàn Shopee thanh toán - Tiền DealHoàn đã chi trả rút
+    // Tiền sàn thanh toán - Tiền DealHoàn đã chi trả rút
     const systemCashBalance = Math.round(completedCommission * 0.89) - totalWithdrawn;
     const systemNetReserve = systemCashBalance - (stats.totalBalance || 0);
 
@@ -373,11 +384,11 @@ export default function AdminUsersClient({
       systemCashBalance,
       systemNetReserve,
     };
-  }, [filteredRecentSyncedOrders, stats, boosterSettings.userCashbackPercent]);
+  }, [platformScopedOrders, platformFilter, stats, boosterSettings.userCashbackPercent]);
 
-  // Danh sách đơn đã lọc theo trạng thái & khoảng ngày đối soát
+  // Danh sách đơn đã lọc theo sàn, trạng thái & khoảng ngày đối soát
   const displayedSyncedOrders = useMemo(() => {
-    return filteredRecentSyncedOrders.filter((ord) => {
+    return platformScopedOrders.filter((ord) => {
       if (orderStatusFilter !== "all" && ord.status !== orderStatusFilter) return false;
       if (payoutFromDate || payoutToDate) {
         const key =
@@ -390,13 +401,13 @@ export default function AdminUsersClient({
       }
       return true;
     });
-  }, [filteredRecentSyncedOrders, orderStatusFilter, payoutFromDate, payoutToDate, payoutDateField]);
+  }, [platformScopedOrders, orderStatusFilter, payoutFromDate, payoutToDate, payoutDateField]);
 
-  // Tổng hợp tiền khả dụng theo từng user cho đợt giải ngân đang chọn (ưu tiên checkbox tay nếu có, ngược lại theo bộ lọc ngày)
+  // Tổng hợp tiền khả dụng theo từng user cho đợt giải ngân đang chọn (ưu tiên checkbox tay nếu có, ngược lại theo bộ lọc sàn & ngày)
   const payoutReconciliation = useMemo(() => {
     const selectedSet = new Set(selectedOrderIds.map((id) => id.trim().toUpperCase()));
     if (selectedSet.size > 0) {
-      const manualPool = filteredRecentSyncedOrders.filter((ord) =>
+      const manualPool = platformScopedOrders.filter((ord) =>
         selectedSet.has(String(ord.orderId || "").trim().toUpperCase())
       );
       return reconcilePayoutOrders(manualPool, {
@@ -404,7 +415,7 @@ export default function AdminUsersClient({
         onlyPending: true,
       });
     }
-    return reconcilePayoutOrders(filteredRecentSyncedOrders, {
+    return reconcilePayoutOrders(platformScopedOrders, {
       userCashbackPercent: boosterSettings.userCashbackPercent,
       fromDate: payoutFromDate,
       toDate: payoutToDate,
@@ -412,7 +423,7 @@ export default function AdminUsersClient({
       onlyPending: true,
     });
   }, [
-    filteredRecentSyncedOrders,
+    platformScopedOrders,
     selectedOrderIds,
     boosterSettings.userCashbackPercent,
     payoutFromDate,
@@ -658,12 +669,14 @@ export default function AdminUsersClient({
         setRecentSyncedOrders((prev) => {
           const merged = new Map<string, (typeof prev)[number]>();
           for (const o of allSyncedOrders) {
-            const key = String(o.orderId || "").trim().toUpperCase();
-            if (key) merged.set(key, o as (typeof prev)[number]);
+            const plat = (o.platform as "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada") || "Shopee";
+            const key = `${plat}:${String(o.orderId || "").trim().toUpperCase()}`;
+            if (o.orderId) merged.set(key, { ...(o as (typeof prev)[number]), platform: plat });
           }
           for (const o of prev) {
-            const key = String(o.orderId || "").trim().toUpperCase();
-            if (key && !merged.has(key)) merged.set(key, o);
+            const plat = o.platform || "Shopee";
+            const key = `${plat}:${String(o.orderId || "").trim().toUpperCase()}`;
+            if (o.orderId && !merged.has(key)) merged.set(key, o);
           }
           return Array.from(merged.values());
         });
@@ -707,10 +720,11 @@ export default function AdminUsersClient({
           setLastSyncAt(data.config.lastSyncAt || null);
           setLastSyncResult(data.config.lastSyncResult || null);
         }
-        if (Array.isArray(data.recentOrders) && data.recentOrders.length > 0) {
+        if (Array.isArray(data.recentOrders)) {
           setRecentSyncedOrders(
             data.recentOrders.map((o: any) => ({
               orderId: o.order_id || o.orderId,
+              platform: (o.platform || "Shopee") as "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada",
               subId: o.sub_id || o.subId,
               userId: o.user_id || o.userId,
               productName: o.product_name || o.productName,
@@ -1555,10 +1569,11 @@ export default function AdminUsersClient({
     }
   };
 
-  // Hàm dùng chung gọi PATCH /api/admin/orders cho 1 đơn hoặc hàng loạt
+  // Hàm dùng chung gọi PATCH /api/admin/orders cho 1 đơn hoặc hàng loạt (hỗ trợ đa sàn)
   const patchOrderStatuses = async (params: {
     orderIds: string[];
     platform: string;
+    items?: Array<{ orderId: string; platform: string }>;
     status: "pending" | "completed" | "rejected";
     note: string;
     successMessage: string;
@@ -1572,6 +1587,7 @@ export default function AdminUsersClient({
       body: JSON.stringify({
         orderIds: cleanIds,
         platform: params.platform,
+        ...(params.items && params.items.length > 0 ? { items: params.items } : {}),
         status: params.status,
         note: params.note,
       }),
@@ -1618,15 +1634,15 @@ export default function AdminUsersClient({
     try {
       const note =
         newStatus === "completed"
-          ? "Admin duyệt giải ngân Shopee"
+          ? `Admin duyệt giải ngân ${platform}`
           : newStatus === "pending"
-          ? "Admin chuyển về Chờ duyệt (đối soát T+15)"
+          ? "Admin chuyển về Chờ duyệt"
           : "Admin từ chối đơn hàng";
       const successMessage =
         newStatus === "completed"
           ? `✅ Đã duyệt khả dụng đơn ${orderId}!`
           : newStatus === "pending"
-          ? `⏱️ Đã chuyển đơn ${orderId} về Chờ duyệt (T+15)!`
+          ? `⏱️ Đã chuyển đơn ${orderId} về Chờ duyệt!`
           : `❌ Đã từ chối đơn ${orderId}!`;
       await patchOrderStatuses({ orderIds: [orderId], platform, status: newStatus, note, successMessage });
     } catch {
@@ -1636,19 +1652,22 @@ export default function AdminUsersClient({
     }
   };
 
-  // Duyệt hàng loạt các đơn đã đối soát Shopee chuyển khoản -> cộng tiền khả dụng cho user
+  // Duyệt hàng loạt các đơn đã đối soát (đa sàn) -> cộng tiền khả dụng cho user
   const handleBatchSettleOrders = async () => {
-    const targetIds = payoutReconciliation.orders.map((o) => o.orderId).filter(Boolean);
-    if (targetIds.length === 0) return;
+    const targetItems = payoutReconciliation.orders
+      .filter((o) => Boolean(o.orderId))
+      .map((o) => ({ orderId: o.orderId, platform: o.platform || "Shopee" }));
+    if (targetItems.length === 0) return;
 
     setIsSettlingOrders(true);
     try {
       await patchOrderStatuses({
-        orderIds: targetIds,
-        platform: "Shopee",
+        orderIds: targetItems.map((i) => i.orderId),
+        items: targetItems,
+        platform: "all",
         status: "completed",
-        note: "Admin duyệt giải ngân Shopee",
-        successMessage: `✅ Đã duyệt khả dụng ${targetIds.length} đơn (+${formatVnd(payoutReconciliation.totalUserCashback)})!`,
+        note: "Admin duyệt giải ngân",
+        successMessage: `✅ Đã duyệt khả dụng ${targetItems.length} đơn (+${formatVnd(payoutReconciliation.totalUserCashback)})!`,
       });
     } catch {
       showToast("⚠️ Lỗi kết nối khi duyệt giải ngân hàng loạt");
@@ -2850,6 +2869,7 @@ export default function AdminUsersClient({
                             success: true,
                             message: `TikTok Shop: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
                           });
+                          void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
                         } else {
                           setTikTokSyncResult({
                             success: false,
@@ -2902,6 +2922,7 @@ export default function AdminUsersClient({
                             success: true,
                             message: `Lazada: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
                           });
+                          void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
                         } else {
                           setLazadaSyncResult({
                             success: false,
@@ -3001,14 +3022,14 @@ export default function AdminUsersClient({
               )}
             </div>
 
-            {/* Thống kê nhanh hoa hồng và DealHoàn nhận lại từ các đơn đã ghi nhận */}
+            {/* Thống kê nhanh hoa hồng và DealHoàn nhận lại từ tất cả sàn (đã lọc bỏ đơn 0đ) */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
-                <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng Shopee</span>
+                <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng</span>
                 <div className="text-xl font-black text-stone-900 mt-1">{formatVnd(financialStats.totalCommission)}</div>
               </div>
               <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 shadow-xs">
-                <span className="text-xs font-semibold text-stone-600">Shopee thực chuyển</span>
+                <span className="text-xs font-semibold text-stone-600">Thực nhận sau thuế</span>
                 <div className="text-xl font-black text-stone-800 mt-1">{formatVnd(financialStats.totalNetCommission)}</div>
               </div>
               <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
@@ -3024,13 +3045,13 @@ export default function AdminUsersClient({
               </div>
             </div>
 
-            {/* 2. ĐỐI SOÁT GIẢI NGÂN SHOPEE (CHỜ DUYỆT -> KHẢ DỤNG) */}
+            {/* 2. ĐỐI SOÁT GIẢI NGÂN ĐA SÀN (CHỜ DUYỆT -> KHẢ DỤNG) */}
             <div className="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm flex flex-col gap-4">
               <div className="flex items-start justify-between flex-wrap gap-3">
                 <div>
                   <h4 className="text-base font-bold text-stone-900 m-0 flex items-center gap-2">
                     <HandCoins size={20} weight="bold" className="text-emerald-600" />
-                    <span>Đối Soát Giải Ngân Shopee (Chờ duyệt → Khả dụng)</span>
+                    <span>Đối Soát Giải Ngân (Chờ duyệt → Khả dụng)</span>
                   </h4>
                 </div>
                 {selectedOrderIds.length > 0 && (
@@ -3044,8 +3065,25 @@ export default function AdminUsersClient({
                 )}
               </div>
 
-              {/* Bộ lọc ngày đối soát & trạng thái */}
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5 items-end bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+              {/* Bộ lọc sàn, ngày đối soát & trạng thái */}
+              <div className="grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+                <div>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Sàn</label>
+                  <select
+                    value={platformFilter}
+                    onChange={(e) => {
+                      setPlatformFilter(e.target.value as "all" | "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada");
+                      setSelectedOrderIds([]);
+                    }}
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg font-semibold text-stone-800"
+                  >
+                    <option value="all">Tất cả sàn</option>
+                    <option value="Shopee">Shopee</option>
+                    <option value="ShopeeFood">ShopeeFood</option>
+                    <option value="TikTok Shop">TikTok Shop</option>
+                    <option value="Lazada">Lazada</option>
+                  </select>
+                </div>
                 <div>
                   <label className="block text-[11px] font-bold text-stone-600 mb-1">Kiểu lọc ngày</label>
                   <select
@@ -3053,7 +3091,7 @@ export default function AdminUsersClient({
                     onChange={(e) => setPayoutDateField(e.target.value as "completedAt" | "orderedAt")}
                     className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg font-semibold text-stone-800"
                   >
-                    <option value="completedAt">Ngày hoàn thành Shopee</option>
+                    <option value="completedAt">Ngày hoàn thành</option>
                     <option value="orderedAt">Ngày đặt hàng</option>
                   </select>
                 </div>
@@ -3076,7 +3114,7 @@ export default function AdminUsersClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Trạng thái bảng dưới</label>
+                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Trạng thái</label>
                   <select
                     value={orderStatusFilter}
                     onChange={(e) => setOrderStatusFilter(e.target.value as "all" | "pending" | "completed" | "rejected")}
@@ -3092,6 +3130,7 @@ export default function AdminUsersClient({
                   <button
                     type="button"
                     onClick={() => {
+                      setPlatformFilter("all");
                       setPayoutFromDate("");
                       setPayoutToDate("");
                       setOrderStatusFilter("all");
@@ -3174,12 +3213,12 @@ export default function AdminUsersClient({
               )}
             </div>
 
-            {/* 3. BẢNG ĐƠN HÀNG SHOPEE ĐÃ GHI NHẬN (TRUNG TÂM) */}
+            {/* 3. BẢNG ĐƠN HÀNG ĐA SÀN ĐÃ GHI NHẬN (ĐÃ LỌC BỎ ĐƠN 0Đ) */}
             <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm flex flex-col gap-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h4 className="text-base font-bold text-stone-900 m-0 flex items-center gap-2">
                   <Receipt size={20} weight="bold" className="text-orange-600" />
-                  <span>Danh Sách Đơn Hàng Shopee Đã Ghi Nhận ({displayedSyncedOrders.length}/{filteredRecentSyncedOrders.length})</span>
+                  <span>Danh Sách Đơn Hàng Đã Ghi Nhận ({displayedSyncedOrders.length}/{platformScopedOrders.length})</span>
                 </h4>
                 <button
                   type="button"
@@ -3187,7 +3226,7 @@ export default function AdminUsersClient({
                   className="text-xs bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold px-3 py-1.5 rounded-xl transition-colors flex items-center gap-1.5"
                 >
                   <ArrowClockwise size={14} weight="bold" />
-                  <span>Làm mới danh sách</span>
+                  <span>Làm mới</span>
                 </button>
               </div>
 
@@ -3198,7 +3237,7 @@ export default function AdminUsersClient({
                 </div>
               ) : (
                 <div className="table-responsive">
-                  <table className="admin-data-table" aria-label="Danh sách đơn hàng Shopee">
+                  <table className="admin-data-table" aria-label="Danh sách đơn hàng đa sàn">
                     <thead>
                       <tr>
                         <th className="w-8 text-center">
@@ -3224,11 +3263,12 @@ export default function AdminUsersClient({
                             }}
                           />
                         </th>
-                        <th>Mã đơn Shopee</th>
+                        <th>Sàn</th>
+                        <th>Mã đơn</th>
                         <th>Thành viên</th>
-                        <th className="text-right">Hoa hồng Shopee</th>
+                        <th className="text-right">Hoa hồng</th>
                         <th className="text-right">Tiền hoàn</th>
-                        <th className="text-center">HT Shopee</th>
+                        <th className="text-center">Hoàn thành</th>
                         <th className="text-center">Trạng thái</th>
                         <th className="text-right">Thời gian đặt</th>
                         <th className="text-right">Thao tác</th>
@@ -3240,13 +3280,21 @@ export default function AdminUsersClient({
                         const userPercent = (boosterSettings.userCashbackPercent ?? 88) / 100;
                         const comm = Number(ord.commissionAmount) || 0;
                         const netComm = Math.round(comm * 0.89);
-                        // Tiền hoàn thực tế chuẩn xác sau khi đã trừ 11% thuế & phí sàn
                         const customerCashback = Math.round(netComm * userPercent);
                         const completedLabel = extractShopeeCompletedLabel(ord);
                         const isChecked = selectedOrderIds.includes(ord.orderId);
+                        const plat = ord.platform || "Shopee";
+                        const platBadgeClass =
+                          plat === "TikTok Shop"
+                            ? "bg-stone-900 text-white"
+                            : plat === "Lazada"
+                            ? "bg-indigo-100 text-indigo-800"
+                            : plat === "ShopeeFood"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-orange-100 text-orange-800";
 
                         return (
-                          <tr key={ord.orderId || idx} className={`admin-table-row ${isChecked ? "bg-emerald-50/40" : ""}`}>
+                          <tr key={`${plat}-${ord.orderId || idx}`} className={`admin-table-row ${isChecked ? "bg-emerald-50/40" : ""}`}>
                             <td className="text-center">
                               {ord.status === "pending" && (
                                 <input
@@ -3256,6 +3304,11 @@ export default function AdminUsersClient({
                                   onChange={() => toggleOrderSelection(ord.orderId)}
                                 />
                               )}
+                            </td>
+                            <td className="whitespace-nowrap">
+                              <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${platBadgeClass}`}>
+                                {plat}
+                              </span>
                             </td>
                             <td className="font-mono text-xs font-bold text-stone-900">{ord.orderId}</td>
                             <td>
@@ -3302,7 +3355,7 @@ export default function AdminUsersClient({
                                 <button
                                   type="button"
                                   disabled={updatingOrderId === ord.orderId || isSettlingOrders}
-                                  onClick={() => handleUpdateOrderStatus(ord.orderId, "Shopee", "completed")}
+                                  onClick={() => handleUpdateOrderStatus(ord.orderId, plat, "completed")}
                                   className="btn-approve-mini inline-flex items-center gap-1 disabled:opacity-50"
                                   title="Duyệt cộng tiền khả dụng cho thành viên ngay"
                                 >
