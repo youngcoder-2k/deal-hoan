@@ -289,5 +289,6 @@ test("syncRioHubOrders parses exact live RioHub schema (est_commission, commissi
   assert.equal(recorded[0].status, "pending");
   assert.equal(recorded[0].orderedAt, "2026-11-29T11:53:53.000Z");
   assert.equal(riohub.parseRioHubOrderStatus({ status: 1, settlement_status: "SETTLED", fully_refunded: 0 }), "completed");
+  assert.equal(riohub.parseRioHubOrderStatus({ settlement_status: "To-SETTLE", fully_refunded: 0 }), "pending");
   assert.equal(riohub.parseRioHubOrderStatus({ status: 1, settlement_status: "AWAITING PAYMENT", fully_refunded: 1 }), "rejected");
 });

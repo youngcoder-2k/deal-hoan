@@ -532,6 +532,8 @@ export function parseRioHubOrderStatus(
     "pending",
     "unpaid",
     "awaiting_payment",
+    "awaiting_settlement",
+    "to_settle",
     "awaiting_shipment",
     "awaiting_collection",
     "in_transit",

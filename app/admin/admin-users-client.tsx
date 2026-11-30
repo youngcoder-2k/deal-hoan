@@ -2891,7 +2891,7 @@ export default function AdminUsersClient({
                     if (res.ok && data.success) {
                       setLazadaSyncResult({
                         success: true,
-                        message: `Đã quét ${data.scanned ?? 0} đơn Lazada (${data.dateStart} → ${data.dateEnd}) · Ghi nhận ${data.processed ?? 0} đơn · Chưa khớp user: ${data.unmatched ?? 0}.`,
+                        message: `Đã quét ${data.scanned ?? 0} đơn Lazada (${data.dateStart} → ${data.dateEnd}) · Đã khớp ví khách: ${data.processed ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` · Thiếu mã khách: ${data.unmatched} đơn` : " (khớp đủ 100%)"}.`,
                       });
                     } else {
                       setLazadaSyncResult({
@@ -2963,7 +2963,7 @@ export default function AdminUsersClient({
                     if (res.ok && data.success) {
                       setTikTokSyncResult({
                         success: true,
-                        message: `Đã quét ${data.scanned ?? 0} đơn TikTok Shop (@${data.creatorUsername || ""}) · Ghi nhận ${data.processed ?? 0} đơn · Chưa khớp user: ${data.unmatched ?? 0}.`,
+                        message: `Đã quét ${data.scanned ?? 0} đơn TikTok Shop (@${data.creatorUsername || ""}) · Đã khớp ví khách: ${data.processed ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` · Thiếu mã khách: ${data.unmatched} đơn` : " (khớp đủ 100%)"}.`,
                       });
                     } else {
                       setTikTokSyncResult({
