@@ -2797,7 +2797,30 @@ export default function AdminUsersClient({
 
         {(activeTab === "sync" || activeTab === "import") && (
           <section className="admin-import-container flex flex-col gap-4">
-            {/* 1. THANH ĐỒNG BỘ GỌN 3 SÀN (SHOPEE · TIKTOK SHOP · LAZADA) */}
+            {/* 1. THỐNG KÊ NHANH HOA HỒNG VÀ LỢI NHUẬN TỪ TẤT CẢ SÀN (ĐÃ LỌC BỎ ĐƠN 0Đ) */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
+                <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng</span>
+                <div className="text-xl font-black text-stone-900 mt-1">{formatVnd(financialStats.totalCommission)}</div>
+              </div>
+              <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 shadow-xs">
+                <span className="text-xs font-semibold text-stone-600">Thực nhận sau thuế</span>
+                <div className="text-xl font-black text-stone-800 mt-1">{formatVnd(financialStats.totalNetCommission)}</div>
+              </div>
+              <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
+                <span className="text-xs font-semibold text-orange-700">Tiền hoàn</span>
+                <div className="text-xl font-black text-orange-600 mt-1">{formatVnd(financialStats.totalCustomerCashback)}</div>
+              </div>
+              <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50/50 shadow-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-emerald-800">DealHoàn nhận lại</span>
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Lợi nhuận</span>
+                </div>
+                <div className="text-xl font-black text-emerald-700 mt-1">+{formatVnd(financialStats.realDealHoanProfit)}</div>
+              </div>
+            </div>
+
+            {/* 2. THANH ĐỒNG BỘ GỌN 3 SÀN (SHOPEE · TIKTOK SHOP · LAZADA) */}
             <div className="flex flex-col gap-2.5">
               <input
                 ref={csvFileInputRef}
@@ -3020,29 +3043,6 @@ export default function AdminUsersClient({
                   <span>{lazadaSyncResult.message}</span>
                 </div>
               )}
-            </div>
-
-            {/* Thống kê nhanh hoa hồng và DealHoàn nhận lại từ tất cả sàn (đã lọc bỏ đơn 0đ) */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
-                <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng</span>
-                <div className="text-xl font-black text-stone-900 mt-1">{formatVnd(financialStats.totalCommission)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 shadow-xs">
-                <span className="text-xs font-semibold text-stone-600">Thực nhận sau thuế</span>
-                <div className="text-xl font-black text-stone-800 mt-1">{formatVnd(financialStats.totalNetCommission)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
-                <span className="text-xs font-semibold text-orange-700">Tiền hoàn</span>
-                <div className="text-xl font-black text-orange-600 mt-1">{formatVnd(financialStats.totalCustomerCashback)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50/50 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800">DealHoàn nhận lại</span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Lợi nhuận</span>
-                </div>
-                <div className="text-xl font-black text-emerald-700 mt-1">+{formatVnd(financialStats.realDealHoanProfit)}</div>
-              </div>
             </div>
 
             {/* 2. ĐỐI SOÁT GIẢI NGÂN ĐA SÀN (CHỜ DUYỆT -> KHẢ DỤNG) */}
