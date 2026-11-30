@@ -195,59 +195,113 @@ test("resolveLazadaProduct combines /marketing/getlink and /marketing/product/fe
   assert.equal(calls[0].params.subId1, "dh1f162a518baa404eb16aca4e2d2c4b8d");
 });
 
-test("syncLazadaOrders maps conversion report statuses, multi-SKU order IDs, and records atomically", async () => {
+test("splitDateRangeByMonth splits cross-month, cross-year, and leap-year ranges into single-month slices", () => {
+  assert.deepEqual(lazada.splitDateRangeByMonth("2026-11-01", "2026-11-30"), [
+    { dateStart: "2026-11-01", dateEnd: "2026-11-30" },
+  ]);
+
+  assert.deepEqual(lazada.splitDateRangeByMonth("2026-10-31", "2026-11-30"), [
+    { dateStart: "2026-10-31", dateEnd: "2026-10-31" },
+    { dateStart: "2026-11-01", dateEnd: "2026-11-30" },
+  ]);
+
+  assert.deepEqual(lazada.splitDateRangeByMonth("2026-12-16", "2027-01-15"), [
+    { dateStart: "2026-12-16", dateEnd: "2026-12-31" },
+    { dateStart: "2027-01-01", dateEnd: "2027-01-15" },
+  ]);
+
+  assert.deepEqual(lazada.splitDateRangeByMonth("2028-01-31", "2028-03-02"), [
+    { dateStart: "2028-01-31", dateEnd: "2028-01-31" },
+    { dateStart: "2028-02-01", dateEnd: "2028-02-29" },
+    { dateStart: "2028-03-01", dateEnd: "2028-03-02" },
+  ]);
+});
+
+test("syncLazadaOrders splits cross-month ranges, maps conversion statuses, multi-SKU order IDs, and records atomically", async () => {
   const recorded = [];
-  const mockFetcher = async () =>
-    new Response(
+  const requestedRanges = [];
+  const mockFetcher = async (url) => {
+    const parsed = new URL(url);
+    const dateStart = parsed.searchParams.get("dateStart");
+    const dateEnd = parsed.searchParams.get("dateEnd");
+    requestedRanges.push({ dateStart, dateEnd });
+
+    // Enforce Lazada's real single-month API constraint
+    if (dateStart.slice(0, 7) !== dateEnd.slice(0, 7)) {
+      return new Response(
+        JSON.stringify({
+          code: "INVALID_PARAM",
+          message: "Invalid Param:only support fetch single month data",
+        }),
+        { status: 200 }
+      );
+    }
+
+    const isOctober = dateStart.startsWith("2026-10");
+    return new Response(
       JSON.stringify({
         code: "0",
         result: {
           success: true,
-          data: [
-            {
-              orderId: "9001001",
-              orderLineId: "L1",
-              skuName: "Bàn phím cơ AULA",
-              orderAmt: 588000,
-              estPayout: 35280,
-              subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
-              status: "Fulfilled",
-              validity: "Valid",
-              conversionTime: "2026-11-20 10:15:00",
-            },
-            {
-              orderId: "9001001",
-              orderLineId: "L2",
-              skuName: "Chuột gaming",
-              orderAmt: 200000,
-              estPayout: 10000,
-              subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
-              status: "Cancelled",
-              validity: "Invalid",
-              conversionTime: "2026-11-20 10:15:00",
-            },
-            {
-              orderId: "9001002",
-              skuName: "Túi xách ELACCENT",
-              orderAmt: 149000,
-              estPayout: 7450,
-              subId1: "dh1f162a518baa404eb16aca4e2d2c4b8d",
-              status: "Pending",
-              validity: "Valid",
-            },
-            {
-              orderId: "9001003",
-              skuName: "Unmatched click",
-              orderAmt: 100000,
-              estPayout: 5000,
-              subAffId: "dealhoan",
-              status: "Pending",
-            },
-          ],
+          data: isOctober
+            ? [
+                {
+                  orderId: "9000999",
+                  skuName: "Sạc nhanh Baseus 65W",
+                  orderAmt: 320000,
+                  estPayout: 16000,
+                  subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
+                  status: "Fulfilled",
+                  validity: "Valid",
+                  conversionTime: "2026-10-28 08:30:00",
+                },
+              ]
+            : [
+                {
+                  orderId: "9001001",
+                  orderLineId: "L1",
+                  skuName: "Bàn phím cơ AULA",
+                  orderAmt: 588000,
+                  estPayout: 35280,
+                  subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
+                  status: "Fulfilled",
+                  validity: "Valid",
+                  conversionTime: "2026-11-20 10:15:00",
+                },
+                {
+                  orderId: "9001001",
+                  orderLineId: "L2",
+                  skuName: "Chuột gaming",
+                  orderAmt: 200000,
+                  estPayout: 10000,
+                  subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
+                  status: "Cancelled",
+                  validity: "Invalid",
+                  conversionTime: "2026-11-20 10:15:00",
+                },
+                {
+                  orderId: "9001002",
+                  skuName: "Túi xách ELACCENT",
+                  orderAmt: 149000,
+                  estPayout: 7450,
+                  subId1: "dh1f162a518baa404eb16aca4e2d2c4b8d",
+                  status: "Pending",
+                  validity: "Valid",
+                },
+                {
+                  orderId: "9001003",
+                  skuName: "Unmatched click",
+                  orderAmt: 100000,
+                  estPayout: 5000,
+                  subAffId: "dealhoan",
+                  status: "Pending",
+                },
+              ],
         },
       }),
       { status: 200 }
     );
+  };
 
   const config = {
     appKey: "105827",
@@ -266,21 +320,28 @@ test("syncLazadaOrders maps conversion report statuses, multi-SKU order IDs, and
     now: Date.UTC(2026, 10, 23, 2, 0, 0),
   });
 
+  assert.deepEqual(requestedRanges, [
+    { dateStart: "2026-10-24", dateEnd: "2026-10-31" },
+    { dateStart: "2026-11-01", dateEnd: "2026-11-23" },
+  ]);
   assert.equal(result.code, 200);
   assert.equal(result.body.success, true);
-  assert.equal(result.body.scanned, 4);
-  assert.equal(result.body.processed, 3);
+  assert.equal(result.body.scanned, 5);
+  assert.equal(result.body.processed, 4);
   assert.equal(result.body.unmatched, 1);
   assert.equal(result.body.failed, 0);
 
-  assert.equal(recorded[0].orderId, "9001001-L1");
-  assert.equal(recorded[0].platform, "Lazada");
+  assert.equal(recorded[0].orderId, "9000999");
   assert.equal(recorded[0].status, "completed");
-  assert.equal(recorded[0].commissionAmount, 35280);
 
-  assert.equal(recorded[1].orderId, "9001001-L2");
-  assert.equal(recorded[1].status, "rejected");
+  assert.equal(recorded[1].orderId, "9001001-L1");
+  assert.equal(recorded[1].platform, "Lazada");
+  assert.equal(recorded[1].status, "completed");
+  assert.equal(recorded[1].commissionAmount, 35280);
 
-  assert.equal(recorded[2].orderId, "9001002");
-  assert.equal(recorded[2].status, "pending");
+  assert.equal(recorded[2].orderId, "9001001-L2");
+  assert.equal(recorded[2].status, "rejected");
+
+  assert.equal(recorded[3].orderId, "9001002");
+  assert.equal(recorded[3].status, "pending");
 });

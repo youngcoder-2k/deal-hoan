@@ -494,6 +494,61 @@ export function formatVietnamDate(ms: number): string {
 }
 
 /**
+ * Splits a [dateStart, dateEnd] (YYYY-MM-DD) range into contiguous single-calendar-month slices.
+ * Lazada Open Platform `/marketing/conversion/report` rejects any range spanning multiple months
+ * with `Invalid Param:only support fetch single month data`.
+ */
+export function splitDateRangeByMonth(
+  dateStart: string,
+  dateEnd: string
+): Array<{ dateStart: string; dateEnd: string }> {
+  if (!dateStart || !dateEnd || dateStart >= dateEnd) {
+    const bound = dateEnd || dateStart;
+    return [{ dateStart: bound, dateEnd: bound }];
+  }
+
+  const [startY, startM, startD] = dateStart.split("-").map(Number);
+  const [endY, endM, endD] = dateEnd.split("-").map(Number);
+  if (
+    !Number.isFinite(startY) ||
+    !Number.isFinite(startM) ||
+    !Number.isFinite(startD) ||
+    !Number.isFinite(endY) ||
+    !Number.isFinite(endM) ||
+    !Number.isFinite(endD)
+  ) {
+    return [{ dateStart, dateEnd }];
+  }
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const fmt = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
+  const lastDayOfMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+  const slices: Array<{ dateStart: string; dateEnd: string }> = [];
+  let curY = startY;
+  let curM = startM;
+  let curStartDay = startD;
+
+  while (curY < endY || (curY === endY && curM <= endM)) {
+    const isLastMonth = curY === endY && curM === endM;
+    const sliceEndDay = isLastMonth ? endD : lastDayOfMonth(curY, curM);
+    slices.push({
+      dateStart: fmt(curY, curM, curStartDay),
+      dateEnd: fmt(curY, curM, sliceEndDay),
+    });
+
+    curM += 1;
+    if (curM > 12) {
+      curM = 1;
+      curY += 1;
+    }
+    curStartDay = 1;
+  }
+
+  return slices;
+}
+
+/**
  * Maps Lazada Conversion Report / Postback status & validity fields into DealHoàn order status.
  * - Invalid/cancelled/returned/refunded -> "rejected"
  * - Fulfilled/settled/approved/paid/completed (and valid) -> "completed"
@@ -636,134 +691,154 @@ export async function syncLazadaOrders(options: {
   let scanned = 0;
   let unmatched = 0;
   let failed = 0;
-  const seenIds = new Set<string>();
+  const syncedOrderIds = new Set<string>();
   const counts = () => ({ processed, scanned, unmatched, failed, dateStart, dateEnd });
+  const monthSlices = splitDateRangeByMonth(dateStart, dateEnd);
 
-  for (let page = 1; page <= 20; page++) {
-    const res = await callLazadaOpenApi<unknown>(
-      "/marketing/conversion/report",
-      {
-        dateStart,
-        dateEnd,
-        limit: "50",
-        page: String(page),
-      },
-      { config, fetcher: options.fetcher, now: nowMs }
-    );
+  for (const slice of monthSlices) {
+    const sliceSeenIds = new Set<string>();
+    let reachedSliceEnd = false;
 
-    if (!res.ok) {
+    for (let page = 1; page <= 20; page++) {
+      const res = await callLazadaOpenApi<unknown>(
+        "/marketing/conversion/report",
+        {
+          dateStart: slice.dateStart,
+          dateEnd: slice.dateEnd,
+          limit: "50",
+          page: String(page),
+        },
+        { config, fetcher: options.fetcher, now: options.now ?? Date.now() }
+      );
+
+      if (!res.ok) {
+        return {
+          code: 502,
+          body: {
+            success: false,
+            status: "lazada_report_unavailable",
+            message: res.message || "Không thể lấy báo cáo chuyển đổi từ Lazada Open API.",
+            ...counts(),
+          },
+        };
+      }
+
+      const rawData = res.data;
+      const list: Record<string, unknown>[] = Array.isArray(rawData)
+        ? (rawData as Record<string, unknown>[])
+        : rawData &&
+            typeof rawData === "object" &&
+            Array.isArray((rawData as Record<string, unknown>).records)
+          ? ((rawData as Record<string, unknown>).records as Record<string, unknown>[])
+          : rawData &&
+              typeof rawData === "object" &&
+              Array.isArray((rawData as Record<string, unknown>).list)
+            ? ((rawData as Record<string, unknown>).list as Record<string, unknown>[])
+            : [];
+
+      for (const item of list) {
+        scanned++;
+        const orderId = buildLazadaOrderId(item);
+        const subId = String(
+          item.subAffId ??
+            item.sub_aff_id ??
+            item.subId1 ??
+            item.sub_id1 ??
+            item.subId2 ??
+            item.sub_id2 ??
+            item.subId ??
+            item.sub_id ??
+            ""
+        ).trim();
+
+        if (!orderId || !subId || subId === "dealhoan" || subId === "calc") {
+          unmatched++;
+          continue;
+        }
+
+        if (sliceSeenIds.has(orderId)) {
+          failed++;
+          continue;
+        }
+        sliceSeenIds.add(orderId);
+
+        // Nếu đơn đã được xử lý ở lát tháng trước (tránh trùng ranh giới múi giờ), bỏ qua an toàn
+        if (syncedOrderIds.has(orderId)) {
+          continue;
+        }
+
+        const status = parseLazadaConversionStatus(item);
+        if (!status) {
+          failed++;
+          continue;
+        }
+
+        const rawComm =
+          item.estPayout ??
+          item.totalPayout ??
+          item.payout ??
+          item.commission ??
+          item.commissionAmount;
+        if (
+          rawComm === undefined ||
+          rawComm === null ||
+          rawComm === "" ||
+          /-/.test(String(rawComm))
+        ) {
+          failed++;
+          continue;
+        }
+
+        const commissionAmount = parseLazadaMoney(rawComm);
+        const orderValue = parseLazadaMoney(
+          item.orderAmt ?? item.orderAmount ?? item.paidPrice ?? item.gmv ?? 0
+        );
+        const productName = String(
+          item.skuName ??
+            item.productName ??
+            item.itemName ??
+            item.offerName ??
+            "Sản phẩm Lazada mua qua DealHoàn"
+        ).trim();
+        const orderedAt = parseLazadaTimestamp(
+          item.conversionTime ?? item.clickTime ?? item.orderTime ?? item.createdTime
+        );
+
+        const params: RecordCashbackOrderParams = {
+          orderId,
+          subId,
+          platform: "Lazada",
+          productName,
+          orderValue,
+          commissionAmount,
+          status,
+          orderedAt,
+          note: "Đồng bộ từ báo cáo chuyển đổi Lazada Affiliate chính chủ",
+          actorType: "cron",
+          actorId: "syncLazadaOrders",
+        };
+
+        const recRes = await record(params);
+        if (recRes.success) {
+          syncedOrderIds.add(orderId);
+          processed++;
+        } else {
+          failed++;
+        }
+      }
+
+      if (list.length < 50) {
+        reachedSliceEnd = true;
+        break;
+      }
+    }
+
+    if (!reachedSliceEnd) {
       return {
         code: 502,
         body: {
           success: false,
-          status: "lazada_report_unavailable",
-          message: res.message || "Không thể lấy báo cáo chuyển đổi từ Lazada Open API.",
-          ...counts(),
-        },
-      };
-    }
-
-    const rawData = res.data;
-    const list: Record<string, unknown>[] = Array.isArray(rawData)
-      ? (rawData as Record<string, unknown>[])
-      : rawData &&
-          typeof rawData === "object" &&
-          Array.isArray((rawData as Record<string, unknown>).records)
-        ? ((rawData as Record<string, unknown>).records as Record<string, unknown>[])
-        : rawData &&
-            typeof rawData === "object" &&
-            Array.isArray((rawData as Record<string, unknown>).list)
-          ? ((rawData as Record<string, unknown>).list as Record<string, unknown>[])
-          : [];
-
-    for (const item of list) {
-      scanned++;
-      const orderId = buildLazadaOrderId(item);
-      const subId = String(
-        item.subAffId ??
-          item.sub_aff_id ??
-          item.subId1 ??
-          item.sub_id1 ??
-          item.subId2 ??
-          item.sub_id2 ??
-          item.subId ??
-          item.sub_id ??
-          ""
-      ).trim();
-
-      if (!orderId || !subId || subId === "dealhoan" || subId === "calc") {
-        unmatched++;
-        continue;
-      }
-
-      if (seenIds.has(orderId)) {
-        failed++;
-        continue;
-      }
-      seenIds.add(orderId);
-
-      const status = parseLazadaConversionStatus(item);
-      if (!status) {
-        failed++;
-        continue;
-      }
-
-      const rawComm =
-        item.estPayout ??
-        item.totalPayout ??
-        item.payout ??
-        item.commission ??
-        item.commissionAmount;
-      if (
-        rawComm === undefined ||
-        rawComm === null ||
-        rawComm === "" ||
-        /-/.test(String(rawComm))
-      ) {
-        failed++;
-        continue;
-      }
-
-      const commissionAmount = parseLazadaMoney(rawComm);
-      const orderValue = parseLazadaMoney(
-        item.orderAmt ?? item.orderAmount ?? item.paidPrice ?? item.gmv ?? 0
-      );
-      const productName = String(
-        item.skuName ??
-          item.productName ??
-          item.itemName ??
-          item.offerName ??
-          "Sản phẩm Lazada mua qua DealHoàn"
-      ).trim();
-      const orderedAt = parseLazadaTimestamp(
-        item.conversionTime ?? item.clickTime ?? item.orderTime ?? item.createdTime
-      );
-
-      const params: RecordCashbackOrderParams = {
-        orderId,
-        subId,
-        platform: "Lazada",
-        productName,
-        orderValue,
-        commissionAmount,
-        status,
-        orderedAt,
-        note: "Đồng bộ từ báo cáo chuyển đổi Lazada Affiliate chính chủ",
-        actorType: "cron",
-        actorId: "syncLazadaOrders",
-      };
-
-      const recRes = await record(params);
-      if (recRes.success) processed++;
-      else failed++;
-    }
-
-    if (list.length < 50) {
-      return {
-        code: failed > 0 ? 502 : 200,
-        body: {
-          success: failed === 0,
-          status: failed > 0 ? "partial_failure" : "synced",
+          status: "pagination_limit",
           ...counts(),
         },
       };
@@ -771,10 +846,10 @@ export async function syncLazadaOrders(options: {
   }
 
   return {
-    code: 502,
+    code: failed > 0 ? 502 : 200,
     body: {
-      success: false,
-      status: "pagination_limit",
+      success: failed === 0,
+      status: failed > 0 ? "partial_failure" : "synced",
       ...counts(),
     },
   };
