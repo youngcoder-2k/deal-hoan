@@ -1879,7 +1879,7 @@ export default function AdminUsersClient({
           }}
         >
           <CloudArrowUp size={17} weight={activeTab === "sync" || activeTab === "import" ? "bold" : "regular"} />
-          <span>Nạp đơn Shopee</span>
+          <span>Đồng bộ đơn</span>
         </button>
       </div>
 
@@ -2777,79 +2777,187 @@ export default function AdminUsersClient({
         )}
 
         {(activeTab === "sync" || activeTab === "import") && (
-          <section className="admin-import-container flex flex-col gap-5">
-            {/* 1. THẺ NẠP ĐƠN HÀNG SHOPEE QUA CSV */}
-            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm flex items-center justify-between flex-wrap gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0 shadow-xs">
-                  <CloudArrowUp size={22} weight="bold" />
+          <section className="admin-import-container flex flex-col gap-4">
+            {/* 1. THANH ĐỒNG BỘ GỌN 3 SÀN (SHOPEE · TIKTOK SHOP · LAZADA) */}
+            <div className="flex flex-col gap-2.5">
+              <input
+                ref={csvFileInputRef}
+                type="file"
+                accept=".csv,.txt"
+                onChange={handleCsvUpload}
+                className="hidden"
+              />
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {/* Shopee */}
+                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
+                      <CloudArrowUp size={17} weight="bold" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">File CSV</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => csvFileInputRef.current?.click()}
+                    disabled={isUploadingCsv}
+                    className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    {isUploadingCsv ? (
+                      <>
+                        <ArrowClockwise size={14} weight="bold" className="animate-spin" />
+                        <span>{csvUploadProgress ? "Đang nạp..." : "Đang nạp"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <FileCsv size={15} weight="bold" />
+                        <span>Import CSV</span>
+                      </>
+                    )}
+                  </button>
                 </div>
-                <h3 className="text-lg font-bold text-stone-900 m-0">
-                  Nạp Đơn Hàng Shopee
-                </h3>
+
+                {/* TikTok Shop */}
+                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-stone-900 text-white flex items-center justify-center shrink-0">
+                      <ArrowClockwise size={16} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">TikTok Shop</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Tự động · 15p</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSyncingTikTok}
+                    onClick={async () => {
+                      setIsSyncingTikTok(true);
+                      setTikTokSyncResult(null);
+                      try {
+                        const res = await fetch("/api/admin/tiktok/sync", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.success) {
+                          setTikTokSyncResult({
+                            success: true,
+                            message: `TikTok Shop: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
+                          });
+                        } else {
+                          setTikTokSyncResult({
+                            success: false,
+                            message: data.message || data.error || "Đồng bộ TikTok Shop thất bại.",
+                          });
+                        }
+                      } catch {
+                        setTikTokSyncResult({
+                          success: false,
+                          message: "Lỗi kết nối khi đồng bộ TikTok Shop.",
+                        });
+                      } finally {
+                        setIsSyncingTikTok(false);
+                      }
+                    }}
+                    className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <ArrowClockwise size={14} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
+                    <span>{isSyncingTikTok ? "Đang tải..." : "Đồng bộ"}</span>
+                  </button>
+                </div>
+
+                {/* Lazada */}
+                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                      <ArrowClockwise size={16} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Lazada</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Tự động · 15p</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isSyncingLazada}
+                    onClick={async () => {
+                      setIsSyncingLazada(true);
+                      setLazadaSyncResult(null);
+                      try {
+                        const res = await fetch("/api/admin/lazada/sync", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ daysBack: 30 }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.success) {
+                          setLazadaSyncResult({
+                            success: true,
+                            message: `Lazada: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
+                          });
+                        } else {
+                          setLazadaSyncResult({
+                            success: false,
+                            message: data.message || data.error || "Đồng bộ Lazada thất bại.",
+                          });
+                        }
+                      } catch {
+                        setLazadaSyncResult({
+                          success: false,
+                          message: "Lỗi kết nối khi đồng bộ Lazada.",
+                        });
+                      } finally {
+                        setIsSyncingLazada(false);
+                      }
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <ArrowClockwise size={14} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
+                    <span>{isSyncingLazada ? "Đang tải..." : "Đồng bộ"}</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <input
-                  ref={csvFileInputRef}
-                  type="file"
-                  accept=".csv,.txt"
-                  onChange={handleCsvUpload}
-                  className="hidden"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => csvFileInputRef.current?.click()}
-                  disabled={isUploadingCsv}
-                  className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-                >
-                  {isUploadingCsv ? (
-                    <>
-                      <ArrowClockwise size={16} weight="bold" className="animate-spin" />
-                      <span>{csvUploadProgress || "Đang nạp file CSV..."}</span>
-                    </>
-                  ) : (
-                    <>
-                      <FileCsv size={18} weight="bold" />
-                      <span>Import file Shopee</span>
-                    </>
-                  )}
-                </button>
-              </div>
-
+              {/* Thông báo kết quả đồng bộ gọn (chỉ hiện khi có thao tác) */}
               {csvUploadResult && (
-                <div className="w-full flex flex-col gap-2">
+                <div className="flex flex-col gap-2">
                   <div
-                    className={`w-full p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 ${
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
                       csvUploadResult.success
-                        ? "bg-emerald-50 text-emerald-900 border border-emerald-300"
-                        : "bg-red-50 text-red-900 border border-red-300"
+                        ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                        : "bg-red-50 text-red-900 border border-red-200"
                     }`}
                   >
                     {csvUploadResult.success ? (
-                      <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
+                      <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
                     ) : (
-                      <WarningCircle size={18} weight="fill" className="text-red-600 shrink-0" />
+                      <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
                     )}
                     <span>{csvUploadResult.message}</span>
                   </div>
 
                   {((csvUploadResult.unmatchedOrders?.length || 0) > 0 || (csvUploadResult.failedOrders?.length || 0) > 0) && (
-                    <div className="w-full p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex flex-col gap-1.5">
+                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
                       <div className="font-bold flex items-center gap-1.5 text-amber-900">
-                        <WarningCircle size={16} weight="fill" className="text-amber-600 shrink-0" />
-                        <span>Các đơn trong CSV chưa được gán tự động vào ví khách hàng:</span>
+                        <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
+                        <span>Đơn chưa khớp ví khách:</span>
                       </div>
-                      <ul className="m-0 pl-5 flex flex-col gap-1">
+                      <ul className="m-0 pl-5 flex flex-col gap-0.5">
                         {csvUploadResult.unmatchedOrders?.map((u) => (
                           <li key={`unmatched-${u.orderId}`}>
-                            <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · HH gộp: <b>{formatVnd(u.commissionAmount)}</b> ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
+                            <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
                           </li>
                         ))}
                         {csvUploadResult.failedOrders?.map((f) => (
                           <li key={`failed-${f.orderId}`}>
-                            <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi lưu: {f.error}
+                            <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
                           </li>
                         ))}
                       </ul>
@@ -2857,149 +2965,38 @@ export default function AdminUsersClient({
                   )}
                 </div>
               )}
-            </div>
-
-            {/* 1B. ĐỒNG BỘ ĐƠN HÀNG LAZADA AFFILIATE CHÍNH CHỦ (OPEN API) */}
-            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm flex items-center justify-between flex-wrap gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 shadow-xs">
-                  <ArrowClockwise size={20} weight="bold" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-stone-900 m-0">
-                    Đồng Bộ Đơn Lazada Chính Chủ (Open API)
-                  </h3>
-                  <p className="text-xs text-stone-500 m-0 mt-0.5">
-                    Kéo báo cáo đơn 30 ngày gần nhất trực tiếp từ Lazada Affiliate API (không qua AccessTrade)
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={isSyncingLazada}
-                onClick={async () => {
-                  setIsSyncingLazada(true);
-                  setLazadaSyncResult(null);
-                  try {
-                    const res = await fetch("/api/admin/lazada/sync", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ daysBack: 30 }),
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (res.ok && data.success) {
-                      setLazadaSyncResult({
-                        success: true,
-                        message: `Đã quét ${data.scanned ?? 0} đơn Lazada (${data.dateStart} → ${data.dateEnd}) · Đã khớp ví khách: ${data.processed ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` · Thiếu mã khách: ${data.unmatched} đơn` : " (khớp đủ 100%)"}.`,
-                      });
-                    } else {
-                      setLazadaSyncResult({
-                        success: false,
-                        message: data.message || data.error || "Không thể đồng bộ đơn Lazada lúc này.",
-                      });
-                    }
-                  } catch {
-                    setLazadaSyncResult({
-                      success: false,
-                      message: "Lỗi kết nối máy chủ khi đồng bộ Lazada.",
-                    });
-                  } finally {
-                    setIsSyncingLazada(false);
-                  }
-                }}
-                className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-              >
-                <ArrowClockwise size={16} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
-                <span>{isSyncingLazada ? "Đang đồng bộ Lazada..." : "Đồng bộ Lazada ngay"}</span>
-              </button>
-
-              {lazadaSyncResult && (
-                <div
-                  className={`w-full p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 ${
-                    lazadaSyncResult.success
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-300"
-                      : "bg-red-50 text-red-900 border border-red-300"
-                  }`}
-                >
-                  {lazadaSyncResult.success ? (
-                    <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
-                  ) : (
-                    <WarningCircle size={18} weight="fill" className="text-red-600 shrink-0" />
-                  )}
-                  <span>{lazadaSyncResult.message}</span>
-                </div>
-              )}
-            </div>
-
-            {/* 1C. ĐỒNG BỘ ĐƠN HÀNG TIKTOK SHOP QUA RIOHUB API */}
-            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm flex items-center justify-between flex-wrap gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-stone-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                  <ArrowClockwise size={20} weight="bold" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-stone-900 m-0">
-                    Đồng Bộ Đơn TikTok Shop (RioHub API)
-                  </h3>
-                  <p className="text-xs text-stone-500 m-0 mt-0.5">
-                    Kéo đơn hàng và hoa hồng TikTok Shop trực tiếp từ kênh creator đã liên kết trên RioHub
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                disabled={isSyncingTikTok}
-                onClick={async () => {
-                  setIsSyncingTikTok(true);
-                  setTikTokSyncResult(null);
-                  try {
-                    const res = await fetch("/api/admin/tiktok/sync", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                    });
-                    const data = await res.json().catch(() => ({}));
-                    if (res.ok && data.success) {
-                      setTikTokSyncResult({
-                        success: true,
-                        message: `Đã quét ${data.scanned ?? 0} đơn TikTok Shop (@${data.creatorUsername || ""}) · Đã khớp ví khách: ${data.processed ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` · Thiếu mã khách: ${data.unmatched} đơn` : " (khớp đủ 100%)"}.`,
-                      });
-                    } else {
-                      setTikTokSyncResult({
-                        success: false,
-                        message: data.message || data.error || "Không thể đồng bộ đơn TikTok Shop lúc này.",
-                      });
-                    }
-                  } catch {
-                    setTikTokSyncResult({
-                      success: false,
-                      message: "Lỗi kết nối máy chủ khi đồng bộ TikTok Shop.",
-                    });
-                  } finally {
-                    setIsSyncingTikTok(false);
-                  }
-                }}
-                className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-bold py-2.5 px-5 rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
-              >
-                <ArrowClockwise size={16} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
-                <span>{isSyncingTikTok ? "Đang đồng bộ TikTok..." : "Đồng bộ TikTok Shop ngay"}</span>
-              </button>
 
               {tikTokSyncResult && (
                 <div
-                  className={`w-full p-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 ${
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
                     tikTokSyncResult.success
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-300"
-                      : "bg-red-50 text-red-900 border border-red-300"
+                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                      : "bg-red-50 text-red-900 border border-red-200"
                   }`}
                 >
                   {tikTokSyncResult.success ? (
-                    <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
+                    <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
                   ) : (
-                    <WarningCircle size={18} weight="fill" className="text-red-600 shrink-0" />
+                    <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
                   )}
                   <span>{tikTokSyncResult.message}</span>
+                </div>
+              )}
+
+              {lazadaSyncResult && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+                    lazadaSyncResult.success
+                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                      : "bg-red-50 text-red-900 border border-red-200"
+                  }`}
+                >
+                  {lazadaSyncResult.success ? (
+                    <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                  ) : (
+                    <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                  )}
+                  <span>{lazadaSyncResult.message}</span>
                 </div>
               )}
             </div>
