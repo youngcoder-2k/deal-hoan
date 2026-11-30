@@ -9,7 +9,6 @@ import {
   LockKey,
   MagnifyingGlass,
   ShieldWarning,
-  BookOpenText,
   XCircle,
   WarningCircle,
 } from "@phosphor-icons/react";
@@ -775,34 +774,32 @@ export function AdminLedgerTab({
     onToast(`✓ Đã xuất ${entries.length} dòng Sổ cái ra file CSV!`);
   };
 
-  const entryBadgeClass = (type: WalletLedgerEntryType) => {
-    if (type.startsWith("referral_unlocked") || type === "cashback_settled") {
-      return "bg-emerald-50 text-emerald-800 border-emerald-200";
-    }
-    if (type.startsWith("referral_locked") || type === "cashback_pending") {
-      return "bg-amber-50 text-amber-800 border-amber-200";
-    }
-    if (type.startsWith("withdrawal_")) {
-      return "bg-blue-50 text-blue-800 border-blue-200";
-    }
-    if (type.includes("rejected") || type.includes("revoked") || type.includes("expired")) {
-      return "bg-red-50 text-red-700 border-red-200";
-    }
-    return "bg-purple-50 text-purple-800 border-purple-200";
+  const SHORT_ENTRY_LABELS: Record<string, string> = {
+    cashback_pending: "Hoàn tiền chờ duyệt",
+    cashback_settled: "Duyệt hoàn tiền",
+    cashback_rejected: "Hủy đơn hoàn tiền",
+    cashback_reverted: "Chuyển lại chờ duyệt",
+    referral_locked: "Thưởng giới thiệu (khóa)",
+    referral_unlocked: "Mở khóa thưởng GT",
+    referral_revoked: "Thu hồi thưởng GT",
+    referral_expired: "Hết hạn thưởng GT",
+    withdrawal_requested: "Tạo lệnh rút tiền",
+    withdrawal_completed: "Đã chuyển khoản rút tiền",
+    withdrawal_rejected: "Hoàn trả lệnh rút",
+    admin_adjustment: "Admin điều chỉnh số dư",
   };
 
-  const formatActorLabel = (actorType?: string | null, actorId?: string | null) => {
-    const id = String(actorId || "").trim();
-    const lowerId = id.toLowerCase();
-    if (lowerId === "syncriohuborders") return "Tự động · TikTok Shop";
-    if (lowerId === "synclazadaorders") return "Tự động · Lazada";
-    if (lowerId === "syncshopeeorders") return "Tự động · Shopee";
-    if (lowerId === "admin_csv_import") return "Admin · Import CSV";
-    if (actorType === "cron") return "Hệ thống tự động";
-    if (actorType === "webhook") return id ? `Webhook · ${id}` : "Webhook tự động";
-    if (actorType === "admin") return "Admin duyệt";
-    if (actorType === "user") return "Khách hàng";
-    return "Hệ thống";
+  const isBoilerplateNote = (note?: string | null) => {
+    const n = String(note || "").trim().toLowerCase();
+    if (!n) return true;
+    return (
+      n.startsWith("đồng bộ từ riohub") ||
+      n.startsWith("đồng bộ từ lazada") ||
+      n.startsWith("đồng bộ từ báo cáo") ||
+      n.startsWith("cập nhật tiền hoàn đơn hàng") ||
+      n.startsWith("ghi nhận đơn hàng mới") ||
+      n === "shopee đã hủy hoặc từ chối hoa hồng đơn hàng này"
+    );
   };
 
   const parseReferenceBadge = (refType?: string | null, refId?: string | null) => {
@@ -812,30 +809,30 @@ export function AdminLedgerTab({
       const plat = rawId.slice(0, colonIdx).trim();
       const code = rawId.slice(colonIdx + 1).trim();
       const shortCode = code.length > 22 ? `${code.slice(0, 18)}…` : code;
-      const badgeClass =
+      const dotClass =
         plat === "TikTok Shop"
-          ? "bg-stone-900 text-white"
+          ? "bg-stone-900"
           : plat === "Lazada"
-          ? "bg-indigo-100 text-indigo-800"
+          ? "bg-indigo-600"
           : plat === "ShopeeFood"
-          ? "bg-rose-100 text-rose-800"
-          : "bg-orange-100 text-orange-800";
-      return { label: plat, code: shortCode, fullCode: code, badgeClass };
+          ? "bg-rose-500"
+          : "bg-orange-500";
+      return { label: plat, code: shortCode, fullCode: code, dotClass };
     }
     if (refType === "withdrawal_request") {
       return {
         label: "Rút tiền",
-        code: rawId.length > 14 ? `#${rawId.slice(0, 8)}` : rawId,
+        code: rawId.length > 12 ? `#${rawId.slice(0, 8)}` : rawId,
         fullCode: rawId,
-        badgeClass: "bg-blue-100 text-blue-800",
+        dotClass: "bg-blue-500",
       };
     }
     if (refType === "user_referral") {
       return {
         label: "Giới thiệu",
-        code: rawId.length > 14 ? `#${rawId.slice(0, 8)}` : rawId,
+        code: rawId.length > 12 ? `#${rawId.slice(0, 8)}` : rawId,
         fullCode: rawId,
-        badgeClass: "bg-purple-100 text-purple-800",
+        dotClass: "bg-purple-500",
       };
     }
     if (!rawId) return null;
@@ -843,71 +840,58 @@ export function AdminLedgerTab({
       label: refType === "admin_adjustment" ? "Điều chỉnh" : "Mã GD",
       code: rawId.length > 20 ? `${rawId.slice(0, 16)}…` : rawId,
       fullCode: rawId,
-      badgeClass: "bg-stone-100 text-stone-700",
+      dotClass: "bg-stone-400",
     };
   };
 
-  const renderLedgerDeltas = (e: (typeof entries)[number]) => {
-    const items: Array<{ label: string; amount: number; tone: string }> = [];
+  const renderLedgerAmount = (e: (typeof entries)[number]) => {
+    const rows: Array<{ amount: number; label: string; color: string }> = [];
     if (e.delta_balance !== 0) {
-      items.push({
-        label: "Khả dụng",
+      rows.push({
         amount: e.delta_balance,
-        tone:
-          e.delta_balance > 0
-            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-            : "bg-red-50 text-red-700 border-red-200",
+        label: "Khả dụng",
+        color: e.delta_balance > 0 ? "text-emerald-600" : "text-red-600",
       });
     }
     if (e.delta_pending !== 0) {
-      items.push({
-        label: "Chờ duyệt",
+      rows.push({
         amount: e.delta_pending,
-        tone:
-          e.delta_pending > 0
-            ? "bg-amber-50 text-amber-800 border-amber-200"
-            : "bg-stone-100 text-stone-600 border-stone-200",
+        label: "Chờ duyệt",
+        color: e.delta_pending > 0 ? "text-amber-600" : "text-stone-500",
       });
     }
     if (e.delta_locked !== 0) {
-      items.push({
-        label: "Đang khóa",
+      rows.push({
         amount: e.delta_locked,
-        tone:
-          e.delta_locked > 0
-            ? "bg-orange-50 text-orange-800 border-orange-200"
-            : "bg-stone-100 text-stone-600 border-stone-200",
+        label: "Đang khóa",
+        color: e.delta_locked > 0 ? "text-orange-600" : "text-stone-500",
       });
     }
-    if (e.delta_withdrawn !== 0) {
-      items.push({
-        label: "Đã rút",
+    if (e.delta_withdrawn !== 0 && e.delta_balance === 0) {
+      rows.push({
         amount: e.delta_withdrawn,
-        tone:
-          e.delta_withdrawn > 0
-            ? "bg-blue-50 text-blue-700 border-blue-200"
-            : "bg-emerald-50 text-emerald-700 border-emerald-200",
+        label: "Đã rút",
+        color: "text-blue-600",
       });
     }
-    if (items.length === 0) {
+    if (rows.length === 0) {
       return <span className="text-stone-300">—</span>;
     }
     return (
-      <div className="flex flex-col items-end gap-1">
-        {items.map((it) => (
-          <span
-            key={it.label}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11.5px] font-bold tabular-nums whitespace-nowrap ${it.tone}`}
-          >
-            <span className="font-medium opacity-80">{it.label}</span>
-            <span>{formatSignedVnd(it.amount)}</span>
-          </span>
+      <div className="flex flex-col items-end gap-0.5">
+        {rows.map((r) => (
+          <div key={r.label} className="flex flex-col items-end leading-tight">
+            <span className={`text-[13px] font-bold tabular-nums whitespace-nowrap ${r.color}`}>
+              {formatSignedVnd(r.amount)}
+            </span>
+            <span className="text-[10.5px] text-stone-400">{r.label}</span>
+          </div>
         ))}
       </div>
     );
   };
 
-  const hasActiveFilters = Boolean(query.trim() || group !== "all" || entryType !== "all" || fromDate || toDate);
+  const hasActiveFilters = Boolean(query.trim() || group !== "all" || fromDate || toDate);
 
   return (
     <section className="flex flex-col gap-4">
@@ -916,14 +900,6 @@ export function AdminLedgerTab({
           <h1>Sổ cái tài chính</h1>
         </div>
         <div className="admin-actions-area">
-          <button
-            type="button"
-            className="admin-btn-secondary"
-            onClick={() => setShowReconciliation((v) => !v)}
-          >
-            <BookOpenText size={16} />
-            <span>{showReconciliation ? "Ẩn đối soát" : "Đối soát ví"}</span>
-          </button>
           <button
             type="button"
             className="admin-btn-secondary"
@@ -952,49 +928,43 @@ export function AdminLedgerTab({
         </div>
       )}
 
-      {/* 4 THẺ TỔNG QUAN 1 HÀNG GỌN */}
+      {/* 4 THẺ TỔNG QUAN TỐI GIẢN */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
-          <span className="text-xs font-semibold text-stone-500">Tổng giao dịch</span>
-          <div className="text-xl font-black text-stone-900 mt-1 tabular-nums">
+        <div className="p-4 rounded-xl border border-stone-200 bg-white">
+          <span className="text-xs font-medium text-stone-500">Tổng giao dịch</span>
+          <div className="text-xl font-extrabold text-stone-900 mt-1 tabular-nums">
             {summary.totalEntries}
             {summary.isTruncated && (
-              <span className="text-xs font-semibold text-stone-400 ml-1">
-                / {summary.totalMatchedCount}
-              </span>
+              <span className="text-xs font-medium text-stone-400 ml-1">/ {summary.totalMatchedCount}</span>
             )}
           </div>
         </div>
-        <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
-          <span className="text-xs font-semibold text-emerald-700">Hoàn tiền đã duyệt</span>
-          <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
+        <div className="p-4 rounded-xl border border-stone-200 bg-white">
+          <span className="text-xs font-medium text-stone-500">Hoàn tiền đã duyệt</span>
+          <div className="text-xl font-extrabold text-emerald-600 mt-1 tabular-nums">
             {formatVnd(summary.totalCashbackSettled)}
           </div>
         </div>
-        <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
-          <span className="text-xs font-semibold text-orange-700">Thưởng GT mở khóa</span>
-          <div className="text-xl font-black text-orange-600 mt-1 tabular-nums">
+        <div className="p-4 rounded-xl border border-stone-200 bg-white">
+          <span className="text-xs font-medium text-stone-500">Thưởng GT mở khóa</span>
+          <div className="text-xl font-extrabold text-stone-900 mt-1 tabular-nums">
             {formatVnd(summary.totalReferralUnlocked)}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setShowReconciliation((v) => !v)}
-          className={`p-4 rounded-xl border text-left shadow-xs transition-colors cursor-pointer ${
-            summary.mismatchedWallets === 0
-              ? "border-emerald-200 bg-white hover:bg-emerald-50/40"
-              : "border-amber-300 bg-amber-50/50 hover:bg-amber-50"
-          }`}
+          className="p-4 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-left transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-stone-600">Đối soát ví</span>
-            <span className="text-[10px] font-semibold text-stone-400">
-              {showReconciliation ? "Ẩn" : "Xem chi tiết"}
+            <span className="text-xs font-medium text-stone-500">Đối soát ví</span>
+            <span className="text-[11px] font-medium text-stone-400">
+              {showReconciliation ? "Ẩn" : "Chi tiết →"}
             </span>
           </div>
           <div
-            className={`text-xl font-black mt-1 ${
-              summary.mismatchedWallets === 0 ? "text-emerald-700" : "text-amber-700"
+            className={`text-xl font-extrabold mt-1 ${
+              summary.mismatchedWallets === 0 ? "text-emerald-600" : "text-amber-600"
             }`}
           >
             {summary.mismatchedWallets === 0 ? "Khớp 100%" : `${summary.mismatchedWallets} ví lệch`}
@@ -1003,14 +973,14 @@ export function AdminLedgerTab({
       </div>
 
       {showReconciliation && (
-        <div className="bg-white border border-stone-200 rounded-xl p-4 overflow-x-auto shadow-xs">
+        <div className="bg-white border border-stone-200 rounded-xl p-4 overflow-x-auto">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
             <div>
               <h3 className="text-sm font-bold text-stone-900 m-0">
-                Đối soát Sổ cái ↔ Số dư ví thực tế
+                Đối soát Sổ cái ↔ Số dư ví
               </h3>
               <span className="text-xs text-stone-500">
-                Số dư đầu kỳ: {summary.openingBalanceWallets} ví · Chênh lệch: {summary.mismatchedWallets} ví
+                Đầu kỳ: {summary.openingBalanceWallets} ví · Lệch: {summary.mismatchedWallets} ví
               </span>
             </div>
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
@@ -1025,14 +995,13 @@ export function AdminLedgerTab({
           </div>
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-stone-50 border-b border-stone-200 text-stone-600">
-                <th className="p-2.5 font-bold">Người dùng</th>
-                <th className="p-2.5 font-bold text-right">Khả dụng (Ví / Sổ)</th>
-                <th className="p-2.5 font-bold text-right">Chờ duyệt (Ví / Sổ)</th>
-                <th className="p-2.5 font-bold text-right">Khóa (Ví / Sổ)</th>
-                <th className="p-2.5 font-bold text-right">Đã rút (Ví / Sổ)</th>
-                <th className="p-2.5 font-bold text-center">GD</th>
-                <th className="p-2.5 font-bold text-center">Kết quả</th>
+              <tr className="bg-stone-50 border-b border-stone-200 text-stone-500">
+                <th className="p-2.5 font-semibold">Người dùng</th>
+                <th className="p-2.5 font-semibold text-right">Khả dụng (Ví / Sổ)</th>
+                <th className="p-2.5 font-semibold text-right">Chờ duyệt (Ví / Sổ)</th>
+                <th className="p-2.5 font-semibold text-right">Khóa (Ví / Sổ)</th>
+                <th className="p-2.5 font-semibold text-right">Đã rút (Ví / Sổ)</th>
+                <th className="p-2.5 font-semibold text-center">Kết quả</th>
               </tr>
             </thead>
             <tbody>
@@ -1049,7 +1018,7 @@ export function AdminLedgerTab({
                 if (visibleRecon.length === 0) {
                   return (
                     <tr>
-                      <td colSpan={7} className="p-4 text-center text-stone-500">
+                      <td colSpan={6} className="p-4 text-center text-stone-500">
                         {onlyMismatchedRecon
                           ? "Không có ví nào bị chênh lệch."
                           : "Chưa có dữ liệu đối soát."}
@@ -1086,14 +1055,13 @@ export function AdminLedgerTab({
                       <td className="p-2.5 text-right font-mono tabular-nums">
                         {formatVnd(r.wallet_withdrawn)} / {formatVnd(r.ledger_withdrawn)}
                       </td>
-                      <td className="p-2.5 text-center font-bold">{r.ledger_entries}</td>
                       <td className="p-2.5 text-center">
                         {ok ? (
-                          <span className="text-emerald-700 font-bold">✓ Khớp</span>
+                          <span className="text-emerald-600 font-semibold">✓ Khớp</span>
                         ) : r.ledger_entries === 0 ? (
-                          <span className="text-stone-500">Số dư đầu kỳ</span>
+                          <span className="text-stone-400">Đầu kỳ</span>
                         ) : (
-                          <span className="text-amber-700 font-bold">
+                          <span className="text-amber-600 font-semibold">
                             Lệch ({diffParts.join(", ")})
                           </span>
                         )}
@@ -1107,16 +1075,16 @@ export function AdminLedgerTab({
         </div>
       )}
 
-      {/* BỘ LỌC GỌN */}
-      <div className="bg-white border border-stone-200 rounded-xl p-3 flex flex-wrap gap-2.5 items-center shadow-xs">
-        <div className="relative flex-1 min-w-[200px]">
+      {/* BỘ LỌC TỐI GIẢN */}
+      <div className="bg-white border border-stone-200 rounded-xl p-3 flex flex-wrap gap-2.5 items-center">
+        <div className="relative flex-1 min-w-[220px]">
           <MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm tên, email, mã đơn, ghi chú..."
-            className="w-full h-9 pl-8 pr-3 rounded-lg border border-stone-300 text-xs outline-none focus:border-[#ee4c23]"
+            placeholder="Tìm tên, email, mã đơn..."
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-stone-200 bg-stone-50/50 text-xs outline-none focus:bg-white focus:border-[#ee4c23]"
           />
         </div>
         <select
@@ -1125,38 +1093,26 @@ export function AdminLedgerTab({
             setGroup(e.target.value);
             setEntryType("all");
           }}
-          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-medium bg-white outline-none focus:border-[#ee4c23]"
+          className="h-9 px-3 rounded-lg border border-stone-200 text-xs font-medium text-stone-700 bg-white outline-none focus:border-[#ee4c23]"
         >
-          <option value="all">Tất cả nhóm</option>
+          <option value="all">Tất cả giao dịch</option>
           <option value="cashback">Hoàn tiền đơn hàng</option>
           <option value="referral">Thưởng giới thiệu</option>
           <option value="withdrawal">Rút tiền</option>
           <option value="admin">Admin điều chỉnh</option>
         </select>
-        <select
-          value={entryType}
-          onChange={(e) => setEntryType(e.target.value)}
-          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-medium bg-white outline-none focus:border-[#ee4c23]"
-        >
-          <option value="all">Tất cả loại GD</option>
-          {Object.entries(LEDGER_ENTRY_LABELS).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
         <input
           type="date"
           value={fromDate}
           onChange={(e) => setFromDate(e.target.value)}
-          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+          className="h-9 px-2.5 rounded-lg border border-stone-200 text-xs text-stone-700 bg-white"
           title="Từ ngày"
         />
         <input
           type="date"
           value={toDate}
           onChange={(e) => setToDate(e.target.value)}
-          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
+          className="h-9 px-2.5 rounded-lg border border-stone-200 text-xs text-stone-700 bg-white"
           title="Đến ngày"
         />
         {hasActiveFilters && (
@@ -1169,91 +1125,84 @@ export function AdminLedgerTab({
               setFromDate("");
               setToDate("");
             }}
-            className="h-9 px-3 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-medium text-stone-600 cursor-pointer"
           >
             Đặt lại
           </button>
         )}
       </div>
 
-      {/* BẢNG SỔ CÁI 6 CỘT GỌN RÕ RÀNG */}
-      <div className="bg-white border border-stone-200 rounded-xl overflow-x-auto shadow-xs">
+      {/* BẢNG SỔ CÁI 5 CỘT TỐI GIẢN */}
+      <div className="bg-white border border-stone-200 rounded-xl overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-stone-50 border-b border-stone-200 text-stone-500">
+            <tr className="bg-stone-50/80 border-b border-stone-200 text-stone-500">
               <th className="py-3 px-4 font-semibold whitespace-nowrap">Thời gian</th>
               <th className="py-3 px-4 font-semibold">Người dùng</th>
-              <th className="py-3 px-4 font-semibold">Loại giao dịch</th>
-              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Biến động</th>
-              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Số dư sau GD</th>
-              <th className="py-3 px-4 font-semibold">Chi tiết</th>
+              <th className="py-3 px-4 font-semibold">Nội dung</th>
+              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Số tiền</th>
+              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Số dư ví</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-stone-500">
-                  Đang tải Sổ cái…
+                <td colSpan={5} className="p-8 text-center text-stone-400">
+                  Đang tải…
                 </td>
               </tr>
             ) : entries.length === 0 ? (
               <tr>
-                <td colSpan={6} className="p-8 text-center text-stone-500">
-                  Chưa có giao dịch nào khớp bộ lọc.
+                <td colSpan={5} className="p-8 text-center text-stone-400">
+                  Không có giao dịch nào.
                 </td>
               </tr>
             ) : (
               entries.map((e) => {
                 const refBadge = parseReferenceBadge(e.reference_type, e.reference_id);
+                const actionLabel =
+                  SHORT_ENTRY_LABELS[e.entry_type] || LEDGER_ENTRY_LABELS[e.entry_type] || e.entry_type;
+                const cleanNote = !isBoilerplateNote(e.note) ? e.note : null;
+                const formatted = formatDateTime(e.created_at);
+                const [timePart, datePart] = formatted.split(" ");
+
                 return (
-                  <tr key={e.id} className="border-b border-stone-100 hover:bg-stone-50/70 transition-colors">
-                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
-                      <div className="font-semibold text-stone-800 tabular-nums">{formatDateTime(e.created_at)}</div>
-                      <div className="text-[11px] font-mono text-stone-400 mt-0.5">#{e.seq}</div>
+                  <tr key={e.id} className="border-b border-stone-100 last:border-b-0 hover:bg-stone-50/60 transition-colors">
+                    <td className="py-3.5 px-4 align-top whitespace-nowrap tabular-nums" title={`#${e.seq}`}>
+                      <div className="font-semibold text-stone-800">{timePart || formatted}</div>
+                      {datePart && <div className="text-[11px] text-stone-400 mt-0.5">{datePart}</div>}
                     </td>
                     <td className="py-3.5 px-4 align-top">
-                      <div className="font-bold text-stone-900 text-[13px] leading-snug">{e.user_name}</div>
-                      <div className="text-[11.5px] text-stone-500 mt-0.5">{e.user_email}</div>
+                      <div className="font-semibold text-stone-900 text-[13px] leading-snug">{e.user_name}</div>
+                      <div className="text-[11px] text-stone-400 mt-0.5">{e.user_email}</div>
                     </td>
-                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${entryBadgeClass(
-                          e.entry_type
-                        )}`}
-                      >
-                        {LEDGER_ENTRY_LABELS[e.entry_type] || e.entry_type}
-                      </span>
-                      <div className="text-[11px] text-stone-400 mt-1">
-                        {formatActorLabel(e.actor_type, e.actor_id)}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 align-top text-right">
-                      {renderLedgerDeltas(e)}
-                    </td>
-                    <td className="py-3.5 px-4 align-top text-right whitespace-nowrap tabular-nums">
-                      <div className="text-xs font-bold text-stone-900">
-                        <span className="font-medium text-stone-400 mr-1">Khả dụng:</span>
-                        {formatVnd(e.balance_after)}
-                      </div>
-                      <div className="text-[11px] text-stone-500 mt-0.5">
-                        Chờ: {formatVnd(e.pending_after)}
-                        {e.locked_after > 0 ? ` · Khóa: ${formatVnd(e.locked_after)}` : ""}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 align-top max-w-[290px]">
-                      {refBadge && (
-                        <div className="flex items-center gap-1.5 flex-wrap mb-1" title={refBadge.fullCode}>
-                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${refBadge.badgeClass}`}>
-                            {refBadge.label}
+                    <td className="py-3.5 px-4 align-top max-w-[360px]">
+                      <div className="font-semibold text-stone-900 text-[13px] leading-snug">{actionLabel}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1 text-[11px] text-stone-500">
+                        {refBadge && (
+                          <span className="inline-flex items-center gap-1 font-medium text-stone-600" title={refBadge.fullCode}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${refBadge.dotClass}`} />
+                            <span>{refBadge.label}</span>
+                            <span className="font-mono text-stone-400">{refBadge.code}</span>
                           </span>
-                          <span className="font-mono text-[11px] font-semibold text-stone-700">
-                            {refBadge.code}
-                          </span>
+                        )}
+                      </div>
+                      {cleanNote && (
+                        <div className="text-[11px] text-stone-500 mt-1 leading-snug line-clamp-1" title={cleanNote}>
+                          {cleanNote}
                         </div>
                       )}
-                      {e.note && (
-                        <div className="text-[11.5px] text-stone-600 leading-snug line-clamp-2" title={e.note}>
-                          {e.note}
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right">
+                      {renderLedgerAmount(e)}
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right whitespace-nowrap tabular-nums">
+                      <div className="text-[13px] font-semibold text-stone-900">{formatVnd(e.balance_after)}</div>
+                      {(e.pending_after > 0 || e.locked_after > 0) && (
+                        <div className="text-[11px] text-stone-400 mt-0.5">
+                          {e.pending_after > 0 ? `Chờ ${formatVnd(e.pending_after)}` : ""}
+                          {e.pending_after > 0 && e.locked_after > 0 ? " · " : ""}
+                          {e.locked_after > 0 ? `Khóa ${formatVnd(e.locked_after)}` : ""}
                         </div>
                       )}
                     </td>
