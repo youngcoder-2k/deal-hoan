@@ -791,11 +791,129 @@ export function AdminLedgerTab({
     return "bg-purple-50 text-purple-800 border-purple-200";
   };
 
+  const formatActorLabel = (actorType?: string | null, actorId?: string | null) => {
+    const id = String(actorId || "").trim();
+    const lowerId = id.toLowerCase();
+    if (lowerId === "syncriohuborders") return "Tự động · TikTok Shop";
+    if (lowerId === "synclazadaorders") return "Tự động · Lazada";
+    if (lowerId === "syncshopeeorders") return "Tự động · Shopee";
+    if (lowerId === "admin_csv_import") return "Admin · Import CSV";
+    if (actorType === "cron") return "Hệ thống tự động";
+    if (actorType === "webhook") return id ? `Webhook · ${id}` : "Webhook tự động";
+    if (actorType === "admin") return "Admin duyệt";
+    if (actorType === "user") return "Khách hàng";
+    return "Hệ thống";
+  };
+
+  const parseReferenceBadge = (refType?: string | null, refId?: string | null) => {
+    const rawId = String(refId || "").trim();
+    const colonIdx = rawId.indexOf(":");
+    if (colonIdx > 0) {
+      const plat = rawId.slice(0, colonIdx).trim();
+      const code = rawId.slice(colonIdx + 1).trim();
+      const shortCode = code.length > 22 ? `${code.slice(0, 18)}…` : code;
+      const badgeClass =
+        plat === "TikTok Shop"
+          ? "bg-stone-900 text-white"
+          : plat === "Lazada"
+          ? "bg-indigo-100 text-indigo-800"
+          : plat === "ShopeeFood"
+          ? "bg-rose-100 text-rose-800"
+          : "bg-orange-100 text-orange-800";
+      return { label: plat, code: shortCode, fullCode: code, badgeClass };
+    }
+    if (refType === "withdrawal_request") {
+      return {
+        label: "Rút tiền",
+        code: rawId.length > 14 ? `#${rawId.slice(0, 8)}` : rawId,
+        fullCode: rawId,
+        badgeClass: "bg-blue-100 text-blue-800",
+      };
+    }
+    if (refType === "user_referral") {
+      return {
+        label: "Giới thiệu",
+        code: rawId.length > 14 ? `#${rawId.slice(0, 8)}` : rawId,
+        fullCode: rawId,
+        badgeClass: "bg-purple-100 text-purple-800",
+      };
+    }
+    if (!rawId) return null;
+    return {
+      label: refType === "admin_adjustment" ? "Điều chỉnh" : "Mã GD",
+      code: rawId.length > 20 ? `${rawId.slice(0, 16)}…` : rawId,
+      fullCode: rawId,
+      badgeClass: "bg-stone-100 text-stone-700",
+    };
+  };
+
+  const renderLedgerDeltas = (e: (typeof entries)[number]) => {
+    const items: Array<{ label: string; amount: number; tone: string }> = [];
+    if (e.delta_balance !== 0) {
+      items.push({
+        label: "Khả dụng",
+        amount: e.delta_balance,
+        tone:
+          e.delta_balance > 0
+            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+            : "bg-red-50 text-red-700 border-red-200",
+      });
+    }
+    if (e.delta_pending !== 0) {
+      items.push({
+        label: "Chờ duyệt",
+        amount: e.delta_pending,
+        tone:
+          e.delta_pending > 0
+            ? "bg-amber-50 text-amber-800 border-amber-200"
+            : "bg-stone-100 text-stone-600 border-stone-200",
+      });
+    }
+    if (e.delta_locked !== 0) {
+      items.push({
+        label: "Đang khóa",
+        amount: e.delta_locked,
+        tone:
+          e.delta_locked > 0
+            ? "bg-orange-50 text-orange-800 border-orange-200"
+            : "bg-stone-100 text-stone-600 border-stone-200",
+      });
+    }
+    if (e.delta_withdrawn !== 0) {
+      items.push({
+        label: "Đã rút",
+        amount: e.delta_withdrawn,
+        tone:
+          e.delta_withdrawn > 0
+            ? "bg-blue-50 text-blue-700 border-blue-200"
+            : "bg-emerald-50 text-emerald-700 border-emerald-200",
+      });
+    }
+    if (items.length === 0) {
+      return <span className="text-stone-300">—</span>;
+    }
+    return (
+      <div className="flex flex-col items-end gap-1">
+        {items.map((it) => (
+          <span
+            key={it.label}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11.5px] font-bold tabular-nums whitespace-nowrap ${it.tone}`}
+          >
+            <span className="font-medium opacity-80">{it.label}</span>
+            <span>{formatSignedVnd(it.amount)}</span>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
+  const hasActiveFilters = Boolean(query.trim() || group !== "all" || entryType !== "all" || fromDate || toDate);
+
   return (
-    <section>
-      <div className={design.titleBar}>
+    <section className="flex flex-col gap-4">
+      <div className={design.titleBar} style={{ marginBottom: 0 }}>
         <div>
-          <h1>Sổ cái tài chính (Append-Only Ledger)</h1>
+          <h1>Sổ cái tài chính</h1>
         </div>
         <div className="admin-actions-area">
           <button
@@ -803,8 +921,8 @@ export function AdminLedgerTab({
             className="admin-btn-secondary"
             onClick={() => setShowReconciliation((v) => !v)}
           >
-            <BookOpenText size={17} />
-            <span>{showReconciliation ? "Ẩn bảng đối soát" : "Đối soát Ví ↔ Sổ cái"}</span>
+            <BookOpenText size={16} />
+            <span>{showReconciliation ? "Ẩn đối soát" : "Đối soát ví"}</span>
           </button>
           <button
             type="button"
@@ -812,7 +930,7 @@ export function AdminLedgerTab({
             onClick={() => void loadLedger()}
             disabled={loading}
           >
-            <ArrowClockwise size={17} className={loading ? "animate-spin" : ""} />
+            <ArrowClockwise size={16} className={loading ? "animate-spin" : ""} />
             <span>Làm mới</span>
           </button>
           <button
@@ -821,79 +939,99 @@ export function AdminLedgerTab({
             onClick={exportCsv}
             disabled={entries.length === 0}
           >
-            <DownloadSimple size={17} />
+            <DownloadSimple size={16} />
             <span>Xuất CSV</span>
           </button>
         </div>
       </div>
 
       {warning && (
-        <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
-          <WarningCircle size={18} weight="fill" className="shrink-0 text-amber-600" />
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+          <WarningCircle size={17} weight="fill" className="shrink-0 text-amber-600" />
           <span>{warning}</span>
         </div>
       )}
 
-      <section className="admin-kpi-grid mb-5">
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Bút toán đang hiển thị</span>
-          <strong className="kpi-value">
+      {/* 4 THẺ TỔNG QUAN 1 HÀNG GỌN */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
+          <span className="text-xs font-semibold text-stone-500">Tổng giao dịch</span>
+          <div className="text-xl font-black text-stone-900 mt-1 tabular-nums">
             {summary.totalEntries}
             {summary.isTruncated && (
-              <span className="text-xs font-semibold text-[#64748b] ml-1.5">
+              <span className="text-xs font-semibold text-stone-400 ml-1">
                 / {summary.totalMatchedCount}
               </span>
             )}
-          </strong>
+          </div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Hoàn tiền duyệt (trong bộ lọc)</span>
-          <strong className="kpi-value text-green">{formatVnd(summary.totalCashbackSettled)}</strong>
+        <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
+          <span className="text-xs font-semibold text-emerald-700">Hoàn tiền đã duyệt</span>
+          <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">
+            {formatVnd(summary.totalCashbackSettled)}
+          </div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Thưởng GT mở khóa (trong bộ lọc)</span>
-          <strong className="kpi-value text-[#ee4c23]">{formatVnd(summary.totalReferralUnlocked)}</strong>
+        <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
+          <span className="text-xs font-semibold text-orange-700">Thưởng GT mở khóa</span>
+          <div className="text-xl font-black text-orange-600 mt-1 tabular-nums">
+            {formatVnd(summary.totalReferralUnlocked)}
+          </div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Đối soát Sổ cái ↔ Ví</span>
-          <strong
-            className={`kpi-value ${summary.mismatchedWallets === 0 ? "text-green" : "text-red-600"}`}
+        <button
+          type="button"
+          onClick={() => setShowReconciliation((v) => !v)}
+          className={`p-4 rounded-xl border text-left shadow-xs transition-colors cursor-pointer ${
+            summary.mismatchedWallets === 0
+              ? "border-emerald-200 bg-white hover:bg-emerald-50/40"
+              : "border-amber-300 bg-amber-50/50 hover:bg-amber-50"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-stone-600">Đối soát ví</span>
+            <span className="text-[10px] font-semibold text-stone-400">
+              {showReconciliation ? "Ẩn" : "Xem chi tiết"}
+            </span>
+          </div>
+          <div
+            className={`text-xl font-black mt-1 ${
+              summary.mismatchedWallets === 0 ? "text-emerald-700" : "text-amber-700"
+            }`}
           >
             {summary.mismatchedWallets === 0 ? "Khớp 100%" : `${summary.mismatchedWallets} ví lệch`}
-          </strong>
-        </div>
-      </section>
+          </div>
+        </button>
+      </div>
 
       {showReconciliation && (
-        <div className="bg-white border border-[#dfe5ed] rounded-xl p-4 mb-5 overflow-x-auto">
+        <div className="bg-white border border-stone-200 rounded-xl p-4 overflow-x-auto shadow-xs">
           <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
             <div>
-              <h3 className="text-sm font-bold text-[#17212f] m-0">
-                Bảng đối soát tổng biến động Sổ cái vs Số dư thực tế trên ví
+              <h3 className="text-sm font-bold text-stone-900 m-0">
+                Đối soát Sổ cái ↔ Số dư ví thực tế
               </h3>
-              <span className="text-xs text-[#64748b]">
-                (Ví có số dư cũ từ trước ngày bật Sổ cái: {summary.openingBalanceWallets} ví đầu kỳ · Ví phát sinh sổ cái bị lệch: {summary.mismatchedWallets})
+              <span className="text-xs text-stone-500">
+                Số dư đầu kỳ: {summary.openingBalanceWallets} ví · Chênh lệch: {summary.mismatchedWallets} ví
               </span>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyMismatchedRecon}
                 onChange={(e) => setOnlyMismatchedRecon(e.target.checked)}
                 className="w-4 h-4 accent-[#ee4c23]"
               />
-              <span>Chỉ xem ví có chênh lệch</span>
+              <span>Chỉ xem ví lệch</span>
             </label>
           </div>
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[#475569]">
+              <tr className="bg-stone-50 border-b border-stone-200 text-stone-600">
                 <th className="p-2.5 font-bold">Người dùng</th>
-                <th className="p-2.5 font-bold text-right">Ví Khả dụng / Sổ cái</th>
-                <th className="p-2.5 font-bold text-right">Ví Chờ / Sổ cái</th>
-                <th className="p-2.5 font-bold text-right">Ví Khóa / Sổ cái</th>
-                <th className="p-2.5 font-bold text-right">Đã rút / Sổ cái</th>
-                <th className="p-2.5 font-bold text-center">Số bút toán</th>
+                <th className="p-2.5 font-bold text-right">Khả dụng (Ví / Sổ)</th>
+                <th className="p-2.5 font-bold text-right">Chờ duyệt (Ví / Sổ)</th>
+                <th className="p-2.5 font-bold text-right">Khóa (Ví / Sổ)</th>
+                <th className="p-2.5 font-bold text-right">Đã rút (Ví / Sổ)</th>
+                <th className="p-2.5 font-bold text-center">GD</th>
                 <th className="p-2.5 font-bold text-center">Kết quả</th>
               </tr>
             </thead>
@@ -911,9 +1049,9 @@ export function AdminLedgerTab({
                 if (visibleRecon.length === 0) {
                   return (
                     <tr>
-                      <td colSpan={7} className="p-4 text-center text-[#64748b]">
+                      <td colSpan={7} className="p-4 text-center text-stone-500">
                         {onlyMismatchedRecon
-                          ? "Không có ví nào bị chênh lệch giữa Ví và Sổ cái."
+                          ? "Không có ví nào bị chênh lệch."
                           : "Chưa có dữ liệu đối soát."}
                       </td>
                     </tr>
@@ -926,26 +1064,26 @@ export function AdminLedgerTab({
                     r.diff_locked === 0 &&
                     r.diff_withdrawn === 0;
                   const diffParts: string[] = [];
-                  if (r.diff_balance !== 0) diffParts.push(`KD ${formatSignedVnd(r.diff_balance)}`);
-                  if (r.diff_pending !== 0) diffParts.push(`CD ${formatSignedVnd(r.diff_pending)}`);
-                  if (r.diff_locked !== 0) diffParts.push(`K ${formatSignedVnd(r.diff_locked)}`);
-                  if (r.diff_withdrawn !== 0) diffParts.push(`R ${formatSignedVnd(r.diff_withdrawn)}`);
+                  if (r.diff_balance !== 0) diffParts.push(`Khả dụng ${formatSignedVnd(r.diff_balance)}`);
+                  if (r.diff_pending !== 0) diffParts.push(`Chờ ${formatSignedVnd(r.diff_pending)}`);
+                  if (r.diff_locked !== 0) diffParts.push(`Khóa ${formatSignedVnd(r.diff_locked)}`);
+                  if (r.diff_withdrawn !== 0) diffParts.push(`Rút ${formatSignedVnd(r.diff_withdrawn)}`);
                   return (
-                    <tr key={r.user_id} className="border-b border-[#f1f5f9]">
+                    <tr key={r.user_id} className="border-b border-stone-100">
                       <td className="p-2.5">
-                        <div className="font-semibold text-[#17212f]">{r.user_name}</div>
-                        <div className="text-[11px] text-[#64748b]">{r.user_email}</div>
+                        <div className="font-semibold text-stone-900">{r.user_name}</div>
+                        <div className="text-[11px] text-stone-500">{r.user_email}</div>
                       </td>
-                      <td className="p-2.5 text-right font-mono">
+                      <td className="p-2.5 text-right font-mono tabular-nums">
                         {formatVnd(r.wallet_balance)} / {formatVnd(r.ledger_balance)}
                       </td>
-                      <td className="p-2.5 text-right font-mono">
+                      <td className="p-2.5 text-right font-mono tabular-nums">
                         {formatVnd(r.wallet_pending)} / {formatVnd(r.ledger_pending)}
                       </td>
-                      <td className="p-2.5 text-right font-mono">
+                      <td className="p-2.5 text-right font-mono tabular-nums">
                         {formatVnd(r.wallet_locked)} / {formatVnd(r.ledger_locked)}
                       </td>
-                      <td className="p-2.5 text-right font-mono">
+                      <td className="p-2.5 text-right font-mono tabular-nums">
                         {formatVnd(r.wallet_withdrawn)} / {formatVnd(r.ledger_withdrawn)}
                       </td>
                       <td className="p-2.5 text-center font-bold">{r.ledger_entries}</td>
@@ -969,15 +1107,16 @@ export function AdminLedgerTab({
         </div>
       )}
 
-      <div className="bg-white border border-[#dfe5ed] rounded-xl p-4 mb-4 flex flex-wrap gap-3 items-center">
+      {/* BỘ LỌC GỌN */}
+      <div className="bg-white border border-stone-200 rounded-xl p-3 flex flex-wrap gap-2.5 items-center shadow-xs">
         <div className="relative flex-1 min-w-[200px]">
-          <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]" />
+          <MagnifyingGlass size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm email, mã đơn, mã giới thiệu, #seq, ghi chú..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#cbd5e1] text-sm outline-none focus:border-[#ee4c23]"
+            placeholder="Tìm tên, email, mã đơn, ghi chú..."
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-stone-300 text-xs outline-none focus:border-[#ee4c23]"
           />
         </div>
         <select
@@ -986,9 +1125,9 @@ export function AdminLedgerTab({
             setGroup(e.target.value);
             setEntryType("all");
           }}
-          className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-sm bg-white outline-none focus:border-[#ee4c23]"
+          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-medium bg-white outline-none focus:border-[#ee4c23]"
         >
-          <option value="all">Tất cả nhóm tiền</option>
+          <option value="all">Tất cả nhóm</option>
           <option value="cashback">Hoàn tiền đơn hàng</option>
           <option value="referral">Thưởng giới thiệu</option>
           <option value="withdrawal">Rút tiền</option>
@@ -997,9 +1136,9 @@ export function AdminLedgerTab({
         <select
           value={entryType}
           onChange={(e) => setEntryType(e.target.value)}
-          className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-sm bg-white outline-none focus:border-[#ee4c23]"
+          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs font-medium bg-white outline-none focus:border-[#ee4c23]"
         >
-          <option value="all">Tất cả loại bút toán</option>
+          <option value="all">Tất cả loại GD</option>
           {Object.entries(LEDGER_ENTRY_LABELS).map(([k, label]) => (
             <option key={k} value={k}>
               {label}
@@ -1010,130 +1149,117 @@ export function AdminLedgerTab({
           type="date"
           value={fromDate}
           onChange={(e) => setFromDate(e.target.value)}
-          className="h-9 px-2.5 rounded-lg border border-[#cbd5e1] text-xs bg-white"
+          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
           title="Từ ngày"
         />
         <input
           type="date"
           value={toDate}
           onChange={(e) => setToDate(e.target.value)}
-          className="h-9 px-2.5 rounded-lg border border-[#cbd5e1] text-xs bg-white"
+          className="h-9 px-2.5 rounded-lg border border-stone-300 text-xs bg-white"
           title="Đến ngày"
         />
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              setGroup("all");
+              setEntryType("all");
+              setFromDate("");
+              setToDate("");
+            }}
+            className="h-9 px-3 rounded-lg border border-stone-300 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer"
+          >
+            Đặt lại
+          </button>
+        )}
       </div>
 
-      <div className="bg-white border border-[#dfe5ed] rounded-xl overflow-x-auto">
+      {/* BẢNG SỔ CÁI 6 CỘT GỌN RÕ RÀNG */}
+      <div className="bg-white border border-stone-200 rounded-xl overflow-x-auto shadow-xs">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-[#f8fafc] border-b border-[#e2e8f0] text-[#475569]">
-              <th className="p-3 font-bold">#Seq / Thời gian</th>
-              <th className="p-3 font-bold">Người dùng</th>
-              <th className="p-3 font-bold">Loại bút toán</th>
-              <th className="p-3 font-bold text-right">Khả dụng</th>
-              <th className="p-3 font-bold text-right">Chờ duyệt</th>
-              <th className="p-3 font-bold text-right">Đang khóa</th>
-              <th className="p-3 font-bold text-right">Đã rút</th>
-              <th className="p-3 font-bold text-right">Số dư sau GD</th>
-              <th className="p-3 font-bold">Tham chiếu &amp; Ghi chú</th>
+            <tr className="bg-stone-50 border-b border-stone-200 text-stone-500">
+              <th className="py-3 px-4 font-semibold whitespace-nowrap">Thời gian</th>
+              <th className="py-3 px-4 font-semibold">Người dùng</th>
+              <th className="py-3 px-4 font-semibold">Loại giao dịch</th>
+              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Biến động</th>
+              <th className="py-3 px-4 font-semibold text-right whitespace-nowrap">Số dư sau GD</th>
+              <th className="py-3 px-4 font-semibold">Chi tiết</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={9} className="p-8 text-center text-[#64748b]">
-                  Đang tải dữ liệu Sổ cái…
+                <td colSpan={6} className="p-8 text-center text-stone-500">
+                  Đang tải Sổ cái…
                 </td>
               </tr>
             ) : entries.length === 0 ? (
               <tr>
-                <td colSpan={9} className="p-8 text-center text-[#64748b]">
-                  Chưa có bút toán nào trong Sổ cái khớp điều kiện lọc.
+                <td colSpan={6} className="p-8 text-center text-stone-500">
+                  Chưa có giao dịch nào khớp bộ lọc.
                 </td>
               </tr>
             ) : (
-              entries.map((e) => (
-                <tr key={e.id} className="border-b border-[#f1f5f9] hover:bg-[#fffbf8]">
-                  <td className="p-3 align-top whitespace-nowrap">
-                    <div className="font-mono font-bold text-[#17212f]">#{e.seq}</div>
-                    <div className="text-[11px] text-[#64748b]">{formatDateTime(e.created_at)}</div>
-                  </td>
-                  <td className="p-3 align-top">
-                    <div className="font-semibold text-[#17212f]">{e.user_name}</div>
-                    <div className="text-[11px] text-[#64748b]">{e.user_email}</div>
-                    <div className="text-[10.5px] font-mono text-[#94a3b8]">{e.user_ref_code}</div>
-                  </td>
-                  <td className="p-3 align-top whitespace-nowrap">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${entryBadgeClass(
-                        e.entry_type
-                      )}`}
-                    >
-                      {LEDGER_ENTRY_LABELS[e.entry_type] || e.entry_type}
-                    </span>
-                    <div className="text-[10.5px] text-[#94a3b8] mt-1">
-                      {e.actor_type}
-                      {e.actor_id ? ` · ${e.actor_id}` : ""}
-                    </div>
-                  </td>
-                  <td
-                    className={`p-3 align-top text-right font-mono font-bold whitespace-nowrap ${
-                      e.delta_balance > 0
-                        ? "text-[#047857]"
-                        : e.delta_balance < 0
-                        ? "text-[#b91c1c]"
-                        : "text-[#cbd5e1]"
-                    }`}
-                  >
-                    {formatSignedVnd(e.delta_balance)}
-                  </td>
-                  <td
-                    className={`p-3 align-top text-right font-mono font-semibold whitespace-nowrap ${
-                      e.delta_pending > 0
-                        ? "text-[#d97706]"
-                        : e.delta_pending < 0
-                        ? "text-[#64748b]"
-                        : "text-[#cbd5e1]"
-                    }`}
-                  >
-                    {formatSignedVnd(e.delta_pending)}
-                  </td>
-                  <td
-                    className={`p-3 align-top text-right font-mono font-semibold whitespace-nowrap ${
-                      e.delta_locked > 0
-                        ? "text-[#b45309]"
-                        : e.delta_locked < 0
-                        ? "text-[#64748b]"
-                        : "text-[#cbd5e1]"
-                    }`}
-                  >
-                    {formatSignedVnd(e.delta_locked)}
-                  </td>
-                  <td
-                    className={`p-3 align-top text-right font-mono font-semibold whitespace-nowrap ${
-                      e.delta_withdrawn > 0
-                        ? "text-[#1d4ed8]"
-                        : e.delta_withdrawn < 0
-                        ? "text-[#047857]"
-                        : "text-[#cbd5e1]"
-                    }`}
-                  >
-                    {formatSignedVnd(e.delta_withdrawn)}
-                  </td>
-                  <td className="p-3 align-top text-right font-mono text-[11px] text-[#475569] whitespace-nowrap">
-                    <div>KD: {formatVnd(e.balance_after)}</div>
-                    <div>CD: {formatVnd(e.pending_after)} · K: {formatVnd(e.locked_after)}</div>
-                  </td>
-                  <td className="p-3 align-top max-w-[260px]">
-                    {e.reference_id && (
-                      <div className="font-mono text-[10.5px] text-[#475569] break-all">
-                        {e.reference_type ? `[${e.reference_type}] ` : ""}
-                        {e.reference_id}
+              entries.map((e) => {
+                const refBadge = parseReferenceBadge(e.reference_type, e.reference_id);
+                return (
+                  <tr key={e.id} className="border-b border-stone-100 hover:bg-stone-50/70 transition-colors">
+                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                      <div className="font-semibold text-stone-800 tabular-nums">{formatDateTime(e.created_at)}</div>
+                      <div className="text-[11px] font-mono text-stone-400 mt-0.5">#{e.seq}</div>
+                    </td>
+                    <td className="py-3.5 px-4 align-top">
+                      <div className="font-bold text-stone-900 text-[13px] leading-snug">{e.user_name}</div>
+                      <div className="text-[11.5px] text-stone-500 mt-0.5">{e.user_email}</div>
+                    </td>
+                    <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${entryBadgeClass(
+                          e.entry_type
+                        )}`}
+                      >
+                        {LEDGER_ENTRY_LABELS[e.entry_type] || e.entry_type}
+                      </span>
+                      <div className="text-[11px] text-stone-400 mt-1">
+                        {formatActorLabel(e.actor_type, e.actor_id)}
                       </div>
-                    )}
-                    {e.note && <div className="text-[#334155] mt-0.5 leading-snug">{e.note}</div>}
-                  </td>
-                </tr>
-              ))
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right">
+                      {renderLedgerDeltas(e)}
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right whitespace-nowrap tabular-nums">
+                      <div className="text-xs font-bold text-stone-900">
+                        <span className="font-medium text-stone-400 mr-1">Khả dụng:</span>
+                        {formatVnd(e.balance_after)}
+                      </div>
+                      <div className="text-[11px] text-stone-500 mt-0.5">
+                        Chờ: {formatVnd(e.pending_after)}
+                        {e.locked_after > 0 ? ` · Khóa: ${formatVnd(e.locked_after)}` : ""}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 align-top max-w-[290px]">
+                      {refBadge && (
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1" title={refBadge.fullCode}>
+                          <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${refBadge.badgeClass}`}>
+                            {refBadge.label}
+                          </span>
+                          <span className="font-mono text-[11px] font-semibold text-stone-700">
+                            {refBadge.code}
+                          </span>
+                        </div>
+                      )}
+                      {e.note && (
+                        <div className="text-[11.5px] text-stone-600 leading-snug line-clamp-2" title={e.note}>
+                          {e.note}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
