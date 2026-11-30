@@ -239,23 +239,34 @@ export async function POST(request: NextRequest) {
     const orderValueRaw =
       body.orderValue ??
       body.order_value ??
+      body.commission_gmv ??
       body.payment_amount ??
       body.gmv ??
       body.orderAmt ??
       body.order_amt ??
-      body.transaction_value;
-    const orderValue = orderValueRaw === undefined ? undefined : Number(orderValueRaw);
+      body.transaction_value ??
+      body.price;
+    const orderValue =
+      orderValueRaw === undefined || orderValueRaw === null || orderValueRaw === ""
+        ? undefined
+        : Math.round(Number(orderValueRaw));
     const commissionRaw =
       body.commissionAmount ??
       body.commission_amount ??
       body.actual_commission ??
+      body.actual_standard_commission ??
+      body.est_commission ??
+      body.est_standard_commission ??
       body.estimated_commission ??
       body.estPayout ??
       body.est_payout ??
       body.payout ??
       body.pub_commission ??
       body.commission;
-    const commissionAmount = commissionRaw === undefined ? undefined : Number(commissionRaw);
+    const commissionAmount =
+      commissionRaw === undefined || commissionRaw === null || commissionRaw === ""
+        ? undefined
+        : Math.round(Number(commissionRaw));
     const cashbackAmount = body.cashbackAmount === undefined ? undefined : Number(body.cashbackAmount);
     const rawStatus = String(body.status || body.order_status || "pending").toLowerCase();
 

@@ -497,50 +497,62 @@ export async function resolveRioHubTikTokProduct(
 export function parseRioHubOrderStatus(
   record: Record<string, unknown>
 ): "pending" | "completed" | "rejected" | null {
-  const status = String(
-    record.status ?? record.order_status ?? record.commission_status ?? record.settlement_status ?? ""
-  )
-    .trim()
-    .toLowerCase();
-
   if (
-    [
-      "cancelled",
-      "canceled",
-      "refunded",
-      "returned",
-      "ineligible",
-      "rejected",
-      "invalid",
-      "failed",
-      "3",
-    ].includes(status)
+    record.fully_refunded === 1 ||
+    record.fully_refunded === true ||
+    record.fully_refunded === "1"
   ) {
     return "rejected";
   }
 
-  if (["completed", "settled", "paid", "approved", "2"].includes(status)) {
-    return "completed";
+  const normalize = (val: unknown) =>
+    String(val ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_");
+
+  const settlement = normalize(
+    record.settlement_status ?? record.payment_status ?? record.commission_status ?? ""
+  );
+  const rawStatus = normalize(record.status ?? record.order_status ?? "");
+
+  const rejectedSet = new Set([
+    "cancelled",
+    "canceled",
+    "refunded",
+    "returned",
+    "ineligible",
+    "rejected",
+    "invalid",
+    "failed",
+    "3",
+  ]);
+  const completedSet = new Set(["completed", "settled", "paid", "approved", "2"]);
+  const pendingSet = new Set([
+    "pending",
+    "unpaid",
+    "awaiting_payment",
+    "awaiting_shipment",
+    "awaiting_collection",
+    "in_transit",
+    "delivered",
+    "processing",
+    "settling",
+    "created",
+    "confirmed",
+    "0",
+    "1",
+  ]);
+
+  if (settlement) {
+    if (rejectedSet.has(settlement)) return "rejected";
+    if (completedSet.has(settlement)) return "completed";
+    if (pendingSet.has(settlement)) return "pending";
   }
 
-  if (
-    status === "" ||
-    [
-      "pending",
-      "unpaid",
-      "awaiting_shipment",
-      "awaiting_collection",
-      "in_transit",
-      "delivered",
-      "processing",
-      "created",
-      "confirmed",
-      "0",
-      "1",
-    ].includes(status)
-  ) {
-    return "pending";
-  }
+  if (rejectedSet.has(rawStatus)) return "rejected";
+  if (completedSet.has(rawStatus)) return "completed";
+  if (rawStatus === "" || pendingSet.has(rawStatus)) return "pending";
 
   return null;
 }
@@ -692,6 +704,9 @@ export async function syncRioHubOrders(options: {
 
       const rawComm =
         item.actual_commission ??
+        item.actual_standard_commission ??
+        item.est_commission ??
+        item.est_standard_commission ??
         item.estimated_commission ??
         item.commission_amount ??
         item.commission ??
@@ -709,7 +724,8 @@ export async function syncRioHubOrders(options: {
       const commissionAmount = Math.round(parseRioHubNumeric(rawComm));
       const orderValue = Math.round(
         parseRioHubNumeric(
-          item.payment_amount ??
+          item.commission_gmv ??
+            item.payment_amount ??
             item.gmv ??
             item.order_amount ??
             item.order_value ??
@@ -724,7 +740,12 @@ export async function syncRioHubOrders(options: {
           "Sản phẩm TikTok Shop mua qua DealHoàn"
       ).trim();
       const orderedAt = parseRioHubTimestamp(
-        item.order_create_time ?? item.created_at ?? item.create_time ?? item.ordered_at
+        item.time_created_iso ??
+          item.order_create_time ??
+          item.created_at ??
+          item.create_time ??
+          item.time_created ??
+          item.ordered_at
       );
 
       const params: RecordCashbackOrderParams = {

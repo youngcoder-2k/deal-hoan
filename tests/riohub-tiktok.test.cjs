@@ -233,3 +233,61 @@ test("syncRioHubOrders maps statuses, multi-item order IDs, and records TikTok S
   assert.equal(recorded[2].status, "pending");
   assert.equal(recorded[2].subId, "dh1f162a518baa404eb16aca4e2d2c4b8d");
 });
+
+test("syncRioHubOrders parses exact live RioHub schema (est_commission, commission_gmv, AWAITING PAYMENT, actual_commission=null)", async () => {
+  const recorded = [];
+
+  const mockFetcher = async () =>
+    new Response(
+      JSON.stringify({
+        creator_username: "quannt1410",
+        page: 1,
+        page_size: 50,
+        total: 1,
+        orders: [
+          {
+            order_id: "587461859277636843",
+            sku_id: "1732332285369549919",
+            product_id: "1732002608214475871",
+            product_name: "[Combo 3 bịch] Bỉm OHMI Hàn Quốc",
+            price: "415000.00",
+            fully_refunded: 0,
+            settlement_status: "AWAITING PAYMENT",
+            status: 1,
+            sub_id: "dh61f113c9807048f0a9a943b8befc5686",
+            commission_gmv: "415000.00",
+            est_standard_commission: "29050.00",
+            est_commission: "29050.00",
+            actual_commission: null,
+            create_time: 1795953233,
+            time_created_iso: "2026-11-29T11:53:53Z",
+          },
+        ],
+      }),
+      { status: 200 }
+    );
+
+  const res = await riohub.syncRioHubOrders({
+    config: {
+      apiKey: "rhk_test_key",
+      creatorUsername: "quannt1410",
+      apiBases: ["https://riohub.vn/api/v1"],
+    },
+    fetcher: mockFetcher,
+    record: async (params) => {
+      recorded.push(params);
+      return { success: true };
+    },
+  });
+
+  assert.equal(res.code, 200);
+  assert.equal(res.body.processed, 1);
+  assert.equal(res.body.failed, 0);
+  assert.equal(recorded[0].orderId, "587461859277636843-1732332285369549919");
+  assert.equal(recorded[0].orderValue, 415000);
+  assert.equal(recorded[0].commissionAmount, 29050);
+  assert.equal(recorded[0].status, "pending");
+  assert.equal(recorded[0].orderedAt, "2026-11-29T11:53:53.000Z");
+  assert.equal(riohub.parseRioHubOrderStatus({ status: 1, settlement_status: "SETTLED", fully_refunded: 0 }), "completed");
+  assert.equal(riohub.parseRioHubOrderStatus({ status: 1, settlement_status: "AWAITING PAYMENT", fully_refunded: 1 }), "rejected");
+});
