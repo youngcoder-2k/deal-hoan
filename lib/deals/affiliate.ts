@@ -163,7 +163,7 @@ export function isShopeeFoodUrl(rawUrl: string): boolean {
     return true;
   }
   if (matchesDomain(host, "shopee.vn")) {
-    if (host.startsWith("food.") || host.startsWith("spf.")) return true;
+    if (host.startsWith("food.") || host.startsWith("spf.") || host.startsWith("shopeefood.")) return true;
     if (
       pathname.startsWith("/now-food") ||
       pathname.startsWith("/universal-link/now-food") ||
@@ -192,7 +192,7 @@ export function isShopeeFoodUrl(rawUrl: string): boolean {
   return false;
 }
 
-export const DEFAULT_SHOPEEFOOD_URL = "https://shopee.vn/universal-link/now-food";
+export const DEFAULT_SHOPEEFOOD_URL = "https://shopeefood.shopee.vn/now-food";
 
 export function isShopeeErrorOrGateUrl(rawUrl: string): boolean {
   try {
@@ -215,13 +215,14 @@ export function isShopeeShortlinkUrl(rawUrl: string): boolean {
   const parsed = parseHost(rawUrl);
   if (!parsed) return false;
   const { host, pathname } = parsed;
+  if (pathname.startsWith("/an_redir")) return false;
   return (
     host === "spf.shopee.vn" ||
     host === "s.shopee.vn" ||
     host === "vn.shp.ee" ||
     matchesDomain(host, "shp.ee") ||
     matchesDomain(host, "shope.ee") ||
-    host.includes("food.shopee") ||
+    host === "food.shopee.vn" ||
     ((matchesDomain(host, "shopeefood.vn") || matchesDomain(host, "now.vn")) &&
       (pathname.startsWith("/u/") || pathname.startsWith("/s/")))
   );
@@ -235,14 +236,16 @@ function extractEmbeddedShopeeDestination(html: string): string | null {
     const httpMatch = configMatch[1].match(/httpUrl:\s*"([^"]+)"/);
     if (httpMatch?.[1]) {
       const candidate = httpMatch[1].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
-      if (candidate.startsWith("http") && !isShopeeErrorOrGateUrl(candidate)) {
+      const isAppStoreFallback =
+        candidate.includes("apps.apple.com") || candidate.includes("play.google.com");
+      if (candidate.startsWith("http") && !isAppStoreFallback && !isShopeeErrorOrGateUrl(candidate)) {
         return candidate;
       }
     }
   }
   // 2. Direct ShopeeFood or universal-link/now-food URL embedded in ULS bridge HTML / scripts
   const directFoodMatch = html.match(
-    /https?:\\?\/\\?\/(?:(?:www\.)?shopeefood\.vn|(?:www\.)?shopee\.vn\\?\/(?:universal-link\\?\/)?now-food)[^"'\\\s<>)]*/i
+    /https?:\\?\/\\?\/(?:(?:www\.)?shopeefood\.vn|shopeefood\.shopee\.vn|(?:www\.)?shopee\.vn\\?\/(?:universal-link\\?\/)?now-food)[^"'\\\s<>)]*/i
   );
   if (directFoodMatch?.[0]) {
     const candidate = directFoodMatch[0].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
@@ -422,9 +425,12 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
       return DEFAULT_SHOPEEFOOD_URL;
     }
 
-    // `/now-food/...` belongs to shopee.vn universal-link (works on Shopee App + accepted by s.shopee.vn/an_redir)
+    // `/now-food/...` MUST use `shopeefood.shopee.vn/now-food/...` so `spf.shopee.vn/an_redir`
+    // injects `utm_medium=affiliate_food` and opens the ShopeeFood app (`deliverynow://`).
+    // Using `shopee.vn/universal-link/now-food/...` only sets `utm_medium=affiliates` (e-commerce)
+    // and records 0 clicks / 0 orders on ShopeeFood Affiliate.
     if (cleanPath === "now-food" || cleanPath.startsWith("now-food/")) {
-      return `https://shopee.vn/universal-link/${cleanPath}${searchStr ? `?${searchStr}` : ""}`;
+      return `https://shopeefood.shopee.vn/${cleanPath}${searchStr ? `?${searchStr}` : ""}`;
     }
 
     // Standard shopeefood.vn web restaurant path (e.g. /ho-chi-minh/tra-sua-mixue)
@@ -435,12 +441,31 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
 }
 
 /**
+ * Returns true only when a ShopeeFood URL resolves to a canonical `shopeefood.shopee.vn/now-food/...`
+ * target accepted by `https://spf.shopee.vn/an_redir` with `utm_medium=affiliate_food`.
+ * Raw web restaurant slugs (`shopeefood.vn/<city>/<slug>`) are rejected by `an_redir` and cannot track orders.
+ */
+export function isTrackableShopeeFoodUrl(rawUrl?: string): boolean {
+  if (!rawUrl || !rawUrl.trim()) return false;
+  try {
+    const targetUrl = toShopeeFoodUniversalUrl(rawUrl);
+    const parsed = new URL(targetUrl);
+    return (
+      parsed.hostname.toLowerCase() === "shopeefood.shopee.vn" &&
+      (parsed.pathname === "/now-food" || parsed.pathname.startsWith("/now-food/"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Generates an official ShopeeFood affiliate tracking link:
- * - For `shopee.vn/universal-link/now-food/...` (all app-shared ShopeeFood restaurant & presale deal links),
- *   wraps through official `https://s.shopee.vn/an_redir` so Shopee injects real `mmp_pid`, `utm_medium=affiliates`,
- *   `utm_content=<sub_id>`, and routes cleanly to `shopee.vn/now-food/...` (opens Shopee App on mobile, no blank page).
- * - For `shopeefood.vn/<city>/<slug>` web URLs (which `an_redir` rejects with `error_page`), preserves the
- *   valid `shopeefood.vn` restaurant URL with `sub_id` and `affiliate_id`.
+ * - For `shopeefood.shopee.vn/now-food/...` (all app-shared ShopeeFood restaurant, landing-page & presale deal links),
+ *   wraps through official `https://spf.shopee.vn/an_redir` so Shopee injects real `mmp_pid`,
+ *   `utm_medium=affiliate_food`, `utm_content=<sub_id>`, and mobile `deliverynow://` ULS deep link.
+ * - For non-trackable `shopeefood.vn/<city>/<slug>` web URLs (which `an_redir` rejects with `error_page`),
+ *   returns the clean `shopeefood.vn` restaurant URL without falsely wrapping.
  */
 export function buildShopeeFoodAffiliateUrl(
   rawUrl?: string,
@@ -455,8 +480,13 @@ export function buildShopeeFoodAffiliateUrl(
 
   try {
     const parsed = new URL(targetUrl);
-    if (matchesDomain(parsed.hostname.toLowerCase(), "shopee.vn")) {
-      const redir = new URL("https://s.shopee.vn/an_redir");
+    const host = parsed.hostname.toLowerCase();
+    const isNowFoodOrigin =
+      host === "shopeefood.shopee.vn" &&
+      (parsed.pathname === "/now-food" || parsed.pathname.startsWith("/now-food/"));
+
+    if (isNowFoodOrigin) {
+      const redir = new URL("https://spf.shopee.vn/an_redir");
       redir.searchParams.set("origin_link", targetUrl);
       if (affiliateId) {
         redir.searchParams.set("affiliate_id", affiliateId);

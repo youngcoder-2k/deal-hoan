@@ -7,6 +7,8 @@ import {
   cleanShopeeUrl,
   isShopeeUrl,
   isShopeeFoodUrl,
+  unshortenShopeeFoodUrl,
+  isTrackableShopeeFoodUrl,
   isLazadaUrl,
   cleanLazadaUrl,
   isTikTokUrl,
@@ -40,7 +42,9 @@ export async function POST(request: NextRequest) {
 
     // 1. SHOPEEFOOD
     if (isShopeeFoodUrl(rawUrl)) {
-      const cleanUrl = cleanShopeeUrl(rawUrl);
+      const expanded = await unshortenShopeeFoodUrl(rawUrl).catch(() => rawUrl);
+      const cleanUrl = cleanShopeeUrl(expanded);
+      const trackable = isTrackableShopeeFoodUrl(cleanUrl);
       const affiliateUrl = buildShopeeFoodAffiliateUrl(cleanUrl, {
         affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
         subId,
@@ -58,7 +62,7 @@ export async function POST(request: NextRequest) {
         affiliateUrl,
         shortUrl: customShortLink,
         trackedLink: affiliateUrl,
-        hasCommission: true,
+        hasCommission: trackable,
       });
     }
 

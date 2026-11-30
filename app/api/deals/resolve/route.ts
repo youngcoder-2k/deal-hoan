@@ -7,6 +7,7 @@ import {
   cleanShopeeUrl,
   isShopeeUrl,
   isShopeeFoodUrl,
+  isTrackableShopeeFoodUrl,
   isLazadaUrl,
   isShopeeShortlinkUrl,
   isShopeeErrorOrGateUrl,
@@ -554,9 +555,17 @@ export async function POST(request: NextRequest) {
 
     // A short-link slug is not a product identity. Never fabricate a receipt
     // from category defaults when product providers cannot resolve the link.
-    // Note: ShopeeFood operates on flat restaurant cashback without physical SKU feeds.
+    // Note: ShopeeFood requires an app-shared /now-food/ URL so spf.shopee.vn/an_redir injects utm_medium=affiliate_food.
     const providerProduct = hoanNgayProduct || atProduct;
-    if (!isCurrentShopeeFood) {
+    if (isCurrentShopeeFood) {
+      if (!isTrackableShopeeFoodUrl(canonicalUrl)) {
+        return NextResponse.json({
+          error: "shopeefood_app_link_required",
+          message:
+            "Link web shopeefood.vn chưa ghi nhận được hoàn tiền. Hãy mở quán trong app Shopee / ShopeeFood → bấm Chia sẻ → Sao chép liên kết (dạng shopeefood.vn/u/... hoặc spf.shopee.vn/...) rồi dán lại nhé.",
+        }, { status: 422 });
+      }
+    } else {
       if (!providerProduct?.name?.trim() || !providerProduct.isVerifiedPrice || !Number.isFinite(providerProduct.price) || providerProduct.price <= 0) {
         return NextResponse.json({
           error: "product_unresolved",
@@ -653,10 +662,11 @@ export async function POST(request: NextRequest) {
     const boosterSettings = await getBoosterSettings();
 
     if (isCurrentShopeeFood) {
-      // ShopeeFood gross affiliate commission ~6.8%. Net rate applies admin's userCashbackPercent:
+      // ShopeeFood Affiliate pays up to ~9% gross on participating restaurants (varies per merchant, 0% if not enrolled).
+      // Net max rate after 11% tax/fee (×0.89) and admin's userCashbackPercent (default 88%): ~7.0%
       const userShare = Math.max(0.5, Math.min(0.98, (boosterSettings.userCashbackPercent ?? 88.0) / 100));
-      const grossFoodRate = 6.8;
-      cashbackRate = Number((grossFoodRate * userShare).toFixed(1));
+      const maxGrossFoodRate = 9.0;
+      cashbackRate = Number((maxGrossFoodRate * 0.89 * userShare).toFixed(1));
       finalCashback = finalPrice > 0 ? Math.round(finalPrice * (cashbackRate / 100)) : 0;
     } else if (hasRealCommission && (hoanNgayProduct?.cashbackRate ?? 0) === 0 && (hoanNgayProduct?.commission ?? 0) === 0) {
       finalCashback = 0;
@@ -757,7 +767,7 @@ export async function POST(request: NextRequest) {
       isVerifiedPrice,
       priceType,
       cap: isCurrentShopeeFood ? 500000 : hoanNgayProduct?.cap,
-      isExactCashback: hasRealCommission,
+      isExactCashback: isCurrentShopeeFood ? false : hasRealCommission,
       cashbackRate,
       matchedVouchers,
       bestVoucherDiscount,

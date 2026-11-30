@@ -699,7 +699,7 @@ export default function HomeClient({
   useEffect(() => {
     if (!user || !trackedLink) return;
     const userSubId = formatSubIdForUser(user.id);
-    if (trackedLink.includes("s.shopee.vn/an_redir")) {
+    if (trackedLink.includes("s.shopee.vn/an_redir") || trackedLink.includes("spf.shopee.vn/an_redir")) {
       try {
         const u = new URL(trackedLink);
         if (u.searchParams.get("sub_id") !== userSubId) {

@@ -175,9 +175,11 @@ export function CashbackReceipt({
   const showRewardBadge = hasPrice || isFood || hasRateOnly;
   const reward = hasPrice
     ? formatPrice(cashback).replace(/đ$/, "")
-    : isFood || hasRateOnly
-      ? `Hoàn ${cashbackRate}%`
-      : "Chưa xác định";
+    : isFood
+      ? `Hoàn đến ${cashbackRate}%`
+      : hasRateOnly
+        ? `Hoàn ${cashbackRate}%`
+        : "Chưa xác định";
   const targetUrl =
     trackedLink ||
     product.trackedLink ||
@@ -249,7 +251,9 @@ export function CashbackReceipt({
         {showRewardBadge && (
           <div className={styles.rewardRate}>
             <span className={styles.ratePill}>
-              {`Hoàn ${cashbackRate.toLocaleString("vi-VN")}% giá trị đơn hàng`}
+              {isFood
+                ? "Tùy quán tham gia ShopeeFood Affiliate"
+                : `Hoàn ${cashbackRate.toLocaleString("vi-VN")}% giá trị đơn hàng`}
             </span>
           </div>
         )}
@@ -296,7 +300,7 @@ export function CashbackReceipt({
         </button>
       )}
       <div className={styles.receiptFooter}>
-        <span>Ghi nhận trong 24 giờ · <a href="#how">điều kiện</a></span>
+        <span>{isFood ? "Ghi nhận 24–48 giờ · áp dụng quán có Affiliate · " : "Ghi nhận trong 24 giờ · "}<a href="#how">điều kiện</a></span>
         <button type="button" onClick={onClear}>Tính link khác <ArrowClockwiseIcon size={21} aria-hidden="true" /></button>
       </div>
     </div>
