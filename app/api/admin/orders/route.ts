@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { recordCashbackOrder } from "@/lib/deals/cashback";
 import { isSyntheticTestOrder } from "@/lib/deals/shopee-import";
 import { buildAdminSettlementNote } from "@/lib/deals/shopee-payout";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -123,8 +124,39 @@ export async function POST(request: NextRequest) {
     });
 
     if (!result.success) {
+      void logAuditEvent({
+        category: "order_settlement",
+        action: "admin_create_order_failed",
+        status: "failed",
+        actorType: "admin",
+        actorId: auth.user?.email || "admin",
+        targetType: "order",
+        targetId: `${platform}:${orderId || "unknown"}`,
+        summary: `Tạo đơn thủ công thất bại (${platform}:${orderId || "trống"})`,
+        errorMessage: result.error || "Không rõ nguyên nhân",
+        metadata: { userId, orderId, platform, orderValue, commissionAmount, status },
+      });
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
+
+    void logAuditEvent({
+      category: "order_settlement",
+      action: "admin_create_order",
+      status: "success",
+      actorType: "admin",
+      actorId: auth.user?.email || "admin",
+      targetType: "order",
+      targetId: `${platform}:${result.order?.order_id || orderId}`,
+      summary: `Tạo đơn thủ công ${platform}:${result.order?.order_id || orderId} (${status})`,
+      metadata: {
+        userId,
+        platform,
+        orderValue: Number(orderValue),
+        commissionAmount: Number(commissionAmount),
+        cashbackAmount: result.order?.cashback_amount,
+        status,
+      },
+    });
 
     return NextResponse.json({
       success: true,
@@ -245,11 +277,52 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (updatedOrders.length === 0) {
+      void logAuditEvent({
+        category: "order_settlement",
+        action: "admin_update_orders_failed",
+        status: "failed",
+        actorType: "admin",
+        actorId: auth.user?.email || "admin",
+        targetType: "order",
+        targetId: targetIds.slice(0, 3).join(","),
+        summary: `Cập nhật ${targetIds.length} đơn sang '${status}' thất bại hoàn toàn`,
+        errorMessage: failedOrders.slice(0, 5).map((f) => `${f.orderId}: ${f.error}`).join(" | "),
+        metadata: { targetStatus: status, targetIds: targetIds.slice(0, 20), failedOrders: failedOrders.slice(0, 10) },
+      });
       return NextResponse.json(
         { error: failedOrders[0]?.error || "Không thể cập nhật đơn hàng.", failedOrders },
         { status: 400 }
       );
     }
+
+    void logAuditEvent({
+      category: "order_settlement",
+      action: status === "completed" ? "admin_settle_orders" : status === "rejected" ? "admin_reject_orders" : "admin_update_orders",
+      status: failedOrders.length > 0 ? "partial" : "success",
+      level: failedOrders.length > 0 ? "warn" : "info",
+      actorType: "admin",
+      actorId: auth.user?.email || "admin",
+      targetType: "order",
+      targetId: updatedOrders.length === 1 ? `${updatedOrders[0].platform}:${updatedOrders[0].order_id}` : `${updatedOrders.length}_orders`,
+      summary:
+        status === "completed"
+          ? `Duyệt giải ngân ${updatedOrders.length}/${targetIds.length} đơn vào khả dụng`
+          : status === "rejected"
+            ? `Hủy / từ chối ${updatedOrders.length}/${targetIds.length} đơn hàng`
+            : `Cập nhật ${updatedOrders.length}/${targetIds.length} đơn sang '${status}'`,
+      errorMessage:
+        failedOrders.length > 0
+          ? failedOrders.slice(0, 5).map((f) => `${f.orderId}: ${f.error}`).join(" | ")
+          : null,
+      metadata: {
+        targetStatus: status,
+        updatedCount: updatedOrders.length,
+        requestedCount: targetIds.length,
+        orderIds: updatedOrders.slice(0, 20).map((o) => `${o.platform}:${o.order_id}`),
+        totalCashback: updatedOrders.reduce((s, o) => s + Number(o.cashback_amount || 0), 0),
+        failedOrders: failedOrders.slice(0, 10),
+      },
+    });
 
     return NextResponse.json({
       success: true,

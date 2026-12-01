@@ -5,6 +5,7 @@ import { isLazadaAffiliateConfigured, syncLazadaOrders } from "@/lib/deals/lazad
 import { isRioHubConfigured, syncRioHubOrders } from "@/lib/deals/riohub-affiliate";
 import { autoSettleHoldPeriodOrders } from "@/lib/deals/cashback";
 import { expireOverdueReferrals } from "@/lib/referral/service";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
@@ -34,9 +35,59 @@ async function handleSync(request: NextRequest) {
       : Promise.resolve(null),
   ]);
 
+  const logCronSync = (shopeeResult?: { code: number; body: Record<string, unknown> } | null) => {
+    const lazBody = (lazadaSync?.body || {}) as Record<string, unknown>;
+    const ttBody = (tiktokSync?.body || {}) as Record<string, unknown>;
+    const errors: string[] = [];
+    if (lazadaSync && lazadaSync.code >= 400) {
+      errors.push(`Lazada: ${String(lazBody.message || lazBody.status || lazadaSync.code)}`);
+    }
+    if (tiktokSync && tiktokSync.code >= 400) {
+      errors.push(`TikTok: ${String(ttBody.message || ttBody.status || tiktokSync.code)}`);
+    }
+    if (shopeeResult && shopeeResult.code >= 400 && shopeeResult.code !== 503) {
+      errors.push(`Shopee: ${String(shopeeResult.body?.message || shopeeResult.body?.status || shopeeResult.code)}`);
+    }
+
+    const lazProcessed = Number(lazBody.processed || 0);
+    const ttProcessed = Number(ttBody.processed || 0);
+    const hasActivity =
+      errors.length > 0 ||
+      lazProcessed > 0 ||
+      ttProcessed > 0 ||
+      settlement.revertedCount > 0 ||
+      settlement.reconciledCount > 0 ||
+      expiredReferrals > 0;
+
+    if (!hasActivity) return;
+
+    void logAuditEvent({
+      category: "cron",
+      action: "cron_sync_orders",
+      status: errors.length > 0 ? (lazProcessed + ttProcessed > 0 ? "partial" : "failed") : "success",
+      level: errors.length > 0 ? "error" : "info",
+      actorType: "cron",
+      actorId: "dealhoan-sync-orders",
+      targetType: "sync_batch",
+      targetId: "all_platforms",
+      summary:
+        errors.length > 0
+          ? `Cron đồng bộ đơn gặp lỗi (${errors.length} sàn): ${errors.join("; ")}`
+          : `Cron đồng bộ đơn: TikTok ${ttProcessed} đơn, Lazada ${lazProcessed} đơn${settlement.reconciledCount ? `, chuẩn hóa ${settlement.reconciledCount}` : ""}${settlement.revertedCount ? `, hoàn giữ ${settlement.revertedCount}` : ""}${expiredReferrals ? `, hết hạn GT ${expiredReferrals}` : ""}`,
+      errorMessage: errors.length > 0 ? errors.join(" | ") : null,
+      metadata: {
+        lazada: lazadaSync ? { code: lazadaSync.code, ...lazBody } : null,
+        tiktokShop: tiktokSync ? { code: tiktokSync.code, ...ttBody } : null,
+        settlement,
+        expiredReferrals,
+      },
+    });
+  };
+
   try {
     const result = await syncShopeeOrders();
-    const body = typeof result.body === "object" && result.body !== null ? result.body : {};
+    const body = typeof result.body === "object" && result.body !== null ? (result.body as Record<string, unknown>) : {};
+    logCronSync({ code: result.code, body });
     const statusCode =
       result.code === 503 && (lazadaSync?.code === 200 || tiktokSync?.code === 200) ? 200 : result.code;
     return NextResponse.json({
@@ -48,7 +99,9 @@ async function handleSync(request: NextRequest) {
       autoReconciled: settlement.reconciledCount,
       expiredReferrals,
     }, { status: statusCode, headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    logCronSync({ code: 500, body: { message: errMsg } });
     return NextResponse.json({
       success: true,
       status: "order_sync_partial",

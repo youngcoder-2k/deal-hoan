@@ -8,6 +8,7 @@ import {
 } from "@/lib/referral/service";
 import { getReferralSettings } from "@/lib/referral/config";
 import type { UserReferralRecord } from "@/lib/referral/types";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -193,8 +194,35 @@ export async function PATCH(request: NextRequest) {
     });
 
     if (error) {
+      void logAuditEvent({
+        category: "referral",
+        action: `admin_referral_${action}_failed`,
+        status: "failed",
+        actorType: "admin",
+        actorId: adminEmail,
+        targetType: "referral",
+        targetId: referralId,
+        summary: `Xử lý thưởng giới thiệu (${action}) thất bại`,
+        errorMessage: error.message || "Không thể xử lý quyết định.",
+        metadata: { referralId, action, note },
+      });
       return NextResponse.json({ error: error.message || "Không thể xử lý quyết định." }, { status: 400 });
     }
+
+    void logAuditEvent({
+      category: "referral",
+      action: action === "approve" ? "admin_referral_approve" : "admin_referral_revoke",
+      status: "success",
+      actorType: "admin",
+      actorId: adminEmail,
+      targetType: "referral",
+      targetId: referralId,
+      summary:
+        action === "approve"
+          ? `Duyệt mở khóa thưởng giới thiệu #${referralId.slice(0, 8)}`
+          : `Thu hồi thưởng giới thiệu #${referralId.slice(0, 8)}${note ? `: ${note}` : ""}`,
+      metadata: { referralId, action, note },
+    });
 
     return NextResponse.json({
       success: true,
@@ -237,6 +265,18 @@ export async function POST(request: NextRequest) {
       unlockedCount += res.unlocked;
       reviewCount += res.review_pending;
     }
+
+    void logAuditEvent({
+      category: "referral",
+      action: "admin_referral_scan",
+      status: "success",
+      actorType: "admin",
+      actorId: auth.user?.email || "admin",
+      targetType: "referral",
+      targetId: "batch_scan",
+      summary: `Rà soát thưởng giới thiệu: mở khóa ${unlockedCount}, duyệt tay ${reviewCount}, hết hạn ${expiredCount}`,
+      metadata: { unlockedCount, reviewCount, expiredCount },
+    });
 
     return NextResponse.json({
       success: true,

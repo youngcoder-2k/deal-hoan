@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import type { ShopeeSyncConfig } from "@/lib/deals/shopee-sync-config";
 import { loadOrderSyncConfig, saveOrderSyncConfig, publicOrderSyncConfig } from "@/lib/deals/order-sync-config";
 import { syncShopeeOrders } from "@/lib/deals/order-sync";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
@@ -170,10 +171,11 @@ export async function POST(request: NextRequest) {
           const status: "pending" | "completed" | "rejected" =
             rawStatus === "completed" || rawStatus === "rejected" ? rawStatus : "pending";
           const orderValue = Math.max(0, Math.round(Number(item?.orderValue) || 0));
-          const commissionAmount = Math.max(0, Math.round(Number(item?.commissionAmount) || 0));
-          // Luôn tính lại tiền hoàn phía server sau thuế/phí 11% để đảm bảo đồng nhất cấu hình
+          const commissionAmount =
+            status === "rejected" ? 0 : Math.max(0, Math.round(Number(item?.commissionAmount) || 0));
+          // Luôn tính lại tiền hoàn phía server sau thuế/phí 11% để đảm bảo đồng nhất cấu hình; đơn hủy luôn 0đ
           const netCommission = Math.round(commissionAmount * 0.89);
-          const cashbackAmount = Math.round(netCommission * safeMultiplier);
+          const cashbackAmount = status === "rejected" ? 0 : Math.round(netCommission * safeMultiplier);
           const parsedUid = parseUserIdFromSubId(subId);
           validOrders.push({
             orderId,
@@ -318,6 +320,46 @@ export async function POST(request: NextRequest) {
         } catch (cfgErr) {
           console.warn("saveOrderSyncConfig warning after CSV import:", cfgErr);
         }
+      }
+
+      const rejectedImportedCount = syncedOrders.filter((o) => o.status === "rejected").length;
+      if (body.skipConfigUpdate !== true || failedOrders.length > 0) {
+        const finalSummary = body.summary as
+          | { importedCount?: number; totalRows?: number; unmatchedCount?: number; failedCount?: number }
+          | undefined;
+        const logImported =
+          typeof finalSummary?.importedCount === "number" ? finalSummary.importedCount + importedCount : importedCount;
+        const logTotal = typeof finalSummary?.totalRows === "number" ? finalSummary.totalRows : totalRows;
+        const logUnmatched =
+          typeof finalSummary?.unmatchedCount === "number"
+            ? finalSummary.unmatchedCount
+            : unmatchedOrders.length;
+        const logFailed =
+          typeof finalSummary?.failedCount === "number" ? finalSummary.failedCount + failedOrders.length : failedOrders.length;
+
+        void logAuditEvent({
+          category: "order_sync",
+          action: "shopee_csv_import",
+          status: logFailed > 0 ? (logImported > 0 ? "partial" : "failed") : "success",
+          level: logFailed > 0 ? "warn" : "info",
+          actorType: "admin",
+          actorId: auth.user?.email || "admin",
+          targetType: "sync_batch",
+          targetId: "Shopee",
+          summary: `Nạp CSV Shopee: ${logImported}/${logTotal} đơn (${rejectedImportedCount} đơn hủy, ${logUnmatched} thiếu Sub_ID, ${logFailed} lỗi)`,
+          errorMessage:
+            failedOrders.length > 0
+              ? failedOrders.slice(0, 5).map((f) => `${f.orderId}: ${f.error}`).join(" | ")
+              : null,
+          metadata: {
+            importedCount: logImported,
+            totalRows: logTotal,
+            rejectedCount: rejectedImportedCount,
+            unmatchedCount: logUnmatched,
+            failedCount: logFailed,
+            failedOrders: failedOrders.slice(0, 10),
+          },
+        });
       }
 
       return NextResponse.json({

@@ -504,13 +504,34 @@ export function parseShopeeConversionReport(
       lowerStatus.includes("hủy") ||
       lowerStatus.includes("huỷ") ||
       lowerStatus.includes("thất bại") ||
+      lowerStatus.includes("trả hàng") ||
+      lowerStatus.includes("hoàn tiền") ||
+      lowerStatus.includes("không hợp lệ") ||
+      lowerStatus.includes("vi phạm") ||
       lowerStatus.includes("cancelled") ||
+      lowerStatus.includes("canceled") ||
       lowerStatus.includes("rejected") ||
+      lowerStatus.includes("refund") ||
+      lowerStatus.includes("return") ||
+      lowerStatus.includes("invalid") ||
+      lowerStatus.includes("ineligible") ||
+      lowerStatus.includes("void") ||
       lowerStatus === "3" ||
       lowerCommStatus.includes("hủy") ||
       lowerCommStatus.includes("huỷ") ||
       lowerCommStatus.includes("từ chối") ||
-      lowerCommStatus.includes("rejected");
+      lowerCommStatus.includes("trả hàng") ||
+      lowerCommStatus.includes("hoàn tiền") ||
+      lowerCommStatus.includes("không hợp lệ") ||
+      lowerCommStatus.includes("vi phạm") ||
+      lowerCommStatus.includes("cancelled") ||
+      lowerCommStatus.includes("canceled") ||
+      lowerCommStatus.includes("rejected") ||
+      lowerCommStatus.includes("refund") ||
+      lowerCommStatus.includes("return") ||
+      lowerCommStatus.includes("invalid") ||
+      lowerCommStatus.includes("ineligible") ||
+      lowerCommStatus.includes("void");
 
     const isOrderCompleted =
       lowerStatus.includes("hoàn thành") ||
@@ -579,20 +600,25 @@ export function parseShopeeConversionReport(
     const subId = bestUserItem.subId;
     const parsedUserId = bestUserItem.userId;
 
-    const maxOrderTotalComm = Math.max(0, ...uniqueItems.map((i) => i.orderTotalComm));
-    const sumItemComm = uniqueItems.reduce((sum, i) => sum + i.itemComm, 0);
-    // Nếu có cột "Tổng hoa hồng đơn hàng" thì ưu tiên lấy MAX trên nhóm để tránh lặp hoặc 0đ ở dòng phụ ghi đè;
-    // ngược lại cộng dồn hoa hồng từng sản phẩm khác nhau trong cùng đơn hàng.
-    const commissionAmount = maxOrderTotalComm > 0 ? maxOrderTotalComm : sumItemComm;
+    const activeItems = uniqueItems.filter((i) => !i.isCommRejected);
+    const allRejected = activeItems.length === 0;
+    const statusItems = activeItems.length > 0 ? activeItems : uniqueItems;
+
+    const maxOrderTotalComm = allRejected ? 0 : Math.max(0, ...activeItems.map((i) => i.orderTotalComm));
+    const sumItemComm = allRejected ? 0 : activeItems.reduce((sum, i) => sum + i.itemComm, 0);
+    // Nếu có cột "Tổng hoa hồng đơn hàng" thì ưu tiên lấy MAX trên nhóm các item hợp lệ (không bị hủy/hoàn);
+    // ngược lại cộng dồn hoa hồng từng sản phẩm hợp lệ khác nhau trong cùng đơn hàng.
+    const commissionAmount = allRejected ? 0 : (maxOrderTotalComm > 0 ? maxOrderTotalComm : sumItemComm);
 
     // Tính tổng giá trị đơn hàng hợp lý (nếu đơn lặp orderTotalComm & orderValue y hệt thì không nhân N lần)
+    const valueItems = allRejected ? uniqueItems : activeItems;
     const allSamePositiveValue =
-      uniqueItems.length > 1 &&
+      valueItems.length > 1 &&
       maxOrderTotalComm > 0 &&
-      uniqueItems.every((i) => i.orderValue > 0 && i.orderValue === uniqueItems[0].orderValue);
+      valueItems.every((i) => i.orderValue > 0 && i.orderValue === valueItems[0].orderValue);
     const orderValue = allSamePositiveValue
-      ? uniqueItems[0].orderValue
-      : uniqueItems.reduce((sum, i) => sum + i.orderValue, 0);
+      ? valueItems[0].orderValue
+      : valueItems.reduce((sum, i) => sum + i.orderValue, 0);
 
     // Chọn tên sản phẩm đại diện (ưu tiên dòng có hoa hồng cao nhất)
     const primaryItem = [...uniqueItems].sort((a, b) => (b.itemComm || b.orderTotalComm) - (a.itemComm || a.orderTotalComm))[0];
@@ -610,11 +636,7 @@ export function parseShopeeConversionReport(
     const refDate = completedDate || orderedDate;
     const hasPassedHold = refDate ? (Date.now() - refDate.getTime()) >= HOLD_MS : false;
 
-    // Xác định trạng thái đơn tổng hợp: ưu tiên dựa trên các item phát sinh hoa hồng > 0
-    const commissionedItems = uniqueItems.filter((i) => i.itemComm > 0 || i.orderTotalComm > 0);
-    const statusItems = commissionedItems.length > 0 ? commissionedItems : uniqueItems;
-
-    const allRejected = statusItems.every((i) => i.isCommRejected);
+    // Xác định trạng thái đơn tổng hợp: chỉ đánh dấu completed khi Shopee ghi rõ "Đã thanh toán"
     const anyPaid = statusItems.some((i) => !i.isCommRejected && i.isCommPaid);
     const anyCommPending = statusItems.some((i) => !i.isCommRejected && i.isCommPending);
     const anyOrderCompleted = statusItems.some((i) => !i.isCommRejected && i.isOrderCompleted);
@@ -637,24 +659,26 @@ export function parseShopeeConversionReport(
       status = "completed";
       orderNote = completedTag || undefined;
     } else if (anyOrderCompleted) {
-      if (hasPassedHold) {
-        status = "completed";
-        orderNote = completedTag || undefined;
-      } else {
-        status = "pending";
+      // Luôn giữ ở pending cho đến khi Admin duyệt giải ngân (tránh tự duyệt mù theo T+15 trước khi Shopee trả tiền)
+      status = "pending";
+      if (!hasPassedHold) {
         isHoldPeriod = true;
         const availableDate = refDate ? new Date(refDate.getTime() + HOLD_MS) : new Date(Date.now() + HOLD_MS);
         const availLabel = formatVnDateShort(availableDate) || "";
         const holdMsg = `Chờ đối soát T+15 (dự kiến khả dụng: ${availLabel})`;
         orderNote = completedTag ? `${completedTag} · ${holdMsg}` : holdMsg;
+      } else {
+        orderNote = completedTag
+          ? `${completedTag} · Chờ Admin duyệt giải ngân`
+          : "Chờ Admin duyệt giải ngân";
       }
     } else {
       status = "pending";
     }
 
     // Bóc tách thuế & phí: 10% TNCN + 1% phí sàn -> hoa hồng thực nhận = 89%
-    const netCommission = Math.round(commissionAmount * 0.89);
-    const cashbackAmount = Math.round(netCommission * safeMultiplier);
+    const netCommission = allRejected ? 0 : Math.round(commissionAmount * 0.89);
+    const cashbackAmount = allRejected ? 0 : Math.round(netCommission * safeMultiplier);
 
     const parsedOrder: ParsedShopeeOrder = {
       orderId,

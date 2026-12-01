@@ -49,6 +49,7 @@ import {
   AdminReferralSettingsCard,
   AdminReferralsTab,
 } from "./admin-referral-ledger";
+import { AdminAuditLogsTab } from "./admin-audit-logs";
 import { isSyntheticTestOrder, parseShopeeConversionReport } from "@/lib/deals/shopee-import";
 import {
   extractShopeeCompletedDateKey,
@@ -184,7 +185,7 @@ export default function AdminUsersClient({
   initialUsers: AdminUserItem[];
   initialStats: AdminKPIStats;
   isInitialRealData: boolean;
-  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "settings" | "sync" | "import";
+  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "settings" | "sync" | "import";
 }) {
   const [users, setUsers] = useState<AdminUserItem[]>(() => applyLocalBalanceOverrides(initialUsers));
   const [stats, setStats] = useState<AdminKPIStats>(initialStats);
@@ -192,9 +193,9 @@ export default function AdminUsersClient({
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tab điều hướng: users, withdrawals, referrals, ledger, settings, sync
+  // Tab điều hướng: users, withdrawals, referrals, ledger, audit, settings, sync
   const [activeTab, setActiveTab] = useState<
-    "users" | "withdrawals" | "referrals" | "ledger" | "settings" | "sync" | "import"
+    "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "settings" | "sync" | "import"
   >(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
@@ -204,6 +205,7 @@ export default function AdminUsersClient({
       if (t === "withdrawals" || t === "rut-tien") return "withdrawals";
       if (t === "referrals" || t === "gioi-thieu") return "referrals";
       if (t === "ledger" || t === "so-cai") return "ledger";
+      if (t === "audit" || t === "logs" || t === "nhat-ky") return "audit";
     }
     return initialTab === "import" ? "sync" : initialTab;
   });
@@ -1900,6 +1902,14 @@ export default function AdminUsersClient({
           <CloudArrowUp size={17} weight={activeTab === "sync" || activeTab === "import" ? "bold" : "regular"} />
           <span>Đồng bộ đơn</span>
         </button>
+        <button
+          type="button"
+          className={`admin-nav-tab-btn ${activeTab === "audit" ? "active" : ""}`}
+          onClick={() => setActiveTab("audit")}
+        >
+          <Clock size={17} weight={activeTab === "audit" ? "bold" : "regular"} />
+          <span>Nhật ký</span>
+        </button>
       </div>
 
       <main className="admin-main">
@@ -2787,6 +2797,16 @@ export default function AdminUsersClient({
 
         {activeTab === "ledger" && (
           <AdminLedgerTab
+            getHeaders={getAdminFetchHeaders}
+            onToast={(msg) => {
+              setToastMsg(msg);
+              setTimeout(() => setToastMsg(null), 4000);
+            }}
+          />
+        )}
+
+        {activeTab === "audit" && (
+          <AdminAuditLogsTab
             getHeaders={getAdminFetchHeaders}
             onToast={(msg) => {
               setToastMsg(msg);

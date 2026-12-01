@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/admin-server";
 import { updateSharedWallet } from "@/lib/deals/user-wallet-store";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -338,6 +339,28 @@ export async function PATCH(request: NextRequest) {
         bankAccountName: typeof bankAccountName === "string" ? bankAccountName : undefined,
       });
     }
+
+    void logAuditEvent({
+      category: "wallet_adjust",
+      action: "admin_update_user_wallet",
+      status: !walletSaved && walletErrorMsg ? "partial" : "success",
+      level: !walletSaved && walletErrorMsg ? "warn" : "info",
+      actorType: "admin",
+      actorId: adminEmail,
+      targetType: "user",
+      targetId: String(userId),
+      summary: `Admin cập nhật ví/ngân hàng người dùng ${String(userId).slice(0, 8)}${typeof note === "string" && note.trim() ? `: ${note.trim()}` : ""}`,
+      errorMessage: !walletSaved && walletErrorMsg ? walletErrorMsg : null,
+      metadata: {
+        userId,
+        balance,
+        pendingBalance,
+        lockedBalance,
+        bankName,
+        walletSaved,
+        metaSaved,
+      },
+    });
 
     return NextResponse.json({
       success: true,

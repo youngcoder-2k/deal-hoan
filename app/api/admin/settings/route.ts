@@ -7,6 +7,7 @@ import {
 } from "@/lib/deals/cashback-booster";
 import { getReferralSettings, updateReferralSettings } from "@/lib/referral/config";
 import type { ReferralSettings } from "@/lib/referral/types";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,25 @@ export async function POST(request: NextRequest) {
       body.referralSettings && typeof body.referralSettings === "object"
         ? await updateReferralSettings(body.referralSettings as Partial<ReferralSettings>, userEmail)
         : await getReferralSettings();
+
+    void logAuditEvent({
+      category: "settings",
+      action: "admin_update_settings",
+      status: "success",
+      actorType: "admin",
+      actorId: userEmail,
+      targetType: "settings",
+      targetId: "app_settings",
+      summary:
+        userCashbackPercent !== undefined
+          ? `Cập nhật tỷ lệ hoàn tiền người dùng thành ${userCashbackPercent}%`
+          : "Cập nhật cấu hình chương trình giới thiệu",
+      metadata: {
+        userCashbackPercent: updatedBooster.userCashbackPercent,
+        safetyMarginPercent: updatedBooster.safetyMarginPercent,
+        referralUpdated: Boolean(body.referralSettings && typeof body.referralSettings === "object"),
+      },
+    });
 
     return NextResponse.json({
       success: true,

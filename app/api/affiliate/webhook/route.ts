@@ -11,6 +11,7 @@ import {
   parseRioHubOrderStatus,
   verifyRioHubWebhookSignature,
 } from "@/lib/deals/riohub-affiliate";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 function validSecret(provided: string | null, expected: string) {
@@ -304,8 +305,39 @@ export async function POST(request: NextRequest) {
     });
 
     if (!result.success) {
+      void logAuditEvent({
+        category: "webhook",
+        action: "affiliate_webhook_failed",
+        status: "failed",
+        actorType: "webhook",
+        actorId: platform,
+        targetType: "order",
+        targetId: `${platform}:${orderId}`,
+        summary: `Webhook ${platform} ghi nhận đơn ${orderId} (${status}) thất bại`,
+        errorMessage: result.error || "Không thể ghi nhận đơn",
+        metadata: { platform, orderId, subId, status, commissionAmount, orderValue },
+      });
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
+
+    void logAuditEvent({
+      category: "webhook",
+      action: "affiliate_webhook_recorded",
+      status: "success",
+      actorType: "webhook",
+      actorId: platform,
+      targetType: "order",
+      targetId: `${platform}:${orderId}`,
+      summary: `Webhook ${platform} cập nhật đơn ${orderId} → ${status} (hoàn ${result.order?.cashback_amount ?? 0}đ)`,
+      metadata: {
+        platform,
+        orderId,
+        subId,
+        status,
+        commissionAmount,
+        cashbackAmount: result.order?.cashback_amount,
+      },
+    });
 
     return NextResponse.json({
       success: true,

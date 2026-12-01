@@ -33,32 +33,48 @@ test('Shopee CSV Import: Orders within 15-day hold period must remain in pending
   assert.match(ord.note, /Chờ đối soát T\+15/);
 });
 
-test('Shopee CSV Import: Orders older than 15 days can be marked completed', () => {
+test('Shopee CSV Import: Orders older than 15 days stay pending until Admin settles or Shopee marks Đã thanh toán', () => {
   const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
 
-  // Case 2: Đơn đã hoàn thành cách đây 25 ngày (> 15 ngày)
+  // Case 2A: Đơn hoàn thành cách đây 25 ngày nhưng chưa có "Đã thanh toán" -> giữ pending chờ Admin duyệt
   const oldCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng
 241010SHP99999,2026-10-10 14:22,dh61f113c93212470f80bb111222333444,Áo Polo Nam,240000,24000,Hoàn thành`;
 
   const report = parseShopeeConversionReport(oldCsv, { userCashbackPercent: 88.0 });
   assert.equal(report.validOrders.length, 1);
   const ord = report.validOrders[0];
-  assert.equal(ord.status, 'completed', 'Đơn hàng hoàn thành trên 15 ngày được duyệt completed');
+  assert.equal(ord.status, 'pending', 'Không tự động duyệt completed theo T+15 khi Shopee chưa báo Đã thanh toán');
+  assert.match(ord.note, /Chờ Admin duyệt giải ngân/);
+
+  // Case 2B: Đơn có cột Trạng thái hoa hồng = "Đã thanh toán" -> được phép completed
+  const paidCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng,Trạng thái hoa hồng
+241010SHP88888,2026-10-10 14:22,dh61f113c93212470f80bb111222333444,Áo Polo Nam,240000,24000,Hoàn thành,Đã thanh toán`;
+  const paidReport = parseShopeeConversionReport(paidCsv, { userCashbackPercent: 88.0 });
+  assert.equal(paidReport.validOrders[0].status, 'completed');
 });
 
-test('Shopee CSV Import: Respects Trạng thái hoa hồng "Chờ đối soát" and "Đã hủy"', () => {
+test('Shopee CSV Import: Respects Trạng thái hoa hồng "Chờ đối soát", "Đã hủy", "Trả hàng/Hoàn tiền", "Không hợp lệ" and zeroes cashback on rejected', () => {
   const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
 
   const csv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng,Hoa hồng sản phẩm,Trạng thái đơn hàng,Trạng thái hoa hồng
 ORD_PENDING,2026-10-01,dh61f113c93212470f80bb111222333444,Gương,490000,40000,Hoàn thành,Chờ đối soát
-ORD_CANCELLED,2026-10-01,dh61f113c93212470f80bb111222333444,Đồ chơi,100000,10000,Hoàn thành,Từ chối`;
+ORD_CANCELLED,2026-10-01,dh61f113c93212470f80bb111222333444,Đồ chơi,100000,10000,Hoàn thành,Từ chối
+ORD_REFUNDED,2026-10-01,dh61f113c93212470f80bb111222333444,Tai nghe,300000,25000,Trả hàng/Hoàn tiền,Chờ đối soát
+ORD_INVALID,2026-10-01,dh61f113c93212470f80bb111222333444,Sạc dự phòng,200000,15000,Không hợp lệ,`;
 
   const report = parseShopeeConversionReport(csv, { userCashbackPercent: 88.0 });
   assert.equal(report.validOrders[0].status, 'pending');
   assert.equal(report.validOrders[1].status, 'rejected');
+  assert.equal(report.validOrders[1].commissionAmount, 0);
+  assert.equal(report.validOrders[1].cashbackAmount, 0);
+  assert.equal(report.validOrders[2].status, 'rejected');
+  assert.equal(report.validOrders[2].commissionAmount, 0);
+  assert.equal(report.validOrders[2].cashbackAmount, 0);
+  assert.equal(report.validOrders[3].status, 'rejected');
+  assert.equal(report.validOrders[3].cashbackAmount, 0);
 });
 
-test('autoSettleHoldPeriodOrders transitions orders > 15 days to completed and reconciles cashback', async () => {
+test('autoSettleHoldPeriodOrders never auto-promotes pending Shopee orders > 15 days and still reconciles over-capped cashback', async () => {
   const { autoSettleHoldPeriodOrders } = loadTs({
     '@/lib/supabase/service': { getSupabaseServiceClient: () => mockDb },
     '@/lib/deals/affiliate': { parseUserIdFromSubId: () => '61f113c9-3212-470f-80bb-111222333444' },
@@ -76,7 +92,7 @@ test('autoSettleHoldPeriodOrders transitions orders > 15 days to completed and r
                 if (val1 === 'pending') {
                   return {
                     data: [
-                      // Order 1: Đã qua 20 ngày -> cần chuyển sang completed
+                      // Order 1: Đã qua 20 ngày -> KHÔNG được tự chuyển sang completed, chỉ chuẩn hóa nếu vượt trần
                       {
                         order_id: 'ORD_OLD_15',
                         sub_id: 'dh61f113c93212470f80bb111222333444',
@@ -84,7 +100,7 @@ test('autoSettleHoldPeriodOrders transitions orders > 15 days to completed and r
                         platform: 'Shopee',
                         order_value: 100000,
                         commission_amount: 10000,
-                        cashback_amount: 8800,
+                        cashback_amount: 7832,
                         status: 'pending',
                         ordered_at: new Date(Date.now() - 20 * 86400 * 1000).toISOString(),
                       },
@@ -123,15 +139,13 @@ test('autoSettleHoldPeriodOrders transitions orders > 15 days to completed and r
   };
 
   const result = await autoSettleHoldPeriodOrders({ db: mockDb });
-  assert.equal(result.settledCount, 1, 'Đơn > 15 ngày phải được tự động duyệt completed');
-  assert.equal(result.reconciledCount, 1, 'Đơn < 15 ngày có cashback gộp phải được chuẩn hóa sau thuế');
+  assert.equal(result.settledCount, 0, 'Tuyệt đối không tự duyệt completed theo ngày T+15');
+  assert.equal(result.reconciledCount, 1, 'Đơn pending có cashback vượt trần vẫn phải được chuẩn hóa sau thuế');
 
-  // Verify recorded order 1 is completed
-  const settled = recorded.find((r) => r.order_id === 'ORD_OLD_15');
-  assert.ok(settled);
-  assert.equal(settled.status, 'completed');
+  // Verify ORD_OLD_15 was NOT promoted to completed
+  assert.equal(recorded.find((r) => r.order_id === 'ORD_OLD_15'), undefined);
 
-  // Verify recorded order 2 is pending but cashback_amount capped at after-tax net
+  // Verify recorded order 2 stays pending with cashback_amount capped at after-tax net
   const reconciled = recorded.find((r) => r.order_id === 'ORD_RECENT_3');
   assert.ok(reconciled);
   assert.equal(reconciled.status, 'pending');

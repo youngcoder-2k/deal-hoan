@@ -2,6 +2,7 @@ import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import * as cashbackBooster from "@/lib/deals/cashback-booster";
 import { isAdminSettledNote } from "@/lib/deals/shopee-payout";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export interface CashbackOrderRecord {
   id: string;
@@ -167,7 +168,13 @@ export async function recordCashbackOrder(params: RecordCashbackOrderParams): Pr
   // Bóc tách thuế & phí: 10% TNCN + 1% phí dịch vụ sàn (hoa hồng thực nhận là 89%)
   const netCommission = params.commissionAmount === undefined ? undefined : Math.round(params.commissionAmount * 0.89);
   const limit = netCommission === undefined ? undefined : Math.round(netCommission * (100 - margin) / 100);
-  const cashback = limit === undefined ? undefined : Math.min(params.cashbackAmount ?? limit, limit);
+  // Đơn bị hủy/từ chối luôn ép tiền hoàn về 0đ để không bao giờ lưu số dương trên đơn hủy
+  const cashback =
+    status === "rejected"
+      ? 0
+      : limit === undefined
+        ? undefined
+        : Math.min(params.cashbackAmount ?? limit, limit);
   const { data, error } = await db.rpc("record_cashback_order", { p_order: {
     user_id: userId, order_id: orderId, platform, status,
     product_name: params.productName, product_image: params.productImage,
@@ -178,8 +185,41 @@ export async function recordCashbackOrder(params: RecordCashbackOrderParams): Pr
     ...(params.actorId ? { actor_id: params.actorId } : {}),
   } });
   if (error || !data) {
-    console.error("[cashback] atomic record failed", { code: error?.code || "empty_result" });
-    return { success: false, error: "Chưa lưu được đơn và tiền hoàn. Hệ thống cần đồng bộ lại; không ghi nhận thành công khi ví lỗi." };
+    const rawErr = error?.message || error?.code || "empty_result";
+    const isWalletUnderflow = /wallet_reconciliation_required/i.test(rawErr);
+    console.error("[cashback] atomic record failed", { code: error?.code || "empty_result", orderId, platform, status });
+    void logAuditEvent(
+      {
+        category: "order_sync",
+        action: isWalletUnderflow ? "order_cancel_wallet_underflow" : "record_cashback_order_failed",
+        level: "error",
+        status: "failed",
+        actorType: params.actorType || "system",
+        actorId: params.actorId || null,
+        targetType: "order",
+        targetId: `${platform}:${orderId}`,
+        summary: isWalletUnderflow
+          ? `Không thể trừ tiền hoàn đơn hủy ${platform}:${orderId} do ví khách không đủ số dư`
+          : `Lỗi lưu đơn ${platform}:${orderId} (${status})`,
+        errorMessage: rawErr,
+        metadata: {
+          orderId,
+          platform,
+          userId,
+          status,
+          orderValue: params.orderValue,
+          commissionAmount: params.commissionAmount,
+          cashbackAmount: cashback,
+        },
+      },
+      db
+    );
+    return {
+      success: false,
+      error: isWalletUnderflow
+        ? "Ví khách không đủ số dư để trừ lại tiền hoàn đơn bị hủy (khách có thể đã rút trước khi sàn hủy) — cần Admin kiểm tra đối soát."
+        : "Chưa lưu được đơn và tiền hoàn. Hệ thống cần đồng bộ lại; không ghi nhận thành công khi ví lỗi.",
+    };
   }
   return { success: true, order: data as CashbackOrderRecord };
 }
@@ -193,13 +233,13 @@ export async function getUserCashbackOrders(userId: string): Promise<CashbackOrd
 }
 
 /**
- * Tự động đối soát và chuyển trạng thái đơn hàng Shopee T+15:
- * 1. Tự động chuyển các đơn 'pending' đã qua ít nhất 15 ngày sang 'completed':
- *    - Giải phóng tiền từ "Chờ hoàn" sang "Số dư khả dụng" trong ví người dùng để khách có thể rút tiền.
- *    - Chuẩn hóa khoản hoàn tiền dựa trên hoa hồng net sau thuế 11%.
- * 2. Chuẩn hóa số dư các đơn pending cũ nếu trước đó lỡ tính theo hoa hồng gộp (chưa trừ 11% thuế).
- * 3. Bảo toàn quỹ nền tảng: Nếu đơn Shopee nào ở 'completed' nhưng chưa đủ 15 ngày (và không phải do admin duyệt tay)
- *    thì đưa về 'pending' để ngăn ngừa rủi ro khách rút tiền trước khi Shopee thanh toán cho DealHoàn.
+ * Đối soát an toàn các đơn hàng Shopee đang chờ duyệt:
+ * - KHÔNG tự động duyệt T+15 từ 'pending' sang 'completed' để tránh cộng nhầm tiền khả dụng
+ *   cho đơn bị hủy/hoàn trả trước khi Shopee thanh toán thật về tài khoản ngân hàng.
+ *   (Chỉ Admin bấm "Duyệt khả dụng" trong Đối Soát Giải Ngân hoặc CSV ghi rõ "Đã thanh toán" mới chuyển completed.)
+ * - Chuẩn hóa số dư các đơn pending nếu trước đó bị tính vượt trần sau thuế 11% + % hoàn tiền Admin.
+ * - Bảo toàn quỹ nền tảng: Nếu đơn Shopee ở 'completed' nhưng chưa đủ 15 ngày và không phải Admin duyệt tay
+ *   thì đưa về 'pending'.
  */
 export async function autoSettleHoldPeriodOrders(options: {
   holdDays?: number;
@@ -216,12 +256,12 @@ export async function autoSettleHoldPeriodOrders(options: {
   const holdDays = options.holdDays ?? 15;
   const HOLD_MS = holdDays * 24 * 60 * 60 * 1000;
   const now = options.now ?? Date.now();
-  let settledCount = 0;
+  const settledCount = 0;
   let revertedCount = 0;
   let reconciledCount = 0;
 
   try {
-    // 1. Quét các đơn pending
+    // 1. Quét các đơn pending để chuẩn hóa trần hoàn tiền (tuyệt đối KHÔNG tự duyệt completed theo ngày T+15)
     const { data: pendingOrders } = await db
       .from("cashback_orders")
       .select("*")
@@ -237,57 +277,35 @@ export async function autoSettleHoldPeriodOrders(options: {
       );
 
       for (const ord of pendingOrders) {
-        // Đơn Lazada & TikTok Shop được đối soát trực tiếp qua API đối tác (Lazada Open API / RioHub), không áp quy tắc tự duyệt Shopee T+15
         if (ord.platform === "Lazada" || ord.platform === "TikTok Shop") {
           continue;
         }
         const note = String(ord.note || "").toLowerCase();
-        // Không tự duyệt nếu đơn đã có ghi chú bị hủy/từ chối từ Shopee
         if (note.includes("hủy") || note.includes("huỷ") || note.includes("từ chối") || note.includes("reject")) {
           continue;
         }
 
-        const ordDate = new Date(ord.ordered_at || ord.created_at || "").getTime();
-        const hasPassed15Days = !isNaN(ordDate) && (now - ordDate >= HOLD_MS);
-
-        if (hasPassed15Days) {
-          // Đã đủ 15 ngày -> Tự động chuyển sang 'completed' (chuyển tiền vào số dư khả dụng cho khách)
-          const res = await recordCashbackOrder({
-            orderId: ord.order_id,
-            subId: ord.sub_id,
-            userId: ord.user_id,
-            platform: ord.platform,
-            orderValue: Number(ord.order_value),
-            commissionAmount: Number(ord.commission_amount),
-            status: "completed",
-            note: "Tự động duyệt sau 15 ngày đối soát Shopee T+15",
-            actorType: "cron",
-            actorId: "autoSettleHoldPeriodOrders",
-          });
-          if (res.success) settledCount++;
-        } else {
-          // Chưa đủ 15 ngày: Chuẩn hóa lại cashbackAmount theo cấu hình % hoàn tiền động của Admin
-          const comm = Number(ord.commission_amount) || 0;
-          const currentCashback = Number(ord.cashback_amount) || 0;
-          if (comm > 0) {
-            const netComm = Math.round(comm * 0.89);
-            const safeMaxCashback = Math.round(netComm * liveUserShare);
-            if (currentCashback > safeMaxCashback) {
-              const res = await recordCashbackOrder({
-                orderId: ord.order_id,
-                subId: ord.sub_id,
-                userId: ord.user_id,
-                platform: ord.platform,
-                orderValue: Number(ord.order_value),
-                commissionAmount: comm,
-                cashbackAmount: safeMaxCashback,
-                status: "pending",
-                note: ord.note || "Chuẩn hóa tiền hoàn sau thuế 11%",
-                actorType: "cron",
-                actorId: "autoSettleHoldPeriodOrders",
-              });
-              if (res.success) reconciledCount++;
-            }
+        // Chuẩn hóa lại cashbackAmount theo cấu hình % hoàn tiền động của Admin (sau thuế 11%)
+        const comm = Number(ord.commission_amount) || 0;
+        const currentCashback = Number(ord.cashback_amount) || 0;
+        if (comm > 0) {
+          const netComm = Math.round(comm * 0.89);
+          const safeMaxCashback = Math.round(netComm * liveUserShare);
+          if (currentCashback > safeMaxCashback) {
+            const res = await recordCashbackOrder({
+              orderId: ord.order_id,
+              subId: ord.sub_id,
+              userId: ord.user_id,
+              platform: ord.platform,
+              orderValue: Number(ord.order_value),
+              commissionAmount: comm,
+              cashbackAmount: safeMaxCashback,
+              status: "pending",
+              note: ord.note || "Chuẩn hóa tiền hoàn sau thuế 11%",
+              actorType: "cron",
+              actorId: "autoSettleHoldPeriodOrders",
+            });
+            if (res.success) reconciledCount++;
           }
         }
       }

@@ -30,6 +30,7 @@ import { boostCashbackRate, getBoosterSettings } from "@/lib/deals/cashback-boos
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 import { getVouchers } from "@/lib/deals/vouchers";
 import { matchVouchersForProduct, type MatchedCoupon } from "@/lib/deals/matching";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
@@ -655,6 +656,20 @@ export async function POST(request: NextRequest) {
         );
 
     if (!hasRealCommission) {
+      const resolveUid = session?.data.user?.id;
+      void logAuditEvent({
+        category: "link_resolve",
+        action: "resolve_commission_unverified",
+        level: "warn",
+        status: "failed",
+        actorType: resolveUid ? "user" : "system",
+        actorId: resolveUid || "guest",
+        targetType: "link",
+        targetId: finalPlatform,
+        summary: `Không lấy được hoa hồng cho link ${finalPlatform}`,
+        errorMessage: "commission_unverified",
+        metadata: { rawUrl: rawUrl.slice(0, 240), platform: finalPlatform, productName: finalName },
+      });
       return NextResponse.json({ error: "commission_unverified", message: "Chưa lấy được tiền hoàn. Bạn thử lại sau nhé." }, { status: 422 });
     }
     let finalCashback = 0;
@@ -779,6 +794,16 @@ export async function POST(request: NextRequest) {
       trackedLink,
     });
   } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    void logAuditEvent({
+      category: "link_resolve",
+      action: "resolve_deal_exception",
+      level: "error",
+      status: "failed",
+      actorType: "system",
+      summary: "Lỗi ngoại lệ khi kiểm tra link hoàn tiền",
+      errorMessage: errMsg,
+    });
     return handleApiError(err, "Không thể kiểm tra hoàn tiền cho sản phẩm này. Vui lòng thử lại sau.");
   }
 }

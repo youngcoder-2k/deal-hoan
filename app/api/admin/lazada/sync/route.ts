@@ -5,6 +5,7 @@ import {
   isLazadaAffiliateConfigured,
   syncLazadaOrders,
 } from "@/lib/deals/lazada-affiliate";
+import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
@@ -49,5 +50,31 @@ export async function POST(request: NextRequest) {
       : 30;
 
   const result = await syncLazadaOrders({ daysBack });
+  const resBody = result.body as Record<string, unknown>;
+  const ok = result.code === 200 && resBody.success === true;
+  void logAuditEvent({
+    category: "order_sync",
+    action: "lazada_open_api_sync",
+    status: ok ? "success" : Number(resBody.processed || 0) > 0 ? "partial" : "failed",
+    actorType: "admin",
+    actorId: auth.user?.email || "admin",
+    targetType: "sync_batch",
+    targetId: "Lazada",
+    summary: ok
+      ? `Đồng bộ Lazada (${resBody.dateStart ?? ""}..${resBody.dateEnd ?? ""}): khớp ${resBody.processed ?? 0}/${resBody.scanned ?? 0} đơn`
+      : `Đồng bộ Lazada thất bại (${resBody.status || result.code})`,
+    errorMessage: ok ? null : String(resBody.message || resBody.status || `HTTP ${result.code}`),
+    metadata: {
+      code: result.code,
+      daysBack,
+      dateStart: resBody.dateStart,
+      dateEnd: resBody.dateEnd,
+      status: resBody.status,
+      scanned: resBody.scanned,
+      processed: resBody.processed,
+      unmatched: resBody.unmatched,
+      failed: resBody.failed,
+    },
+  });
   return NextResponse.json(result.body, { status: result.code });
 }
