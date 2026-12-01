@@ -1664,7 +1664,12 @@ begin
       0, 0, 0, 0,
       'withdrawal_request', p_withdrawal_id::text, 'wd_dec:' || p_withdrawal_id::text,
       'admin', v_actor,
-      'Xác nhận đã chuyển khoản thành công ' || v_req.amount::text || 'đ: ' || v_note,
+      case
+        when nullif(trim(coalesce(p_note, '')), '') is not null
+          and trim(p_note) <> 'Đã chuyển khoản Napas247 thành công'
+        then 'Xác nhận đã chuyển khoản thành công ' || v_req.amount::text || 'đ (' || trim(p_note) || ')'
+        else 'Xác nhận đã chuyển khoản thành công ' || v_req.amount::text || 'đ'
+      end,
       jsonb_build_object(
         'withdrawal_id', p_withdrawal_id,
         'amount', v_req.amount,

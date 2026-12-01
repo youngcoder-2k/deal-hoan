@@ -19,7 +19,6 @@ import {
   type LedgerReconciliationRow,
   type ReferralSettings,
   type WalletLedgerEntry,
-  type WalletLedgerEntryType,
 } from "@/lib/referral/types";
 import { escapeCsvCell } from "@/lib/referral/csv";
 import design from "./admin-users.module.css";
@@ -758,7 +757,7 @@ export function AdminLedgerTab({
           e.withdrawn_after,
           e.reference_id || "",
           `${e.actor_type}:${e.actor_id || ""}`,
-          e.note || "",
+          normalizeLedgerNote(e.note),
         ]
           .map(escapeCsvCell)
           .join(",")
@@ -800,6 +799,21 @@ export function AdminLedgerTab({
       n.startsWith("ghi nhận đơn hàng mới") ||
       n === "shopee đã hủy hoặc từ chối hoa hồng đơn hàng này"
     );
+  };
+
+  const normalizeLedgerNote = (note?: string | null): string => {
+    return String(note || "")
+      .trim()
+      .replace(
+        /^(Xác nhận đã chuyển khoản thành công\s+[\d.,]+đ)\s*:\s*Đã chuyển khoản Napas247 thành công$/i,
+        "$1"
+      );
+  };
+
+  const formatLedgerNote = (note?: string | null): string | null => {
+    const normalized = normalizeLedgerNote(note);
+    if (!normalized || isBoilerplateNote(normalized)) return null;
+    return normalized;
   };
 
   const parseReferenceBadge = (refType?: string | null, refId?: string | null) => {
@@ -1162,7 +1176,7 @@ export function AdminLedgerTab({
                 const refBadge = parseReferenceBadge(e.reference_type, e.reference_id);
                 const actionLabel =
                   SHORT_ENTRY_LABELS[e.entry_type] || LEDGER_ENTRY_LABELS[e.entry_type] || e.entry_type;
-                const cleanNote = !isBoilerplateNote(e.note) ? e.note : null;
+                const cleanNote = formatLedgerNote(e.note);
                 const formatted = formatDateTime(e.created_at);
                 const [timePart, datePart] = formatted.split(" ");
 
