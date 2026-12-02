@@ -1041,7 +1041,7 @@ export default function AccountModal({
                       </>
                     ) : (
                       <>
-                        <Copy size={15} weight="bold" /> Sao chép
+                        <Copy size={15} weight="bold" /> Sao chép link mời
                       </>
                     )}
                   </button>
