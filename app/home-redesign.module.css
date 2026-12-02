@@ -338,7 +338,7 @@
   .header :global(.account .account-wallet-btn) { min-height: 38px; }
   .header :global(.account .account-logout-btn) { min-height: 38px; font-size: 10px; }
   .header :global(.account .header-admin-btn) { padding: 6px; font-size: 10px; }
-  .header :global(.account .header-ref-btn) { min-height: 36px; height: 36px; padding: 0 8px; font-size: 11px; gap: 3px; }
+  .header :global(.account .header-ref-btn) { min-height: 36px; height: 36px; padding: 0 10px; border-radius: 99px; font-size: 11px; gap: 3px; }
   .header :global(.account .header-ref-full) { display: none; }
   .header :global(.account .header-ref-short) { display: inline; }
   .header :global(.account-balance-tag) { display: none; }
