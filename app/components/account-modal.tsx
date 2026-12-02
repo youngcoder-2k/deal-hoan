@@ -10,6 +10,11 @@ import { getVietQrBankCode } from "@/lib/deals/vietqr";
 import type { UserReferralSummary } from "@/lib/referral/types";
 import { collectDeviceIdentity } from "@/lib/referral/device-fingerprint";
 import { buildReferralLink, formatReferralCode } from "@/lib/referral/links";
+import {
+  fetchUserAccount,
+  getCachedAccount,
+  patchCachedAccount,
+} from "@/lib/wallet/client-cache";
 
 export interface WalletData {
   balance: number;
@@ -201,14 +206,9 @@ export default function AccountModal({
   onNotify: (msg: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<"orders" | "referral" | "withdraw">(initialTab);
+  const initialCache = getCachedAccount(user.id);
   const [wallet, setWallet] = useState<WalletData>(() => {
     let savedBank = { bank_name: "", bank_account_no: "", bank_account_name: "" };
-    const savedStats = {
-      balance: initialBalance ?? 0,
-      pending_balance: 0,
-      locked_balance: 0,
-      total_withdrawn: 0,
-    };
     if (typeof window !== "undefined") {
       try {
         const storedBank = localStorage.getItem("dealhoan_bank_info_" + user.id);
@@ -222,24 +222,48 @@ export default function AccountModal({
         }
       } catch {}
     }
+    if (initialCache?.wallet) {
+      return {
+        ...initialCache.wallet,
+        bank_name: initialCache.wallet.bank_name || savedBank.bank_name,
+        bank_account_no: initialCache.wallet.bank_account_no || savedBank.bank_account_no,
+        bank_account_name: initialCache.wallet.bank_account_name || savedBank.bank_account_name,
+      };
+    }
     return {
-      ...savedStats,
+      balance: initialBalance ?? 0,
+      pending_balance: 0,
+      locked_balance: 0,
+      total_withdrawn: 0,
       ...savedBank,
     };
   });
   const [history, setHistory] = useState<WithdrawalItem[]>(() => {
+    const cachedHistory = initialCache?.history ?? [];
+    let localPending: WithdrawalItem[] = [];
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem("dealhoan_pending_withdrawals_" + user.id);
-        if (raw) return JSON.parse(raw);
+        if (raw) localPending = JSON.parse(raw);
       } catch {}
     }
-    return [];
+    if (cachedHistory.length === 0) return localPending;
+    const ids = new Set(cachedHistory.map((item) => item.id));
+    const merged = [...cachedHistory];
+    for (const item of localPending) {
+      if (!ids.has(item.id) && item.status === "pending") {
+        merged.push(item);
+        ids.add(item.id);
+      }
+    }
+    merged.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    return merged;
   });
-  const [orders, setOrders] = useState<CashbackOrderItem[]>([]);
+  const [orders, setOrders] = useState<CashbackOrderItem[]>(() => initialCache?.orders ?? []);
 
   // Form Ngân hàng
   const [bankName, setBankName] = useState(() => {
+    if (initialCache?.wallet?.bank_name) return initialCache.wallet.bank_name;
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("dealhoan_bank_info_" + user.id);
@@ -249,6 +273,7 @@ export default function AccountModal({
     return VN_BANKS[0];
   });
   const [accountNo, setAccountNo] = useState(() => {
+    if (initialCache?.wallet?.bank_account_no) return initialCache.wallet.bank_account_no;
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("dealhoan_bank_info_" + user.id);
@@ -258,6 +283,7 @@ export default function AccountModal({
     return "";
   });
   const [accountName, setAccountName] = useState(() => {
+    if (initialCache?.wallet?.bank_account_name) return initialCache.wallet.bank_account_name;
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("dealhoan_bank_info_" + user.id);
@@ -278,10 +304,14 @@ export default function AccountModal({
 
   const [editingBank, setEditingBank] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [loading, setLoading] = useState({ wallet: true, orders: true, history: true });
+  const [loading, setLoading] = useState(() => ({
+    wallet: !initialCache,
+    orders: !initialCache,
+    history: !initialCache,
+  }));
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({});
-  const [referral, setReferral] = useState<UserReferralSummary | null>(null);
-  const [referralLoading, setReferralLoading] = useState(true);
+  const [referral, setReferral] = useState<UserReferralSummary | null>(() => initialCache?.referral ?? null);
+  const [referralLoading, setReferralLoading] = useState(() => !initialCache?.referral);
   const [manualRefInput, setManualRefInput] = useState("");
   const [claimingRef, setClaimingRef] = useState(false);
   const [claimRefError, setClaimRefError] = useState("");
@@ -395,19 +425,44 @@ export default function AccountModal({
       setHistory(merged);
     };
 
-    // 1. Cố gắng lấy toàn bộ dữ liệu trong 1 request duy nhất (rút ngắn thời gian tối đa)
-    fetch("/api/wallet?full=1", { cache: "no-store", signal: controller.signal })
-      .then((res) => { if (!res.ok) throw new Error("Full fetch failed"); return res.json(); })
-      .then((data) => {
+    // 1. Dùng cache tức thì + tái sử dụng 1 request hợp nhất (wallet + orders + history + referral)
+    const hasWarmCache = Boolean(getCachedAccount(user.id));
+    fetchUserAccount(user.id, { force: refreshKey > 0, maxAgeMs: 10_000 })
+      .then((snap) => {
         if (cancelled) return;
-        if (data.wallet) applyWalletData(data.wallet);
-        if (Array.isArray(data.orders)) applyOrdersData(data.orders);
-        if (Array.isArray(data.history)) applyHistoryData(data.history);
+        if (!snap) throw new Error("Unified fetch failed");
+        applyWalletData(snap.wallet);
+        applyOrdersData(snap.orders);
+        applyHistoryData(snap.history);
+        if (snap.referral) {
+          setReferral(snap.referral);
+          setReferralLoading(false);
+        } else {
+          fetch("/api/referral", { cache: "no-store", signal: controller.signal })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((refData) => {
+              if (!cancelled && refData?.success) {
+                const summary = refData as UserReferralSummary;
+                setReferral(summary);
+                patchCachedAccount(user.id, { referral: summary });
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              if (!cancelled) setReferralLoading(false);
+            });
+        }
         clearTimeout(deadline);
         setLoading({ wallet: false, orders: false, history: false });
       })
       .catch(() => {
         if (cancelled) return;
+        if (hasWarmCache) {
+          clearTimeout(deadline);
+          setLoading({ wallet: false, orders: false, history: false });
+          setReferralLoading(false);
+          return;
+        }
         // Fallback: Tải song song từng endpoint nếu unified endpoint gặp sự cố
         let remaining = 3;
         const finish = (key: "wallet" | "orders" | "history") => {
@@ -441,36 +496,22 @@ export default function AccountModal({
           })
           .catch(() => failed("orders"))
           .finally(() => finish("orders"));
+
+        fetch("/api/referral", { cache: "no-store", signal: controller.signal })
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!cancelled && data?.success) setReferral(data as UserReferralSummary);
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setReferralLoading(false);
+          });
       });
 
     return () => {
       cancelled = true;
       clearTimeout(deadline);
       controller.abort();
-    };
-  }, [user.id, refreshKey]);
-
-  // Tải thông tin chương trình giới thiệu của user
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/referral", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.success) return;
-        setReferral(data as UserReferralSummary);
-        if (typeof data.lockedBalance === "number") {
-          setWallet((prev) => ({
-            ...prev,
-            locked_balance: data.lockedBalance,
-          }));
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setReferralLoading(false);
-      });
-    return () => {
-      cancelled = true;
     };
   }, [user.id, refreshKey]);
 
@@ -583,12 +624,16 @@ export default function AccountModal({
         setBankSavedSuccess(true);
         setTimeout(() => setBankSavedSuccess(false), 3000);
         onNotify("✅ Đã lưu tài khoản ngân hàng");
-        setWallet((prev) => ({
-          ...prev,
-          bank_name: bankName,
-          bank_account_no: cleanNo,
-          bank_account_name: cleanName,
-        }));
+        setWallet((prev) => {
+          const updatedWallet = {
+            ...prev,
+            bank_name: bankName,
+            bank_account_no: cleanNo,
+            bank_account_name: cleanName,
+          };
+          patchCachedAccount(user.id, { wallet: updatedWallet });
+          return updatedWallet;
+        });
       } else {
         onNotify("⚠️ " + (data.error || "Không thể lưu thông tin"));
       }
@@ -635,14 +680,20 @@ export default function AccountModal({
         setWallet((prev) => {
           const nextBalance = typeof data.newBalance === "number" ? data.newBalance : Math.max(0, prev.balance - parsedAmount);
           const nextWithdrawn = prev.total_withdrawn + parsedAmount;
-          return {
+          const nextWallet = {
             ...prev,
             balance: nextBalance,
             total_withdrawn: nextWithdrawn,
           };
+          patchCachedAccount(user.id, { wallet: nextWallet });
+          return nextWallet;
         });
         if (data.request) {
-          setHistory((prev) => [data.request, ...prev]);
+          setHistory((prev) => {
+            const nextHistory = [data.request, ...prev];
+            patchCachedAccount(user.id, { history: nextHistory });
+            return nextHistory;
+          });
           if (typeof window !== "undefined") {
             try {
               const raw = localStorage.getItem("dealhoan_pending_withdrawals_" + user.id);
@@ -740,6 +791,9 @@ export default function AccountModal({
         const msg = data.message || "Áp dụng mã giới thiệu thành công!";
         setClaimRefSuccess(msg);
         onNotify(msg);
+        try {
+          window.dispatchEvent(new CustomEvent("dealhoan:referral-updated"));
+        } catch {}
         setRefreshKey((k) => k + 1);
       } else {
         setClaimRefError(data.error || "Không thể áp dụng mã giới thiệu.");

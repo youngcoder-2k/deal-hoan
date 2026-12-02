@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
     const proto = request.headers.get("x-forwarded-proto") || (host?.includes("localhost") ? "http" : "https");
     const origin = host ? `${proto}://${host}` : undefined;
 
-    const summary = await getUserReferralSummary(user.id, origin);
+    const summary = await getUserReferralSummary(user.id, origin, {
+      userCreatedAt: user.created_at ?? null,
+    });
     return NextResponse.json({ success: true, ...summary });
   } catch (err: unknown) {
     return handleApiError(err, "Không thể tải dữ liệu giới thiệu.");

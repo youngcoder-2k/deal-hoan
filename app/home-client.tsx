@@ -34,6 +34,11 @@ import {
 import { cashbackFor } from "@/lib/deals/score";
 import { type CalculatedProduct } from "@/lib/deals/resolve";
 import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
+import {
+  clearAccountCache,
+  fetchUserAccount,
+  getCachedAccount,
+} from "@/lib/wallet/client-cache";
 
 /**
  * Tabs over "Deal hot hôm nay". Every sort is backed by a field the marketplace
@@ -340,53 +345,42 @@ export default function HomeClient({
     setAccountInitialTab(tab);
     setAccountOpen(true);
   };
-  const fetchUserBalance = () => {
-    fetch("/api/wallet", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.wallet && typeof data.wallet.balance === "number") {
-          setUserBalance(data.wallet.balance);
-          setUserLockedBalance(Number(data.wallet.locked_balance ?? 0));
-        }
-        if (typeof data?.isReferredUser === "boolean") {
-          setIsReferredUser(data.isReferredUser);
-        }
-        if (data?.isAdmin) {
-          setIsServerAdmin(true);
-        }
-      })
-      .catch(() => {});
+  const applyAccountSnapshot = (snap: Awaited<ReturnType<typeof fetchUserAccount>>) => {
+    if (!snap) return;
+    setUserBalance(snap.wallet.balance);
+    setUserLockedBalance(Number(snap.wallet.locked_balance ?? 0));
+    setIsReferredUser(snap.isReferredUser);
+    if (snap.isAdmin) {
+      setIsServerAdmin(true);
+    }
+  };
+  const fetchUserBalance = (force = false) => {
+    if (!user?.id) return;
+    void fetchUserAccount(user.id, { force }).then(applyAccountSnapshot);
   };
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     let mounted = true;
-    const loadWallet = () => {
-      fetch("/api/wallet", { cache: "no-store" })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!mounted) return;
-          if (data?.wallet && typeof data.wallet.balance === "number") {
-            setUserBalance(data.wallet.balance);
-            setUserLockedBalance(Number(data.wallet.locked_balance ?? 0));
-          }
-          if (typeof data?.isReferredUser === "boolean") {
-            setIsReferredUser(data.isReferredUser);
-          }
-          if (data?.isAdmin) {
-            setIsServerAdmin(true);
-          }
-        })
-        .catch(() => {});
+    const cached = getCachedAccount(user.id);
+    if (cached) {
+      queueMicrotask(() => {
+        if (mounted) applyAccountSnapshot(cached);
+      });
+    }
+    const loadAccount = (force = false) => {
+      void fetchUserAccount(user.id, { force }).then((snap) => {
+        if (mounted && snap) applyAccountSnapshot(snap);
+      });
     };
-    loadWallet();
-    const onReferralUpdated = () => loadWallet();
+    loadAccount(false);
+    const onReferralUpdated = () => loadAccount(true);
     window.addEventListener("dealhoan:referral-updated", onReferralUpdated);
     return () => {
       mounted = false;
       window.removeEventListener("dealhoan:referral-updated", onReferralUpdated);
     };
-  }, [user]);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!busy) {
@@ -537,6 +531,7 @@ export default function HomeClient({
   const signOut = async () => {
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
+      clearAccountCache();
       setUser(null);
       setUserBalance(null);
       setUserLockedBalance(0);
@@ -549,6 +544,7 @@ export default function HomeClient({
     const { error } = await supabase.auth.signOut();
     setAuthPending(false);
     if (error) return notify("Lỗi đăng xuất, vui lòng thử lại");
+    clearAccountCache();
     setUser(null);
     setUserBalance(null);
     setUserLockedBalance(0);
@@ -946,6 +942,8 @@ export default function HomeClient({
                   <button
                     type="button"
                     className="header-ref-btn"
+                    onMouseEnter={() => fetchUserBalance(false)}
+                    onTouchStart={() => fetchUserBalance(false)}
                     onClick={() => openAccountDialog("referral")}
                     title="Mời bạn bè nhận 5% hoa hồng trọn đời"
                   >
@@ -958,6 +956,8 @@ export default function HomeClient({
                   <button
                     type="button"
                     className="header-ref-btn header-ref-bonus"
+                    onMouseEnter={() => fetchUserBalance(false)}
+                    onTouchStart={() => fetchUserBalance(false)}
                     onClick={() => openAccountDialog("referral")}
                     title="Xem tiến độ mở khóa quà chào mừng"
                   >
@@ -969,6 +969,8 @@ export default function HomeClient({
                 <button
                   type="button"
                   className="account-wallet-btn"
+                  onMouseEnter={() => fetchUserBalance(false)}
+                  onTouchStart={() => fetchUserBalance(false)}
                   onClick={() => openAccountDialog("orders")}
                   title="Mở ví hoàn tiền & rút tiền"
                 >

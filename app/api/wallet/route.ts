@@ -9,6 +9,7 @@ import { getSupabaseAdminClient, isAdminUser } from "@/lib/auth/admin";
 import {
   appendWalletLedgerFallback,
   evaluateReferralUnlocks,
+  getUserReferralSummary,
   reconcileWalletPendingBalance,
 } from "@/lib/referral/service";
 
@@ -27,6 +28,7 @@ export interface WalletData {
 export async function GET(request: NextRequest) {
   try {
     const isFull = request.nextUrl.searchParams.get("full") === "1";
+    const includeReferral = request.nextUrl.searchParams.get("includeReferral") === "1";
     const supabase = await createSupabaseServerClient();
     if (!supabase) {
       const sw = getSharedWallet();
@@ -94,30 +96,69 @@ export async function GET(request: NextRequest) {
 
     if (isFull) {
       const cleanHex = user.id.replace(/-/g, "").toLowerCase();
+      const readClient = adminClient || supabase;
 
-      // Tự động kiểm tra mở khóa / hết hạn thưởng giới thiệu trước khi tải số dư ví
-      await evaluateReferralUnlocks(user.id).catch(() => {});
-
-      const [walletRes, confirmedRes, claimsRes, historyRes, incomingRefRes] = await Promise.all([
-        supabase.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
-        supabase.from("cashback_orders").select("*").or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`).order("ordered_at", { ascending: false }),
-        supabase.from("cashback_order_claims").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-        supabase.from("withdrawal_requests").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-        (adminClient || supabase)
-          .from("user_referrals")
-          .select("id")
-          .eq("referee_id", user.id)
-          .limit(1)
-          .maybeSingle(),
+      // Truy vấn toàn bộ bảng ví + đơn + rút + referral song song trong 1 lượt duy nhất (không chờ tuần tự)
+      const [walletRes, confirmedRes, claimsRes, historyRes, refsRes, refCommRes] = await Promise.all([
+        readClient.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
+        readClient
+          .from("cashback_orders")
+          .select("*")
+          .or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`)
+          .order("ordered_at", { ascending: false }),
+        readClient.from("cashback_order_claims").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        readClient.from("withdrawal_requests").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        includeReferral
+          ? readClient
+              .from("user_referrals")
+              .select("*")
+              .or(`referrer_id.eq.${user.id},referee_id.eq.${user.id}`)
+              .order("created_at", { ascending: false })
+          : readClient
+              .from("user_referrals")
+              .select("id, referee_id, status")
+              .eq("referee_id", user.id)
+              .limit(1),
+        includeReferral
+          ? readClient
+              .from("referral_order_commissions")
+              .select("referral_id, referee_id, commission_amount, status")
+              .eq("referrer_id", user.id)
+              .neq("status", "rejected")
+              .limit(1000)
+          : Promise.resolve({ data: null, error: null }),
       ]);
-      const isReferredUser = Boolean(!incomingRefRes.error && incomingRefRes.data?.id);
+      let refRows = !refsRes.error && Array.isArray(refsRes.data) ? refsRes.data : [];
+      const incomingRefRow = refRows.find((r) => r.referee_id === user.id) || null;
+      const isReferredUser = Boolean(incomingRefRow?.id);
+      const hasLockedRef = refRows.some(
+        (r) => r.status === "locked" || r.status === "review_pending"
+      );
 
       let wallet = walletRes.data;
-      if (!wallet && adminClient) {
-        try {
-          const { data: aWallet } = await adminClient.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle();
-          if (aWallet) wallet = aWallet;
-        } catch {}
+      let evaluatedUnlocks = false;
+      // Chỉ gọi evaluateReferralUnlocks khi user thực sự có số dư đang khóa hoặc referral đang khóa
+      if (Number(wallet?.locked_balance ?? 0) > 0 || hasLockedRef) {
+        evaluatedUnlocks = true;
+        const evalRes = await evaluateReferralUnlocks(user.id).catch(() => ({
+          unlocked: 0,
+          review_pending: 0,
+          expired: 0,
+        }));
+        if (evalRes.unlocked > 0 || evalRes.expired > 0 || evalRes.review_pending > 0) {
+          const [freshWalletRes, freshRefsRes] = await Promise.all([
+            readClient.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
+            includeReferral
+              ? readClient
+                  .from("user_referrals")
+                  .select("*")
+                  .or(`referrer_id.eq.${user.id},referee_id.eq.${user.id}`)
+                  .order("created_at", { ascending: false })
+              : Promise.resolve({ data: null, error: null }),
+          ]);
+          if (freshWalletRes.data) wallet = freshWalletRes.data;
+          if (includeReferral && Array.isArray(freshRefsRes.data)) refRows = freshRefsRes.data;
+        }
       }
 
       let mergedWallet: WalletData;
@@ -131,8 +172,7 @@ export async function GET(request: NextRequest) {
           bank_account_no: metaAccountNo,
           bank_account_name: metaAccountName,
         };
-        const clientForInsert = adminClient || supabase;
-        void clientForInsert
+        void readClient
           .from("user_wallets")
           .insert({
             user_id: user.id,
@@ -156,17 +196,7 @@ export async function GET(request: NextRequest) {
         };
       }
 
-      let verified = confirmedRes.data || [];
-      if (verified.length === 0 && adminClient) {
-        try {
-          const { data: aOrders } = await adminClient
-            .from("cashback_orders")
-            .select("*")
-            .or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`)
-            .order("ordered_at", { ascending: false });
-          if (aOrders && aOrders.length > 0) verified = aOrders;
-        } catch {}
-      }
+      const verified = confirmedRes.data || [];
 
       // Tự động đối soát số dư chờ duyệt từ các đơn pending của đúng user_id (qua RPC nguyên tử + ghi Sổ cái)
       const computedPending = verified
@@ -216,12 +246,29 @@ export async function GET(request: NextRequest) {
       );
       const history = dbHistory;
 
+      let referralSummary = undefined;
+      if (includeReferral) {
+        const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+        const proto =
+          request.headers.get("x-forwarded-proto") || (host?.includes("localhost") ? "http" : "https");
+        const origin = host ? `${proto}://${host}` : undefined;
+        referralSummary = await getUserReferralSummary(user.id, origin, {
+          userCreatedAt: user.created_at ?? null,
+          skipEvaluate: evaluatedUnlocks,
+          preloadedWallet: mergedWallet,
+          preloadedOrdersCount: verified.length,
+          preloadedReferrals: refRows as never,
+          preloadedCommissions: !refCommRes.error && Array.isArray(refCommRes.data) ? refCommRes.data : null,
+        }).catch(() => null);
+      }
+
       return NextResponse.json({
         wallet: mergedWallet,
         orders,
         history,
         isAdmin: isAdminUser(user),
         isReferredUser,
+        ...(includeReferral ? { referral: referralSummary } : {}),
       });
     }
 

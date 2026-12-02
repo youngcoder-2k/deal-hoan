@@ -313,19 +313,39 @@ export async function getUserReferralSharePercent(userId?: string | null): Promi
   }
 }
 
+export interface UserReferralSummaryOptions {
+  userCreatedAt?: string | null;
+  skipEvaluate?: boolean;
+  preloadedWallet?: {
+    balance?: number | null;
+    pending_balance?: number | null;
+    locked_balance?: number | null;
+    total_withdrawn?: number | null;
+  } | null;
+  preloadedOrdersCount?: number;
+  preloadedReferrals?: UserReferralRecord[] | null;
+  preloadedCommissions?: Array<{
+    referral_id: string;
+    referee_id: string;
+    commission_amount: number;
+    status: string;
+  }> | null;
+}
+
 /**
  * Lấy toàn bộ dữ liệu hiển thị cho tab "Giới thiệu" trong Ví người dùng.
  */
 export async function getUserReferralSummary(
   userId: string,
-  origin?: string
+  origin?: string,
+  options?: UserReferralSummaryOptions
 ): Promise<UserReferralSummary> {
-  const settings = await getReferralSettings();
   const refCode = formatReferralCode(userId);
   const refLink = buildReferralLink(userId, origin);
 
   const db = getSupabaseServiceClient();
   if (!db || !FULL_UUID_RE.test(userId)) {
+    const settings = await getReferralSettings();
     return {
       refCode,
       refLink,
@@ -345,30 +365,73 @@ export async function getUserReferralSummary(
     };
   }
 
-  // Luôn tự đánh giá mở khóa / hết hạn trước khi trả số liệu cho user
-  await evaluateReferralUnlocks(userId);
-
-  const [walletRes, refsRes, ownQualifying, ordersCountRes, authUserRes, refCommRes] = await Promise.all([
-    db
-      .from("user_wallets")
-      .select("balance, pending_balance, locked_balance, total_withdrawn")
-      .eq("user_id", userId)
-      .maybeSingle(),
-    db
-      .from("user_referrals")
-      .select("*")
-      .or(`referrer_id.eq.${userId},referee_id.eq.${userId}`)
-      .order("created_at", { ascending: false }),
-    getUserQualifyingCashback(userId),
-    db.from("cashback_orders").select("id", { count: "exact", head: true }).eq("user_id", userId),
-    db.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
-    db
-      .from("referral_order_commissions")
-      .select("referral_id, referee_id, commission_amount, status")
-      .eq("referrer_id", userId)
-      .neq("status", "rejected")
-      .limit(1000),
+  // Chạy song song toàn bộ truy vấn cần thiết trong 1 lượt duy nhất; chỉ chạy evaluateReferralUnlocks khi có bản ghi đang khóa
+  const [settings, walletRes, refsRes, ordersCountRes, authUserRes, refCommRes] = await Promise.all([
+    getReferralSettings(),
+    options?.preloadedWallet
+      ? Promise.resolve({ data: options.preloadedWallet, error: null })
+      : db
+          .from("user_wallets")
+          .select("balance, pending_balance, locked_balance, total_withdrawn")
+          .eq("user_id", userId)
+          .maybeSingle(),
+    Array.isArray(options?.preloadedReferrals)
+      ? Promise.resolve({ data: options.preloadedReferrals, error: null })
+      : db
+          .from("user_referrals")
+          .select("*")
+          .or(`referrer_id.eq.${userId},referee_id.eq.${userId}`)
+          .order("created_at", { ascending: false }),
+    typeof options?.preloadedOrdersCount === "number"
+      ? Promise.resolve({ count: options.preloadedOrdersCount, error: null })
+      : db.from("cashback_orders").select("id", { count: "exact", head: true }).eq("user_id", userId),
+    options?.userCreatedAt !== undefined
+      ? Promise.resolve({ data: { user: { created_at: options.userCreatedAt } } })
+      : db.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
+    Array.isArray(options?.preloadedCommissions)
+      ? Promise.resolve({ data: options.preloadedCommissions, error: null })
+      : db
+          .from("referral_order_commissions")
+          .select("referral_id, referee_id, commission_amount, status")
+          .eq("referrer_id", userId)
+          .neq("status", "rejected")
+          .limit(1000),
   ]);
+
+  let walletRow = walletRes.data;
+  let rows = (Array.isArray(refsRes.data) ? refsRes.data : []) as UserReferralRecord[];
+  const hasPendingUnlockRow = rows.some(
+    (r) => r.status === "locked" || r.status === "review_pending"
+  );
+
+  // Chỉ chạy RPC đánh giá mở khóa / hết hạn khi user thực sự có bản ghi đang khóa
+  if (!options?.skipEvaluate && hasPendingUnlockRow) {
+    const evalRes = await evaluateReferralUnlocks(userId);
+    if (evalRes.unlocked > 0 || evalRes.expired > 0 || evalRes.review_pending > 0) {
+      const [freshWallet, freshRefs] = await Promise.all([
+        db
+          .from("user_wallets")
+          .select("balance, pending_balance, locked_balance, total_withdrawn")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        db
+          .from("user_referrals")
+          .select("*")
+          .or(`referrer_id.eq.${userId},referee_id.eq.${userId}`)
+          .order("created_at", { ascending: false }),
+      ]);
+      if (freshWallet.data) walletRow = freshWallet.data;
+      if (Array.isArray(freshRefs.data)) rows = freshRefs.data as UserReferralRecord[];
+    }
+  }
+
+  const incomingRow = rows.find((r) => r.referee_id === userId) || null;
+  const outgoingRows = rows.filter((r) => r.referrer_id === userId);
+
+  const needsOwnQualifying = Boolean(
+    incomingRow || outgoingRows.some((r) => Number(r.referrer_reward ?? 0) > 0)
+  );
+  const ownQualifying = needsOwnQualifying ? await getUserQualifyingCashback(userId) : 0;
 
   const commByReferral = new Map<string, { pending: number; completed: number; count: number }>();
   let totalCommissionPending = 0;
@@ -399,10 +462,6 @@ export async function getUserReferralSummary(
       commByReferral.set(rid, cur);
     }
   }
-
-  const rows = (Array.isArray(refsRes.data) ? refsRes.data : []) as UserReferralRecord[];
-  const incomingRow = rows.find((r) => r.referee_id === userId) || null;
-  const outgoingRows = rows.filter((r) => r.referrer_id === userId);
 
   // Gom toàn bộ counterparty IDs để lấy tên ẩn danh (+ tiến độ khi có thưởng cố định legacy)
   const needsCounterpartyQualifying = new Set<string>();
@@ -519,16 +578,16 @@ export async function getUserReferralSummary(
       ? Number(incomingRow.referee_reward || 0)
       : 0);
 
-  const walletLockedRaw = walletRes.data?.locked_balance;
+  const walletLockedRaw = walletRow?.locked_balance;
   const lockedBalance =
     walletLockedRaw !== undefined && walletLockedRaw !== null
       ? Math.max(0, Number(walletLockedRaw))
       : lockedFromRows;
 
   const hasWalletActivity =
-    Number(walletRes.data?.balance || 0) > 0 ||
-    Number(walletRes.data?.pending_balance || 0) > 0 ||
-    Number(walletRes.data?.total_withdrawn || 0) > 0;
+    Number(walletRow?.balance || 0) > 0 ||
+    Number(walletRow?.pending_balance || 0) > 0 ||
+    Number(walletRow?.total_withdrawn || 0) > 0;
 
   const createdAtRaw = authUserRes?.data?.user?.created_at;
   const createdAtMs = createdAtRaw ? Date.parse(createdAtRaw) : NaN;
