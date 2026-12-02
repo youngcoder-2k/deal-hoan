@@ -834,7 +834,6 @@ export async function syncRioHubOrders(options: {
         commissionAmount,
         status,
         orderedAt,
-        note: "Đồng bộ từ RioHub TikTok Shop Affiliate API",
         actorType: "cron",
         actorId: "syncRioHubOrders",
       };

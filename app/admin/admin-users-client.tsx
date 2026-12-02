@@ -3712,7 +3712,9 @@ export default function AdminUsersClient({
                               <span>Hoàn tiền: <b className="text-emerald-600">+{formatVnd(ord.cashback_amount)}</b></span>
                             </div>
                             <div className="w-item-date mt-1">{formatDate(ord.created_at || ord.ordered_at || "")}</div>
-                            {ord.note && <div className="w-item-note">{ord.note}</div>}
+                            {ord.note && !/^đồng bộ từ riohub/i.test(String(ord.note).trim()) && (
+                              <div className="w-item-note">{ord.note}</div>
+                            )}
                           </div>
                           <div className="w-item-right">
                             {ord.status === "completed" && (

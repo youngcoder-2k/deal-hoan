@@ -158,8 +158,13 @@ function cleanProductTitle(raw: string): string {
 function cleanUserNote(note?: string | null, status?: string): string | null {
   if (!note || status === "completed") return null;
   const lower = note.toLowerCase();
-  // Lọc bỏ toàn bộ thuật ngữ nội bộ kế toán của admin
-  if (lower.includes("admin duyệt") || lower.includes("giải ngân")) return null;
+  // Lọc bỏ toàn bộ thuật ngữ nội bộ kế toán / kỹ thuật
+  if (
+    lower.includes("admin duyệt") ||
+    lower.includes("giải ngân") ||
+    lower.startsWith("đồng bộ từ riohub") ||
+    lower.startsWith("đồng bộ từ báo cáo")
+  ) return null;
   // Trích xuất ngày dự kiến hoàn tiền ngắn gọn
   const estMatch = note.match(/dự kiến\s*(?:khả dụng|cộng ví)?[:\s]*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)/i);
   if (estMatch) {
