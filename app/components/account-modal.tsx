@@ -691,12 +691,12 @@ export default function AccountModal({
   };
 
   const shareRefLink = async () => {
-    const rewardText = formatVnd(referral?.settings?.refereeReward ?? 10000);
+    const rewardText = formatVnd(referral?.settings?.refereeReward ?? 20000);
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
           title: "Nhận hoàn tiền mua sắm cùng DealHoàn",
-          text: `Đăng ký DealHoàn qua link của mình để nhận thưởng ${rewardText} khi mua sắm hoàn tiền nhé!`,
+          text: `Đăng ký DealHoàn qua link của mình để nhận ngay ${rewardText} thưởng chào mừng khi mua sắm hoàn tiền nhé!`,
           url: refLink,
         });
         return;
@@ -942,28 +942,35 @@ export default function AccountModal({
             )}
           </>}
           {activeTab === "referral" && (() => {
-            const referrerReward = referral?.settings?.referrerReward ?? 10000;
-            const refereeReward = referral?.settings?.refereeReward ?? 10000;
-            const referrerMin = referral?.settings?.referrerMinQualifyingCashback ?? 50000;
-            const refereeMin = referral?.settings?.refereeMinQualifyingCashback ?? 50000;
+            const referrerSharePct = referral?.settings?.referrerCommissionSharePercent ?? 5;
+            const referrerReward = referral?.settings?.referrerReward ?? 0;
+            const refereeReward = referral?.settings?.refereeReward ?? 20000;
+            const referrerMin = referral?.settings?.referrerMinQualifyingCashback ?? 0;
+            const refereeMin = referral?.settings?.refereeMinQualifyingCashback ?? 100000;
             const expiryDays = referral?.settings?.expiryDays ?? 90;
             const outgoing = referral?.outgoing ?? [];
             const incoming = referral?.incoming ?? null;
+            const totalCommPending = referral?.totalCommissionPending ?? 0;
+            const totalCommCompleted = referral?.totalCommissionCompleted ?? 0;
             const hasReferralActivity = Boolean(
               referral &&
                 (referral.totalInvited > 0 ||
                   incoming ||
                   effectiveLockedBalance > 0 ||
-                  referral.totalUnlockedBonus > 0)
+                  referral.totalUnlockedBonus > 0 ||
+                  totalCommPending > 0 ||
+                  totalCommCompleted > 0)
             );
             const isIncomingActive = Boolean(
               incoming && (incoming.status === "locked" || incoming.status === "review_pending")
             );
-            const hasActiveReferral =
-              isIncomingActive ||
-              outgoing.some((i) => i.status === "locked" || i.status === "review_pending");
-            const isActiveRefereeOnly = isIncomingActive && outgoing.length === 0;
-            const ownTarget = isActiveRefereeOnly
+            const hasActiveOutgoingFixed = outgoing.some(
+              (i) =>
+                (i.status === "locked" || i.status === "review_pending") &&
+                i.referrerTarget > 0
+            );
+            const showOwnProgress = isIncomingActive || hasActiveOutgoingFixed;
+            const ownTarget = isIncomingActive
               ? incoming?.refereeTarget ?? refereeMin
               : referrerMin;
             const ownCurrent = referral?.ownQualifyingCashback ?? 0;
@@ -979,11 +986,17 @@ export default function AccountModal({
                   </div>
                 )}
 
-                <h3 className={s.sectionTitle}>Mời bạn bè, nhận {formatVnd(referrerReward)}</h3>
+                <h3 className={s.sectionTitle}>
+                  {referrerSharePct > 0
+                    ? `Mời bạn bè, nhận ${referrerSharePct}% trọn đời`
+                    : `Mời bạn bè, nhận ${formatVnd(referrerReward)}`}
+                </h3>
                 <p className={s.refSub}>
-                  {referrerReward === refereeReward && referrerMin === refereeMin
-                    ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
-                    : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
+                  {referrerSharePct > 0
+                    ? `Bạn nhận ${referrerSharePct}% tiền hoàn trên mọi đơn của bạn bè (trọn đời). Bạn bè nhận ${formatVnd(refereeReward)} đang khóa, mở khóa khi tích lũy đủ ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
+                    : referrerReward === refereeReward && referrerMin === refereeMin
+                      ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
+                      : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
                 </p>
 
                 <div className={s.refLinkBox}>
@@ -1064,21 +1077,29 @@ export default function AccountModal({
                       <span>Đã mời</span>
                       <strong>{referral?.totalInvited ?? 0}</strong>
                     </div>
-                    <div className={effectiveLockedBalance > 0 ? s.amber : ""}>
-                      <span>Đang khóa</span>
-                      <strong>{formatVnd(effectiveLockedBalance)}</strong>
+                    <div className={effectiveLockedBalance > 0 || totalCommPending > 0 ? s.amber : ""}>
+                      <span>{effectiveLockedBalance > 0 ? "Đang khóa" : "HH chờ duyệt"}</span>
+                      <strong>
+                        {formatVnd(effectiveLockedBalance > 0 ? effectiveLockedBalance : totalCommPending)}
+                      </strong>
                     </div>
-                    <div className={(referral?.totalUnlockedBonus ?? 0) > 0 ? s.green : ""}>
-                      <span>Đã mở khóa</span>
-                      <strong>{formatVnd(referral?.totalUnlockedBonus ?? 0)}</strong>
+                    <div
+                      className={
+                        totalCommCompleted + (referral?.totalUnlockedBonus ?? 0) > 0 ? s.green : ""
+                      }
+                    >
+                      <span>{referrerSharePct > 0 ? "Đã nhận GT" : "Đã mở khóa"}</span>
+                      <strong>
+                        {formatVnd(totalCommCompleted + (referral?.totalUnlockedBonus ?? 0))}
+                      </strong>
                     </div>
                   </div>
                 )}
 
-                {hasActiveReferral && (
+                {showOwnProgress && ownTarget > 0 && (
                   <div className={s.refProgressCard}>
                     <div className={s.refProgressHead}>
-                      <span>Mốc hoàn tiền của bạn</span>
+                      <span>Mốc mở khóa {formatVnd(incoming?.rewardAmount ?? refereeReward)} của bạn</span>
                       <strong className={ownDone ? s.refDone : s.refPending}>
                         {ownDone ? "✓ Đã đạt" : `${formatVnd(ownCurrent)} / ${formatVnd(ownTarget)}`}
                       </strong>
@@ -1141,27 +1162,27 @@ export default function AccountModal({
                               {formatVnd(incoming.refereeQualifying)} / {formatVnd(incoming.refereeTarget)}
                             </span>
                           </div>
-                          <div className={s.refMiniProgressRow}>
-                            <span>Người mời</span>
-                            <div className={s.refProgressBar}>
-                              <div
-                                className={`${s.refProgressFill} ${
-                                  incoming.referrerQualifying >= incoming.referrerTarget ? s.refProgressFillDone : ""
-                                }`}
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    incoming.referrerTarget > 0
-                                      ? Math.round((incoming.referrerQualifying / incoming.referrerTarget) * 100)
-                                      : 100
-                                  )}%`,
-                                }}
-                              />
+                          {incoming.referrerTarget > 0 && (
+                            <div className={s.refMiniProgressRow}>
+                              <span>Người mời</span>
+                              <div className={s.refProgressBar}>
+                                <div
+                                  className={`${s.refProgressFill} ${
+                                    incoming.referrerQualifying >= incoming.referrerTarget ? s.refProgressFillDone : ""
+                                  }`}
+                                  style={{
+                                    width: `${Math.min(
+                                      100,
+                                      Math.round((incoming.referrerQualifying / incoming.referrerTarget) * 100)
+                                    )}%`,
+                                  }}
+                                />
+                              </div>
+                              <span>
+                                {formatVnd(incoming.referrerQualifying)} / {formatVnd(incoming.referrerTarget)}
+                              </span>
                             </div>
-                            <span>
-                              {formatVnd(incoming.referrerQualifying)} / {formatVnd(incoming.referrerTarget)}
-                            </span>
-                          </div>
+                          )}
                         </div>
                       )}
                     </article>
@@ -1190,6 +1211,8 @@ export default function AccountModal({
                           item.refereeTarget > 0
                             ? Math.min(100, Math.round((item.refereeQualifying / item.refereeTarget) * 100))
                             : 100;
+                        const earnedTotal =
+                          (item.earnedCommissionCompleted || 0) + (item.earnedCommissionPending || 0);
                         return (
                           <article className={s.record} key={item.id}>
                             <div className={s.recordBody}>
@@ -1199,25 +1222,50 @@ export default function AccountModal({
                                   <span>{formatDateShort(item.createdAt)}</span>
                                   <span className={s.dot}>·</span>
                                   <span>
-                                    {item.status === "unlocked"
-                                      ? `Mở khóa ${formatDateShort(item.unlockedAt || item.createdAt)}`
-                                      : item.status === "locked"
-                                      ? `Còn ${daysRemaining(item.expiresAt)} ngày`
-                                      : referralStatusLabel(item.status)}
+                                    {item.status === "revoked"
+                                      ? "Đã thu hồi"
+                                      : item.earnedOrderCount > 0
+                                        ? `${item.earnedOrderCount} đơn (${formatVnd(item.earnedCommissionCompleted)} khả dụng)`
+                                        : referrerSharePct > 0
+                                          ? `Nhận ${referrerSharePct}% trọn đời`
+                                          : item.status === "unlocked"
+                                            ? `Mở khóa ${formatDateShort(item.unlockedAt || item.createdAt)}`
+                                            : `Còn ${daysRemaining(item.expiresAt)} ngày`}
                                   </span>
                                 </div>
                               </div>
                               <div className={s.recordRight}>
-                                <span className={s.cashbackAmount}>+{formatVnd(item.rewardAmount)}</span>
-                                <span className={s.status} data-status={item.status}>
-                                  {referralStatusLabel(item.status)}
+                                <span className={s.cashbackAmount}>
+                                  {earnedTotal > 0
+                                    ? `+${formatVnd(earnedTotal)}`
+                                    : item.rewardAmount > 0
+                                      ? `+${formatVnd(item.rewardAmount)}`
+                                      : `+${referrerSharePct}%/đơn`}
+                                </span>
+                                <span
+                                  className={s.status}
+                                  data-status={
+                                    item.status === "revoked"
+                                      ? "revoked"
+                                      : earnedTotal > 0 && item.earnedCommissionCompleted > 0
+                                        ? "unlocked"
+                                        : item.status
+                                  }
+                                >
+                                  {item.status === "revoked"
+                                    ? "Đã thu hồi"
+                                    : referrerSharePct > 0 && item.rewardAmount === 0
+                                      ? item.earnedCommissionPending > 0 && item.earnedCommissionCompleted === 0
+                                        ? "Chờ duyệt"
+                                        : "Đang hoạt động"
+                                      : referralStatusLabel(item.status)}
                                 </span>
                               </div>
                             </div>
-                            {isItemActive && (
+                            {isItemActive && item.refereeTarget > 0 && (
                               <div className={s.refItemMeta}>
                                 <div className={s.refMiniProgressRow}>
-                                  <span>Bạn bè</span>
+                                  <span>Mốc thưởng bạn bè</span>
                                   <div className={s.refProgressBar}>
                                     <div
                                       className={`${s.refProgressFill} ${bDone ? s.refProgressFillDone : ""}`}

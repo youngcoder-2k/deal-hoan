@@ -24,7 +24,6 @@ import {
   resolveRioHubTikTokProduct,
   TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
 } from "@/lib/deals/riohub-affiliate";
-import { cashbackFor } from "@/lib/deals/score";
 import type { Platform } from "@/lib/deals/types";
 import { resolveProductLocally, type CalculatedProduct } from "@/lib/deals/resolve";
 import { lookupAccessTradeProduct } from "@/lib/deals/providers/accesstrade";
@@ -34,8 +33,32 @@ import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 import { getVouchers } from "@/lib/deals/vouchers";
 import { matchVouchersForProduct, type MatchedCoupon } from "@/lib/deals/matching";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { getUserReferralSharePercent } from "@/lib/referral/service";
 
 export const dynamic = "force-dynamic";
+
+function applyRefereeCommissionShare(
+  cashback: number,
+  rate: number,
+  price: number,
+  refSharePct: number
+): { cashback: number; rate: number } {
+  if (!Number.isFinite(refSharePct) || refSharePct <= 0) {
+    return { cashback, rate };
+  }
+  const safePct = Math.min(50, refSharePct);
+  const adjustedCashback =
+    cashback > 0
+      ? Math.max(0, cashback - Math.round((cashback * safePct) / 100))
+      : 0;
+  const adjustedRate =
+    price > 0 && adjustedCashback > 0
+      ? Math.max(0.1, Number(((adjustedCashback / price) * 100).toFixed(1)))
+      : rate > 0
+        ? Math.max(0.1, Number((rate * (1 - safePct / 100)).toFixed(1)))
+        : 0;
+  return { cashback: adjustedCashback, rate: adjustedRate };
+}
 
 function extractMeta(html: string, propertyOrName: string): string | null {
   const p = propertyOrName.replace(/:/g, "\\:");
@@ -115,7 +138,11 @@ export async function POST(request: NextRequest) {
     }
     const auth = await createSupabaseServerClient();
     const session = auth ? await auth.auth.getUser() : null;
-    const subId = formatSubIdForUser(session?.data.user?.id);
+    const currentUserId = session?.data.user?.id || null;
+    const subId = formatSubIdForUser(currentUserId || undefined);
+    const refSharePctPromise = currentUserId
+      ? getUserReferralSharePercent(currentUserId).catch(() => 0)
+      : Promise.resolve(0);
 
     if (!rawUrl) {
       return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
@@ -123,9 +150,10 @@ export async function POST(request: NextRequest) {
 
     // Direct Official Lazada Open Platform Affiliate flow (no AccessTrade)
     if (isLazadaUrl(rawUrl)) {
-      const [lazadaResult, boosterSettings] = await Promise.all([
+      const [lazadaResult, boosterSettings, refSharePct] = await Promise.all([
         resolveLazadaProduct(rawUrl, { subId }),
         getBoosterSettings(),
+        refSharePctPromise,
       ]);
 
       if (!lazadaResult.ok || !lazadaResult.product) {
@@ -212,8 +240,14 @@ export async function POST(request: NextRequest) {
           grossCommission > 0 ? grossCommission : undefined,
           boosterSettings
         );
-        finalCashback = boosted.cashbackAmount;
-        cashbackRate = boosted.finalRate;
+        const adjusted = applyRefereeCommissionShare(
+          boosted.cashbackAmount,
+          boosted.finalRate,
+          finalPrice,
+          refSharePct
+        );
+        finalCashback = adjusted.cashback;
+        cashbackRate = adjusted.rate;
       }
 
       let matchedVouchers: MatchedCoupon[] = [];
@@ -255,9 +289,10 @@ export async function POST(request: NextRequest) {
 
     // Direct TikTok Shop Affiliate via RioHub Partner API (no AccessTrade)
     if (isTikTokUrl(rawUrl)) {
-      const [rioResult, boosterSettings] = await Promise.all([
+      const [rioResult, boosterSettings, refSharePct] = await Promise.all([
         resolveRioHubTikTokProduct(rawUrl, { subId }),
         getBoosterSettings(),
+        refSharePctPromise,
       ]);
 
       if (!rioResult.ok || !rioResult.product) {
@@ -289,8 +324,14 @@ export async function POST(request: NextRequest) {
           grossCommission > 0 ? grossCommission : undefined,
           boosterSettings
         );
-        finalCashback = boosted.cashbackAmount;
-        cashbackRate = boosted.finalRate;
+        const adjusted = applyRefereeCommissionShare(
+          boosted.cashbackAmount,
+          boosted.finalRate,
+          finalPrice,
+          refSharePct
+        );
+        finalCashback = adjusted.cashback;
+        cashbackRate = adjusted.rate;
       }
 
       const discountPercent =
@@ -682,7 +723,10 @@ export async function POST(request: NextRequest) {
     }
     let finalCashback = 0;
     let cashbackRate = 0;
-    const boosterSettings = await getBoosterSettings();
+    const [boosterSettings, refSharePct] = await Promise.all([
+      getBoosterSettings(),
+      refSharePctPromise,
+    ]);
 
     if (isCurrentShopeeFood) {
       // ShopeeFood Affiliate pays up to ~9% gross on participating restaurants (varies per merchant, 0% if not enrolled).
@@ -715,6 +759,12 @@ export async function POST(request: NextRequest) {
       );
       finalCashback = boosted.cashbackAmount;
       cashbackRate = boosted.finalRate;
+    }
+
+    if (refSharePct > 0 && (finalCashback > 0 || cashbackRate > 0)) {
+      const adjusted = applyRefereeCommissionShare(finalCashback, cashbackRate, finalPrice, refSharePct);
+      finalCashback = adjusted.cashback;
+      cashbackRate = adjusted.rate;
     }
 
     const discountPercent =

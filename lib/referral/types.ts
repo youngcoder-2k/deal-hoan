@@ -9,15 +9,17 @@ export type ReferralFraudStatus = "clean" | "flagged" | "blocked";
 
 export interface ReferralSettings {
   enabled: boolean;
-  /** Thưởng cho người giới thiệu A (VNĐ) */
+  /** % hoa hồng trọn đời cho người giới thiệu A, trích từ phần hoàn tiền của mỗi đơn của B (mặc định 5%) */
+  referrerCommissionSharePercent: number;
+  /** Thưởng cố định đang khóa cho người giới thiệu A (VNĐ, mặc định 0đ vì A nhận % trọn đời) */
   referrerReward: number;
-  /** Thưởng cho người được mời B (VNĐ) */
+  /** Thưởng chào mừng đang khóa cho người được mời B (VNĐ, mặc định 20.000đ) */
   refereeReward: number;
-  /** Mốc tổng (khả dụng + đã rút từ đơn hàng) của người giới thiệu A để mở khóa (VNĐ) */
+  /** Mốc tổng (khả dụng + đã rút từ đơn hàng) của người giới thiệu A để mở khóa (VNĐ, mặc định 0đ) */
   referrerMinQualifyingCashback: number;
-  /** Mốc tổng (khả dụng + đã rút từ đơn hàng) của người được mời B để mở khóa (VNĐ) */
+  /** Mốc tổng (khả dụng + đã rút từ đơn hàng) của người được mời B để mở khóa 20k (VNĐ, mặc định 100.000đ) */
   refereeMinQualifyingCashback: number;
-  /** Thời hạn mở khóa kể từ lúc đăng ký (ngày) */
+  /** Thời hạn mở khóa thưởng chào mừng của B kể từ lúc đăng ký (ngày, mặc định 90) */
   expiryDays: number;
   /** Chặn cứng trùng thiết bị (Device ID / Browser Fingerprint) */
   blockSameDevice: boolean;
@@ -35,10 +37,11 @@ export interface ReferralSettings {
 
 export const DEFAULT_REFERRAL_SETTINGS: ReferralSettings = {
   enabled: true,
-  referrerReward: 10000,
-  refereeReward: 10000,
-  referrerMinQualifyingCashback: 50000,
-  refereeMinQualifyingCashback: 50000,
+  referrerCommissionSharePercent: 5,
+  referrerReward: 0,
+  refereeReward: 20000,
+  referrerMinQualifyingCashback: 0,
+  refereeMinQualifyingCashback: 100000,
   expiryDays: 90,
   blockSameDevice: true,
   blockSameBankAccount: true,
@@ -80,6 +83,9 @@ export interface UserReferralOutgoingItem {
   status: ReferralStatus;
   fraudStatus: ReferralFraudStatus;
   rewardAmount: number;
+  earnedCommissionPending: number;
+  earnedCommissionCompleted: number;
+  earnedOrderCount: number;
   refereeQualifying: number;
   refereeTarget: number;
   referrerQualifying: number;
@@ -113,6 +119,9 @@ export interface UserReferralSummary {
   ownQualifyingCashback: number;
   lockedBalance: number;
   totalUnlockedBonus: number;
+  totalCommissionPending: number;
+  totalCommissionCompleted: number;
+  totalCommissionOrders: number;
   totalInvited: number;
   unlockedCount: number;
   lockedCount: number;
@@ -131,6 +140,11 @@ export type WalletLedgerEntryType =
   | "referral_unlocked"
   | "referral_expired"
   | "referral_revoked"
+  | "referral_commission_pending"
+  | "referral_commission_settled"
+  | "referral_commission_reverted"
+  | "referral_commission_rejected"
+  | "referral_commission_adjusted"
   | "withdrawal_requested"
   | "withdrawal_completed"
   | "withdrawal_rejected"
@@ -205,6 +219,11 @@ export const LEDGER_ENTRY_LABELS: Record<WalletLedgerEntryType, string> = {
   referral_unlocked: "Mở khóa thưởng giới thiệu",
   referral_expired: "Hết hạn thưởng giới thiệu",
   referral_revoked: "Thu hồi thưởng giới thiệu",
+  referral_commission_pending: "Hoa hồng giới thiệu chờ duyệt",
+  referral_commission_settled: "Hoa hồng giới thiệu vào khả dụng",
+  referral_commission_reverted: "Hoàn tác hoa hồng giới thiệu về chờ duyệt",
+  referral_commission_rejected: "Thu hồi hoa hồng giới thiệu (đơn hủy)",
+  referral_commission_adjusted: "Điều chỉnh hoa hồng giới thiệu",
   withdrawal_requested: "Tạo lệnh rút tiền",
   withdrawal_completed: "Xác nhận chuyển khoản rút tiền",
   withdrawal_rejected: "Từ chối lệnh rút (Hoàn về ví)",

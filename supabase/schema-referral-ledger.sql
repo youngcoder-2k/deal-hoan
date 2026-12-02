@@ -49,10 +49,11 @@ values (
   'referral_program',
   jsonb_build_object(
     'enabled', true,
-    'referrerReward', 10000,
-    'refereeReward', 10000,
-    'referrerMinQualifyingCashback', 50000,
-    'refereeMinQualifyingCashback', 50000,
+    'referrerCommissionSharePercent', 5,
+    'referrerReward', 0,
+    'refereeReward', 20000,
+    'referrerMinQualifyingCashback', 0,
+    'refereeMinQualifyingCashback', 100000,
     'expiryDays', 90,
     'blockSameDevice', true,
     'blockSameBankAccount', true,
@@ -97,6 +98,11 @@ create table if not exists public.wallet_ledger (
     'referral_unlocked',
     'referral_expired',
     'referral_revoked',
+    'referral_commission_pending',
+    'referral_commission_settled',
+    'referral_commission_reverted',
+    'referral_commission_rejected',
+    'referral_commission_adjusted',
     'withdrawal_requested',
     'withdrawal_completed',
     'withdrawal_rejected',
@@ -121,6 +127,33 @@ create table if not exists public.wallet_ledger (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.wallet_ledger
+  drop constraint if exists wallet_ledger_entry_type_check;
+
+alter table public.wallet_ledger
+  add constraint wallet_ledger_entry_type_check
+  check (entry_type in (
+    'cashback_pending',
+    'cashback_settled',
+    'cashback_reverted',
+    'cashback_rejected',
+    'cashback_adjusted',
+    'referral_locked',
+    'referral_unlocked',
+    'referral_expired',
+    'referral_revoked',
+    'referral_commission_pending',
+    'referral_commission_settled',
+    'referral_commission_reverted',
+    'referral_commission_rejected',
+    'referral_commission_adjusted',
+    'withdrawal_requested',
+    'withdrawal_completed',
+    'withdrawal_rejected',
+    'admin_adjustment',
+    'reconciliation_sync'
+  ));
 
 create index if not exists idx_wallet_ledger_user_seq on public.wallet_ledger(user_id, seq desc);
 create index if not exists idx_wallet_ledger_created_at on public.wallet_ledger(created_at desc);
@@ -187,10 +220,10 @@ create table if not exists public.user_referrals (
   referee_id uuid not null references auth.users(id) on delete cascade,
   ref_code text not null,
   status text not null default 'locked' check (status in ('locked','review_pending','unlocked','expired','revoked')),
-  referrer_reward bigint not null default 10000 check (referrer_reward >= 0),
-  referee_reward bigint not null default 10000 check (referee_reward >= 0),
-  referrer_min_qualifying bigint not null default 50000 check (referrer_min_qualifying >= 0),
-  referee_min_qualifying bigint not null default 50000 check (referee_min_qualifying >= 0),
+  referrer_reward bigint not null default 0 check (referrer_reward >= 0),
+  referee_reward bigint not null default 20000 check (referee_reward >= 0),
+  referrer_min_qualifying bigint not null default 0 check (referrer_min_qualifying >= 0),
+  referee_min_qualifying bigint not null default 100000 check (referee_min_qualifying >= 0),
   fraud_status text not null default 'clean' check (fraud_status in ('clean','flagged','blocked')),
   fraud_reasons jsonb not null default '[]'::jsonb,
   referee_email_normalized text,
@@ -224,6 +257,43 @@ grant all on public.user_referrals to service_role;
 drop policy if exists "Users can view own referrals" on public.user_referrals;
 create policy "Users can view own referrals"
   on public.user_referrals for select to authenticated
+  using ((select auth.uid()) = referrer_id or (select auth.uid()) = referee_id);
+
+-- ============================================================================
+-- 5B. Bảng referral_order_commissions: Theo dõi hoa hồng 5% trọn đời của A theo từng đơn của B
+-- ============================================================================
+create table if not exists public.referral_order_commissions (
+  id uuid primary key default gen_random_uuid(),
+  referral_id uuid not null references public.user_referrals(id) on delete cascade,
+  cashback_order_id uuid not null references public.cashback_orders(id) on delete cascade,
+  order_id text not null,
+  platform text not null check (platform in ('Shopee', 'ShopeeFood', 'TikTok Shop', 'Lazada')),
+  referrer_id uuid not null references auth.users(id) on delete cascade,
+  referee_id uuid not null references auth.users(id) on delete cascade,
+  share_percent numeric(5,2) not null default 5 check (share_percent >= 0 and share_percent <= 50),
+  total_order_cashback bigint not null default 0 check (total_order_cashback >= 0),
+  commission_amount bigint not null default 0 check (commission_amount >= 0),
+  status text not null check (status in ('pending', 'completed', 'rejected')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_referral_order_commissions_order unique (order_id, platform)
+);
+
+create index if not exists idx_ref_order_comm_referrer_status
+  on public.referral_order_commissions(referrer_id, status, created_at desc);
+create index if not exists idx_ref_order_comm_referee_status
+  on public.referral_order_commissions(referee_id, status, created_at desc);
+create index if not exists idx_ref_order_comm_referral_id
+  on public.referral_order_commissions(referral_id);
+
+alter table public.referral_order_commissions enable row level security;
+revoke all on public.referral_order_commissions from public, anon, authenticated;
+grant select on public.referral_order_commissions to authenticated;
+grant all on public.referral_order_commissions to service_role;
+
+drop policy if exists "Users can view own referral commissions" on public.referral_order_commissions;
+create policy "Users can view own referral commissions"
+  on public.referral_order_commissions for select to authenticated
   using ((select auth.uid()) = referrer_id or (select auth.uid()) = referee_id);
 
 -- ============================================================================
@@ -316,6 +386,7 @@ declare
   v_wallet_balance bigint := 0;
   v_wallet_withdrawn bigint := 0;
   v_unlocked_bonuses bigint := 0;
+  v_settled_ref_comm bigint := 0;
   v_wallet_non_bonus bigint := 0;
 begin
   select coalesce(sum(cashback_amount), 0)
@@ -340,9 +411,17 @@ begin
   where status = 'unlocked'
     and (referrer_id = p_user_id or referee_id = p_user_id);
 
+  select coalesce(sum(commission_amount), 0)
+    into v_settled_ref_comm
+  from public.referral_order_commissions
+  where referrer_id = p_user_id
+    and status = 'completed';
+
   v_wallet_non_bonus := greatest(
     0,
-    (coalesce(v_wallet_balance, 0) + coalesce(v_wallet_withdrawn, 0)) - coalesce(v_unlocked_bonuses, 0)
+    (coalesce(v_wallet_balance, 0) + coalesce(v_wallet_withdrawn, 0))
+      - coalesce(v_unlocked_bonuses, 0)
+      - coalesce(v_settled_ref_comm, 0)
   );
 
   return greatest(coalesce(v_orders_completed, 0), v_wallet_non_bonus);
@@ -678,10 +757,10 @@ declare
   v_ip_hash text := trim(coalesce(p_payload->>'ip_hash', ''));
   v_cfg jsonb := '{}'::jsonb;
   v_enabled boolean := true;
-  v_referrer_reward bigint := 10000;
-  v_referee_reward bigint := 10000;
-  v_referrer_min bigint := 50000;
-  v_referee_min bigint := 50000;
+  v_referrer_reward bigint := 0;
+  v_referee_reward bigint := 20000;
+  v_referrer_min bigint := 0;
+  v_referee_min bigint := 100000;
   v_expiry_days int := 90;
   v_block_same_device boolean := true;
   v_flag_ip_hours int := 24;
@@ -708,10 +787,10 @@ begin
 
   select settings into v_cfg from public.app_settings where id = 'referral_program';
   v_enabled := coalesce((v_cfg->>'enabled')::boolean, true);
-  v_referrer_reward := greatest(0, coalesce((v_cfg->>'referrerReward')::bigint, 10000));
-  v_referee_reward := greatest(0, coalesce((v_cfg->>'refereeReward')::bigint, 10000));
-  v_referrer_min := greatest(0, coalesce((v_cfg->>'referrerMinQualifyingCashback')::bigint, 50000));
-  v_referee_min := greatest(0, coalesce((v_cfg->>'refereeMinQualifyingCashback')::bigint, 50000));
+  v_referrer_reward := greatest(0, coalesce((v_cfg->>'referrerReward')::bigint, 0));
+  v_referee_reward := greatest(0, coalesce((v_cfg->>'refereeReward')::bigint, 20000));
+  v_referrer_min := greatest(0, coalesce((v_cfg->>'referrerMinQualifyingCashback')::bigint, 0));
+  v_referee_min := greatest(0, coalesce((v_cfg->>'refereeMinQualifyingCashback')::bigint, 100000));
   v_expiry_days := greatest(1, least(365, coalesce((v_cfg->>'expiryDays')::int, 90)));
   v_block_same_device := coalesce((v_cfg->>'blockSameDevice')::boolean, true);
   v_flag_ip_hours := greatest(1, coalesce((v_cfg->>'flagSameIpHours')::int, 24));
@@ -1315,6 +1394,8 @@ set search_path = public, pg_catalog
 as $$
 declare
   v_w public.user_wallets%rowtype;
+  v_orders_pending bigint := 0;
+  v_ref_pending bigint := 0;
   v_computed_pending bigint := 0;
   v_delta bigint := 0;
 begin
@@ -1326,10 +1407,18 @@ begin
   select * into v_w from public.user_wallets where user_id = p_user_id for update;
 
   select coalesce(sum(cashback_amount), 0)
-    into v_computed_pending
+    into v_orders_pending
   from public.cashback_orders
   where user_id = p_user_id
     and status = 'pending';
+
+  select coalesce(sum(commission_amount), 0)
+    into v_ref_pending
+  from public.referral_order_commissions
+  where referrer_id = p_user_id
+    and status = 'pending';
+
+  v_computed_pending := coalesce(v_orders_pending, 0) + coalesce(v_ref_pending, 0);
 
   if v_computed_pending > coalesce(v_w.pending_balance, 0) then
     v_delta := v_computed_pending - coalesce(v_w.pending_balance, 0);
@@ -1344,10 +1433,12 @@ begin
       0, v_delta, 0, 0,
       'wallet_pending_sync', p_user_id::text, null,
       'system', coalesce(nullif(trim(coalesce(p_actor_id, '')), ''), 'wallet_sync'),
-      'Đồng bộ số dư chờ duyệt từ đơn hàng pending đang có',
+      'Đồng bộ số dư chờ duyệt từ đơn hàng & hoa hồng giới thiệu đang có',
       jsonb_build_object(
         'previous_pending', v_w.pending_balance - v_delta,
-        'synced_pending', v_w.pending_balance
+        'synced_pending', v_w.pending_balance,
+        'orders_pending', v_orders_pending,
+        'referral_pending', v_ref_pending
       )
     );
 
@@ -1373,25 +1464,44 @@ grant execute on function public.reconcile_wallet_pending_balance(uuid,text) to 
 -- 13. Nâng cấp các RPC tiền tệ hiện có để GHI SỔ CÁI NGUYÊN TỬ + TỰ MỞ KHÓA REFERRAL
 -- ============================================================================
 
--- 13A. record_cashback_order: ghi nhận đơn + cộng ví + ghi Sổ cái + kích hoạt mở khóa giới thiệu
+-- 13A. record_cashback_order: ghi nhận đơn + chia hoa hồng giới thiệu 5% trọn đời (từ quỹ hoàn của B) + ghi Sổ cái + kích hoạt mở khóa giới thiệu
 create or replace function public.record_cashback_order(p_order jsonb)
 returns jsonb language plpgsql security invoker set search_path=public, pg_catalog as $$
 declare
   previous public.cashback_orders%rowtype;
   saved public.cashback_orders%rowtype;
+  prev_ref_comm public.referral_order_commissions%rowtype;
+  v_ref public.user_referrals%rowtype;
+  v_cfg jsonb := '{}'::jsonb;
   uid uuid := (p_order->>'user_id')::uuid;
   oid text := trim(p_order->>'order_id');
   market text := p_order->>'platform';
   state text := p_order->>'status';
   commission bigint;
-  cashback bigint;
+  v_has_explicit_cashback boolean := (p_order ? 'cashback_amount') and (p_order->>'cashback_amount' is not null);
+  v_passed_cashback bigint;
+  v_total_pool bigint := 0;
+  v_share_pct numeric(5,2) := 5;
+  v_ref_id uuid := null;
+  v_referrer_id uuid := null;
+  v_new_ref_comm bigint := 0;
+  cashback bigint := 0;
   old_pending bigint := 0;
   old_balance bigint := 0;
   new_pending bigint := 0;
   new_balance bigint := 0;
   d_balance bigint := 0;
   d_pending bigint := 0;
+  old_ref_pending bigint := 0;
+  old_ref_balance bigint := 0;
+  new_ref_pending bigint := 0;
+  new_ref_balance bigint := 0;
+  d_ref_balance bigint := 0;
+  d_ref_pending bigint := 0;
+  v_first_uid uuid;
+  v_second_uid uuid;
   v_entry_type text;
+  v_ref_entry_type text;
 begin
   if oid is null or length(oid) not between 1 and 128 or uid is null
      or market is null or market not in ('Shopee','ShopeeFood','TikTok Shop','Lazada')
@@ -1403,9 +1513,76 @@ begin
   select * into previous from public.cashback_orders where order_id=oid and platform=market for update;
   if previous.id is not null and previous.user_id <> uid then raise exception 'order_owner_mismatch'; end if;
   if previous.id is null and p_order->>'commission_amount' is null then raise exception 'missing_commission'; end if;
-  commission := coalesce((p_order->>'commission_amount')::bigint,previous.commission_amount,0);
-  cashback := coalesce((p_order->>'cashback_amount')::bigint,previous.cashback_amount,0);
-  if commission<0 or cashback<0 or cashback>commission or coalesce((p_order->>'order_value')::bigint,0)<0 then
+
+  select * into prev_ref_comm
+  from public.referral_order_commissions
+  where order_id = oid and platform = market
+  for update;
+
+  commission := coalesce((p_order->>'commission_amount')::bigint, previous.commission_amount, 0);
+  if commission < 0 or coalesce((p_order->>'order_value')::bigint, 0) < 0 then
+    raise exception 'invalid_amount';
+  end if;
+
+  -- Tra cứu người giới thiệu A (trọn đời mọi đơn của B, trừ lượt bị thu hồi gian lận)
+  if prev_ref_comm.id is not null then
+    v_ref_id := prev_ref_comm.referral_id;
+    v_referrer_id := prev_ref_comm.referrer_id;
+    v_share_pct := prev_ref_comm.share_percent;
+  else
+    select * into v_ref
+    from public.user_referrals
+    where referee_id = uid
+      and status <> 'revoked'
+    limit 1;
+
+    if v_ref.id is not null and v_ref.referrer_id <> uid then
+      select settings into v_cfg from public.app_settings where id = 'referral_program';
+      v_share_pct := greatest(0, least(50, coalesce((v_cfg->>'referrerCommissionSharePercent')::numeric, 5)));
+      if v_share_pct > 0 then
+        v_ref_id := v_ref.id;
+        v_referrer_id := v_ref.referrer_id;
+      end if;
+    end if;
+  end if;
+
+  -- Tách quỹ hoàn của đơn giữa B (100% - share%) và A (share%)
+  if state = 'rejected' then
+    v_total_pool := 0;
+    v_new_ref_comm := 0;
+    cashback := 0;
+  elsif not v_has_explicit_cashback then
+    cashback := coalesce(previous.cashback_amount, 0);
+    v_new_ref_comm := coalesce(prev_ref_comm.commission_amount, 0);
+    v_total_pool := cashback + v_new_ref_comm;
+  else
+    v_passed_cashback := (p_order->>'cashback_amount')::bigint;
+    if v_passed_cashback < 0 or v_passed_cashback > commission then
+      raise exception 'invalid_amount';
+    end if;
+
+    -- Chống tách lặp nếu caller truyền lại đúng cashback_amount đã tách trước đó với hoa hồng không đổi
+    if prev_ref_comm.id is not null
+       and previous.id is not null
+       and commission = previous.commission_amount
+       and v_passed_cashback = previous.cashback_amount
+       and prev_ref_comm.commission_amount > 0
+       and prev_ref_comm.total_order_cashback = previous.cashback_amount + prev_ref_comm.commission_amount then
+      cashback := previous.cashback_amount;
+      v_new_ref_comm := prev_ref_comm.commission_amount;
+      v_total_pool := prev_ref_comm.total_order_cashback;
+    elsif v_referrer_id is not null and v_referrer_id <> uid and v_share_pct > 0 and v_passed_cashback > 0 then
+      v_total_pool := v_passed_cashback;
+      v_new_ref_comm := greatest(0, least(v_total_pool, round(v_total_pool::numeric * v_share_pct / 100.0)::bigint));
+      cashback := v_total_pool - v_new_ref_comm;
+    else
+      v_total_pool := v_passed_cashback;
+      v_new_ref_comm := 0;
+      cashback := v_passed_cashback;
+    end if;
+  end if;
+
+  if cashback < 0 or cashback > commission or v_new_ref_comm < 0 or (cashback + v_new_ref_comm) > commission then
     raise exception 'invalid_amount';
   end if;
 
@@ -1417,18 +1594,57 @@ begin
   d_balance := new_balance - old_balance;
   d_pending := new_pending - old_pending;
 
-  insert into public.user_wallets(user_id) values(uid) on conflict(user_id) do nothing;
-  perform 1 from public.user_wallets where user_id=uid for update;
-  if exists(select 1 from public.user_wallets where user_id=uid and
-    (balance+d_balance<0 or pending_balance+d_pending<0)) then
-    raise exception 'wallet_reconciliation_required';
-  end if;
+  if prev_ref_comm.status='pending' then old_ref_pending:=prev_ref_comm.commission_amount;
+  elsif prev_ref_comm.status='completed' then old_ref_balance:=prev_ref_comm.commission_amount; end if;
+  if state='pending' then new_ref_pending:=v_new_ref_comm;
+  elsif state='completed' then new_ref_balance:=v_new_ref_comm; end if;
 
-  update public.user_wallets
-  set balance=balance+d_balance,
-      pending_balance=pending_balance+d_pending,
-      updated_at=now()
-  where user_id=uid;
+  d_ref_balance := new_ref_balance - old_ref_balance;
+  d_ref_pending := new_ref_pending - old_ref_pending;
+
+  -- Khóa ví theo thứ tự UUID cố định để chống deadlock khi cập nhật đồng thời A và B
+  if v_referrer_id is not null and (d_ref_balance <> 0 or d_ref_pending <> 0) then
+    v_first_uid := least(uid, v_referrer_id);
+    v_second_uid := greatest(uid, v_referrer_id);
+    insert into public.user_wallets(user_id) values(v_first_uid) on conflict(user_id) do nothing;
+    insert into public.user_wallets(user_id) values(v_second_uid) on conflict(user_id) do nothing;
+    perform 1 from public.user_wallets where user_id = v_first_uid for update;
+    perform 1 from public.user_wallets where user_id = v_second_uid for update;
+
+    if exists(select 1 from public.user_wallets where user_id=uid and
+      (balance+d_balance<0 or pending_balance+d_pending<0)) then
+      raise exception 'wallet_reconciliation_required';
+    end if;
+    if exists(select 1 from public.user_wallets where user_id=v_referrer_id and
+      (balance+d_ref_balance<0 or pending_balance+d_ref_pending<0)) then
+      raise exception 'wallet_reconciliation_required';
+    end if;
+
+    update public.user_wallets
+    set balance=balance+d_balance,
+        pending_balance=pending_balance+d_pending,
+        updated_at=now()
+    where user_id=uid;
+
+    update public.user_wallets
+    set balance=balance+d_ref_balance,
+        pending_balance=pending_balance+d_ref_pending,
+        updated_at=now()
+    where user_id=v_referrer_id;
+  else
+    insert into public.user_wallets(user_id) values(uid) on conflict(user_id) do nothing;
+    perform 1 from public.user_wallets where user_id=uid for update;
+    if exists(select 1 from public.user_wallets where user_id=uid and
+      (balance+d_balance<0 or pending_balance+d_pending<0)) then
+      raise exception 'wallet_reconciliation_required';
+    end if;
+
+    update public.user_wallets
+    set balance=balance+d_balance,
+        pending_balance=pending_balance+d_pending,
+        updated_at=now()
+    where user_id=uid;
+  end if;
 
   insert into public.cashback_orders(user_id,order_id,platform,product_name,product_image,order_value,
     commission_amount,cashback_amount,cashback_rate,status,sub_id,note,ordered_at,confirmed_at)
@@ -1443,6 +1659,24 @@ begin
     cashback_rate=excluded.cashback_rate,status=excluded.status,sub_id=excluded.sub_id,note=excluded.note,
     ordered_at=excluded.ordered_at,confirmed_at=excluded.confirmed_at,updated_at=now()
   returning * into saved;
+
+  if v_referrer_id is not null and v_ref_id is not null and (prev_ref_comm.id is not null or v_new_ref_comm > 0) then
+    insert into public.referral_order_commissions (
+      referral_id, cashback_order_id, order_id, platform,
+      referrer_id, referee_id, share_percent,
+      total_order_cashback, commission_amount, status
+    ) values (
+      v_ref_id, saved.id, oid, market,
+      v_referrer_id, uid, v_share_pct,
+      v_total_pool, v_new_ref_comm, state
+    )
+    on conflict (order_id, platform) do update set
+      cashback_order_id = excluded.cashback_order_id,
+      total_order_cashback = excluded.total_order_cashback,
+      commission_amount = excluded.commission_amount,
+      status = excluded.status,
+      updated_at = now();
+  end if;
 
   -- Chỉ ghi Sổ cái khi có biến động số tiền thực sự (retry y nguyên sẽ không tạo dòng trùng)
   if d_balance <> 0 or d_pending <> 0 then
@@ -1479,12 +1713,55 @@ begin
         'order_value', saved.order_value,
         'commission_amount', commission,
         'cashback_amount', cashback,
+        'total_order_cashback', v_total_pool,
+        'referral_commission_amount', v_new_ref_comm,
         'cashback_rate', saved.cashback_rate
       )
     );
   end if;
 
-  -- Nếu đơn vừa hoàn tất (vào số dư khả dụng), kiểm tra tự động mở khóa thưởng giới thiệu
+  -- Ghi Sổ cái cho hoa hồng giới thiệu của User A
+  if v_referrer_id is not null and (d_ref_balance <> 0 or d_ref_pending <> 0) then
+    if state = 'rejected' then
+      v_ref_entry_type := 'referral_commission_rejected';
+    elsif prev_ref_comm.id is null and state = 'pending' then
+      v_ref_entry_type := 'referral_commission_pending';
+    elsif (prev_ref_comm.id is null or prev_ref_comm.status <> 'completed') and state = 'completed' then
+      v_ref_entry_type := 'referral_commission_settled';
+    elsif prev_ref_comm.status = 'completed' and state = 'pending' then
+      v_ref_entry_type := 'referral_commission_reverted';
+    else
+      v_ref_entry_type := 'referral_commission_adjusted';
+    end if;
+
+    perform public.append_wallet_ledger(
+      v_referrer_id,
+      v_ref_entry_type,
+      d_ref_balance,
+      d_ref_pending,
+      0,
+      0,
+      'referral_commission',
+      market || ':' || oid,
+      null,
+      coalesce(nullif(p_order->>'actor_type', ''), 'system'),
+      nullif(p_order->>'actor_id', ''),
+      'Hoa hồng giới thiệu ' || trim(to_char(v_share_pct, 'FM990.##')) || '% từ đơn hàng ' || oid,
+      jsonb_build_object(
+        'referral_id', v_ref_id,
+        'referee_id', uid,
+        'order_id', oid,
+        'platform', market,
+        'previous_status', prev_ref_comm.status,
+        'new_status', state,
+        'share_percent', v_share_pct,
+        'total_order_cashback', v_total_pool,
+        'referral_commission_amount', v_new_ref_comm
+      )
+    );
+  end if;
+
+  -- Nếu đơn vừa hoàn tất (vào số dư khả dụng), kiểm tra tự động mở khóa thưởng giới thiệu của User B
   if state = 'completed' and d_balance > 0 then
     perform public.evaluate_referral_unlocks_for_user(uid);
   end if;

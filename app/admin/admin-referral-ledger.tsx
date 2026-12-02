@@ -62,13 +62,11 @@ export function AdminReferralSettingsCard({
 }) {
   const s = { ...DEFAULT_REFERRAL_SETTINGS, ...referralSettings };
   const marginPct = Math.max(0.1, 100 - (userCashbackPercent || 88));
-  const totalRewardPair = s.referrerReward + s.refereeReward;
+  const sharePct = Math.max(0, Math.min(50, Number(s.referrerCommissionSharePercent ?? 5)));
+  const bRetainPct = Number((100 - sharePct).toFixed(1));
   const estProfitFromB = Math.round((s.refereeMinQualifyingCashback * marginPct) / (userCashbackPercent || 88));
-  const estProfitFromPair = Math.round(
-    ((s.referrerMinQualifyingCashback + s.refereeMinQualifyingCashback) * marginPct) /
-      (userCashbackPercent || 88)
-  );
-  const netPairDelta = estProfitFromPair - totalRewardPair;
+  const totalFixedBonus = s.referrerReward + s.refereeReward;
+  const netDelta = estProfitFromB - totalFixedBonus;
 
   const updateField = <K extends keyof ReferralSettings>(key: K, value: ReferralSettings[K]) => {
     onChange({ ...s, [key]: value });
@@ -83,7 +81,7 @@ export function AdminReferralSettingsCard({
             <span>Cấu hình chương trình Giới thiệu bạn bè</span>
           </h2>
           <p className="text-xs text-[#657084] mt-1 mb-0">
-            Điều chỉnh thưởng Đang khóa, mốc mở khóa (Khả dụng + Đã rút), thời hạn và cơ chế chống gian lận thiết bị / IP / ngân hàng.
+            Người mời A nhận % trọn đời (trích từ quỹ hoàn đơn của B, giữ nguyên biên lợi nhuận DealHoàn). Người được mời B nhận thưởng chào mừng đang khóa.
           </p>
         </div>
         <label className="inline-flex items-center gap-2.5 cursor-pointer select-none px-3 py-1.5 rounded-lg border border-[#dfe5ed] bg-stone-50">
@@ -101,51 +99,31 @@ export function AdminReferralSettingsCard({
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-          <span>Thưởng người giới thiệu A (VNĐ)</span>
+          <span>% Hoa hồng trọn đời cho A (% quỹ hoàn của B)</span>
           <input
             type="number"
             min={0}
-            step={1000}
-            value={s.referrerReward}
-            onChange={(e) => updateField("referrerReward", Math.max(0, Number(e.target.value) || 0))}
-            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+            max={50}
+            step={0.5}
+            value={s.referrerCommissionSharePercent}
+            onChange={(e) =>
+              updateField(
+                "referrerCommissionSharePercent",
+                Math.max(0, Math.min(50, Number(e.target.value) || 0))
+              )
+            }
+            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#ee4c23] bg-white focus:border-[#ee4c23] outline-none"
           />
         </label>
 
         <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-          <span>Thưởng người được mời B (VNĐ)</span>
+          <span>Thưởng chào mừng Đang khóa cho B (VNĐ)</span>
           <input
             type="number"
             min={0}
             step={1000}
             value={s.refereeReward}
             onChange={(e) => updateField("refereeReward", Math.max(0, Number(e.target.value) || 0))}
-            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-          <span>Thời hạn mở khóa (Ngày)</span>
-          <input
-            type="number"
-            min={1}
-            max={365}
-            value={s.expiryDays}
-            onChange={(e) => updateField("expiryDays", Math.max(1, Math.min(365, Number(e.target.value) || 90)))}
-            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-          <span>Mốc mở khóa của A: Khả dụng + Đã rút (VNĐ)</span>
-          <input
-            type="number"
-            min={0}
-            step={5000}
-            value={s.referrerMinQualifyingCashback}
-            onChange={(e) =>
-              updateField("referrerMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
-            }
             className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
           />
         </label>
@@ -159,6 +137,44 @@ export function AdminReferralSettingsCard({
             value={s.refereeMinQualifyingCashback}
             onChange={(e) =>
               updateField("refereeMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
+            }
+            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Thời hạn mở khóa của B (Ngày)</span>
+          <input
+            type="number"
+            min={1}
+            max={365}
+            value={s.expiryDays}
+            onChange={(e) => updateField("expiryDays", Math.max(1, Math.min(365, Number(e.target.value) || 90)))}
+            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Thưởng cố định thêm cho A (VNĐ, mặc định 0)</span>
+          <input
+            type="number"
+            min={0}
+            step={1000}
+            value={s.referrerReward}
+            onChange={(e) => updateField("referrerReward", Math.max(0, Number(e.target.value) || 0))}
+            className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Mốc mở khóa của A (VNĐ, 0 = không yêu cầu A)</span>
+          <input
+            type="number"
+            min={0}
+            step={5000}
+            value={s.referrerMinQualifyingCashback}
+            onChange={(e) =>
+              updateField("referrerMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
             }
             className="h-10 px-3 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
           />
@@ -229,20 +245,21 @@ export function AdminReferralSettingsCard({
       {/* Dự tính dòng tiền trực tiếp theo % hoàn tiền động của Admin */}
       <div className="mt-4 p-3.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-xs text-[#475569] flex flex-wrap gap-x-6 gap-y-1.5">
         <span>
-          Tỷ lệ hoàn hiện tại: <strong className="text-[#ee4c23]">{userCashbackPercent.toFixed(1)}%</strong> (Biên DealHoàn{" "}
+          Tỷ lệ hoàn chung: <strong className="text-[#ee4c23]">{userCashbackPercent.toFixed(1)}%</strong> (Biên DealHoàn giữ nguyên{" "}
           <strong className="text-[#109452]">{marginPct.toFixed(1)}%</strong>)
         </span>
         <span>
-          Tổng thưởng 1 cặp (A+B): <strong className="text-[#17212f]">{formatVnd(totalRewardPair)}</strong>
+          Đơn của B: A nhận <strong className="text-[#ee4c23]">{sharePct}%</strong> quỹ hoàn, B nhận{" "}
+          <strong className="text-[#17212f]">{bRetainPct}%</strong> quỹ hoàn
         </span>
         <span>
-          Lãi ước tính từ cặp A+B đạt mốc: <strong>{formatVnd(estProfitFromPair)}</strong> (riêng từ B:{" "}
+          Thưởng chào mừng B: <strong>{formatVnd(totalFixedBonus)}</strong> (lãi từ B tại mốc {formatVnd(s.refereeMinQualifyingCashback)}:{" "}
           <strong>{formatVnd(estProfitFromB)}</strong>)
         </span>
-        <span className={netPairDelta >= 0 ? "text-[#047857] font-bold" : "text-[#b45309] font-bold"}>
-          {netPairDelta >= 0
-            ? `✓ Lãi ròng ngay tại mốc mở khóa: +${formatVnd(netPairDelta)}`
-            : `Chênh lệch chi phí kéo user tại mốc: ${formatVnd(netPairDelta)}`}
+        <span className={netDelta >= 0 ? "text-[#047857] font-bold" : "text-[#b45309] font-bold"}>
+          {netDelta >= 0
+            ? `✓ Lãi ròng ngay tại mốc mở khóa: +${formatVnd(netDelta)}`
+            : `Chi phí kéo user tại mốc mở khóa: ${formatVnd(netDelta)}`}
         </span>
       </div>
     </div>
@@ -278,6 +295,9 @@ interface AdminReferralRow {
   refereeRefCode: string;
   refereeBankAccountNo: string;
   refereeQualifying: number;
+  commissionPending?: number;
+  commissionCompleted?: number;
+  commissionOrderCount?: number;
 }
 
 export function AdminReferralsTab({
@@ -297,6 +317,8 @@ export function AdminReferralsTab({
     revoked: 0,
     totalLockedAmount: 0,
     totalUnlockedAmount: 0,
+    totalCommissionPending: 0,
+    totalCommissionCompleted: 0,
   });
   const [loading, setLoading] = useState(true);
   const [warning, setWarning] = useState<string | null>(null);
@@ -463,12 +485,19 @@ export function AdminReferralsTab({
           <strong className="kpi-value text-[#d97706]">{stats.reviewPending}</strong>
         </div>
         <div className="admin-kpi-card">
-          <span className="kpi-label">Tổng tiền thưởng Đang khóa</span>
+          <span className="kpi-label">Tổng thưởng B Đang khóa</span>
           <strong className="kpi-value text-[#b45309]">{formatVnd(stats.totalLockedAmount)}</strong>
         </div>
         <div className="admin-kpi-card">
-          <span className="kpi-label">Tổng thưởng Đã mở khóa</span>
-          <strong className="kpi-value text-green">{formatVnd(stats.totalUnlockedAmount)}</strong>
+          <span className="kpi-label">HH 5% cho A (Khả dụng / Chờ)</span>
+          <strong className="kpi-value text-green">
+            {formatVnd(stats.totalCommissionCompleted || 0)}
+            {(stats.totalCommissionPending || 0) > 0 ? (
+              <span className="text-xs font-semibold text-[#b45309] ml-1.5">
+                (+{formatVnd(stats.totalCommissionPending || 0)} chờ)
+              </span>
+            ) : null}
+          </strong>
         </div>
       </section>
 
@@ -549,18 +578,20 @@ export function AdminReferralsTab({
                       </div>
                     </td>
                     <td className="p-3 align-top whitespace-nowrap">
+                      {r.referrer_min_qualifying > 0 && (
+                        <div className="mb-1">
+                          A:{" "}
+                          <strong
+                            className={
+                              r.referrerQualifying >= r.referrer_min_qualifying ? "text-[#047857]" : "text-[#b45309]"
+                            }
+                          >
+                            {formatVnd(r.referrerQualifying)}
+                          </strong>{" "}
+                          / {formatVnd(r.referrer_min_qualifying)}
+                        </div>
+                      )}
                       <div>
-                        A:{" "}
-                        <strong
-                          className={
-                            r.referrerQualifying >= r.referrer_min_qualifying ? "text-[#047857]" : "text-[#b45309]"
-                          }
-                        >
-                          {formatVnd(r.referrerQualifying)}
-                        </strong>{" "}
-                        / {formatVnd(r.referrer_min_qualifying)}
-                      </div>
-                      <div className="mt-1">
                         B:{" "}
                         <strong
                           className={
@@ -573,8 +604,19 @@ export function AdminReferralsTab({
                       </div>
                     </td>
                     <td className="p-3 align-top whitespace-nowrap font-bold text-[#17212f]">
-                      <div>A: +{formatVnd(r.referrer_reward)}</div>
-                      <div>B: +{formatVnd(r.referee_reward)}</div>
+                      <div className="text-[#047857]">
+                        A (5%): +{formatVnd(r.commissionCompleted || 0)}
+                        {(r.commissionPending || 0) > 0 && (
+                          <span className="text-[11px] text-[#b45309] font-semibold">
+                            {" "}
+                            (+{formatVnd(r.commissionPending || 0)} chờ)
+                          </span>
+                        )}
+                      </div>
+                      {r.referrer_reward > 0 && (
+                        <div className="text-[11px] text-[#64748b]">A (cố định): +{formatVnd(r.referrer_reward)}</div>
+                      )}
+                      <div>B (khóa): +{formatVnd(r.referee_reward)}</div>
                     </td>
                     <td className="p-3 align-top">
                       {reasons.length === 0 && !sameBank && r.fraud_status === "clean" ? (

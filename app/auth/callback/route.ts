@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
           });
           if (claimRes.success) {
             response.cookies.set("dh_ref", "", { path: "/", maxAge: 0 });
-            const reward = Number(claimRes.referral?.referee_reward ?? 10000);
+            const reward = Number(claimRes.referral?.referee_reward ?? 20000);
             const redirectUrl = new URL(next, requestUrl.origin);
             redirectUrl.searchParams.set("ref_claimed", "1");
             redirectUrl.searchParams.set("ref_reward", String(reward));

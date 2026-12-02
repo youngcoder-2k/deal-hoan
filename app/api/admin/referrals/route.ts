@@ -35,6 +35,8 @@ export async function GET(request: NextRequest) {
           revoked: 0,
           totalLockedAmount: 0,
           totalUnlockedAmount: 0,
+          totalCommissionPending: 0,
+          totalCommissionCompleted: 0,
         },
       });
     }
@@ -66,6 +68,8 @@ export async function GET(request: NextRequest) {
           revoked: 0,
           totalLockedAmount: 0,
           totalUnlockedAmount: 0,
+          totalCommissionPending: 0,
+          totalCommissionCompleted: 0,
         },
       });
     }
@@ -88,9 +92,37 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const commByReferral = new Map<string, { pending: number; completed: number; count: number }>();
+    const { data: commRows, error: commErr } = await db
+      .from("referral_order_commissions")
+      .select("referral_id, commission_amount, status")
+      .neq("status", "rejected")
+      .limit(2000);
+    if (!commErr && Array.isArray(commRows)) {
+      for (const c of commRows as Array<{
+        referral_id: string;
+        commission_amount: number;
+        status: string;
+      }>) {
+        const rid = String(c.referral_id || "");
+        if (!rid) continue;
+        const cur = commByReferral.get(rid) || { pending: 0, completed: 0, count: 0 };
+        const amt = Math.max(0, Number(c.commission_amount || 0));
+        if (c.status === "pending") {
+          cur.pending += amt;
+          cur.count += 1;
+        } else if (c.status === "completed") {
+          cur.completed += amt;
+          cur.count += 1;
+        }
+        commByReferral.set(rid, cur);
+      }
+    }
+
     const enriched = rows.map((row) => {
       const a = userMap.get(row.referrer_id);
       const b = userMap.get(row.referee_id);
+      const comm = commByReferral.get(row.id) || { pending: 0, completed: 0, count: 0 };
       return {
         ...row,
         referrerEmail: a?.email || "",
@@ -103,6 +135,9 @@ export async function GET(request: NextRequest) {
         refereeRefCode: b?.refCode || `u_${row.referee_id.slice(0, 8)}`,
         refereeBankAccountNo: b?.bankAccountNo || "",
         refereeQualifying: qualifyingMap.get(row.referee_id) || 0,
+        commissionPending: comm.pending,
+        commissionCompleted: comm.completed,
+        commissionOrderCount: comm.count,
       };
     });
 
@@ -119,6 +154,8 @@ export async function GET(request: NextRequest) {
       totalUnlockedAmount: enriched
         .filter((r) => r.status === "unlocked")
         .reduce((s, r) => s + Number(r.referrer_reward || 0) + Number(r.referee_reward || 0), 0),
+      totalCommissionPending: enriched.reduce((s, r) => s + Number(r.commissionPending || 0), 0),
+      totalCommissionCompleted: enriched.reduce((s, r) => s + Number(r.commissionCompleted || 0), 0),
     };
 
     const filtered = enriched.filter((item) => {

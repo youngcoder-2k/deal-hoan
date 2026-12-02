@@ -13,7 +13,17 @@ const GROUP_ENTRY_TYPES: Record<string, string[]> = {
     "cashback_rejected",
     "cashback_adjusted",
   ],
-  referral: ["referral_locked", "referral_unlocked", "referral_expired", "referral_revoked"],
+  referral: [
+    "referral_locked",
+    "referral_unlocked",
+    "referral_expired",
+    "referral_revoked",
+    "referral_commission_pending",
+    "referral_commission_settled",
+    "referral_commission_reverted",
+    "referral_commission_rejected",
+    "referral_commission_adjusted",
+  ],
   withdrawal: ["withdrawal_requested", "withdrawal_completed", "withdrawal_rejected"],
   admin: ["admin_adjustment", "reconciliation_sync"],
 };
@@ -165,7 +175,7 @@ export async function GET(request: NextRequest) {
         .filter((e) => e.entry_type === "cashback_settled")
         .reduce((s, e) => s + e.delta_balance, 0),
       totalReferralUnlocked: entries
-        .filter((e) => e.entry_type === "referral_unlocked")
+        .filter((e) => e.entry_type === "referral_unlocked" || e.entry_type === "referral_commission_settled")
         .reduce((s, e) => s + e.delta_balance, 0),
       totalReferralLockedNet: entries
         .filter((e) => e.entry_type.startsWith("referral_"))

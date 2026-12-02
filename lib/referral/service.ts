@@ -282,6 +282,38 @@ export async function getUserQualifyingCashback(userId: string): Promise<number>
 }
 
 /**
+ * Trả về % hoa hồng trích cho người giới thiệu A trên mỗi đơn hàng của userId (B).
+ * Nếu userId chưa đăng nhập, không phải người được mời, hoặc lượt giới thiệu đã bị thu hồi -> trả 0.
+ */
+export async function getUserReferralSharePercent(userId?: string | null): Promise<number> {
+  if (!userId || !FULL_UUID_RE.test(userId)) return 0;
+  const db = getSupabaseServiceClient();
+  if (!db) return 0;
+
+  try {
+    const [refRes, settings] = await Promise.all([
+      db
+        .from("user_referrals")
+        .select("id, referrer_id, status")
+        .eq("referee_id", userId)
+        .neq("status", "revoked")
+        .limit(1)
+        .maybeSingle(),
+      getReferralSettings(),
+    ]);
+
+    if (refRes.error || !refRes.data || refRes.data.referrer_id === userId) {
+      return 0;
+    }
+
+    const pct = Number(settings.referrerCommissionSharePercent ?? 0);
+    return Number.isFinite(pct) && pct > 0 ? Math.min(50, pct) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Lấy toàn bộ dữ liệu hiển thị cho tab "Giới thiệu" trong Ví người dùng.
  */
 export async function getUserReferralSummary(
@@ -301,6 +333,9 @@ export async function getUserReferralSummary(
       ownQualifyingCashback: 0,
       lockedBalance: 0,
       totalUnlockedBonus: 0,
+      totalCommissionPending: 0,
+      totalCommissionCompleted: 0,
+      totalCommissionOrders: 0,
       totalInvited: 0,
       unlockedCount: 0,
       lockedCount: 0,
@@ -313,7 +348,7 @@ export async function getUserReferralSummary(
   // Luôn tự đánh giá mở khóa / hết hạn trước khi trả số liệu cho user
   await evaluateReferralUnlocks(userId);
 
-  const [walletRes, refsRes, ownQualifying, ordersCountRes, authUserRes] = await Promise.all([
+  const [walletRes, refsRes, ownQualifying, ordersCountRes, authUserRes, refCommRes] = await Promise.all([
     db
       .from("user_wallets")
       .select("balance, pending_balance, locked_balance, total_withdrawn")
@@ -327,7 +362,43 @@ export async function getUserReferralSummary(
     getUserQualifyingCashback(userId),
     db.from("cashback_orders").select("id", { count: "exact", head: true }).eq("user_id", userId),
     db.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } })),
+    db
+      .from("referral_order_commissions")
+      .select("referral_id, referee_id, commission_amount, status")
+      .eq("referrer_id", userId)
+      .neq("status", "rejected")
+      .limit(1000),
   ]);
+
+  const commByReferral = new Map<string, { pending: number; completed: number; count: number }>();
+  let totalCommissionPending = 0;
+  let totalCommissionCompleted = 0;
+  let totalCommissionOrders = 0;
+
+  if (!refCommRes.error && Array.isArray(refCommRes.data)) {
+    for (const c of refCommRes.data as Array<{
+      referral_id: string;
+      commission_amount: number;
+      status: string;
+    }>) {
+      const amt = Math.max(0, Number(c.commission_amount || 0));
+      const rid = String(c.referral_id || "");
+      if (!rid) continue;
+      const cur = commByReferral.get(rid) || { pending: 0, completed: 0, count: 0 };
+      if (c.status === "pending") {
+        cur.pending += amt;
+        totalCommissionPending += amt;
+        cur.count += 1;
+        totalCommissionOrders += 1;
+      } else if (c.status === "completed") {
+        cur.completed += amt;
+        totalCommissionCompleted += amt;
+        cur.count += 1;
+        totalCommissionOrders += 1;
+      }
+      commByReferral.set(rid, cur);
+    }
+  }
 
   const rows = (Array.isArray(refsRes.data) ? refsRes.data : []) as UserReferralRecord[];
   const incomingRow = rows.find((r) => r.referee_id === userId) || null;
@@ -379,32 +450,46 @@ export async function getUserReferralSummary(
         refCode: incomingRow.ref_code,
         status: incomingRow.status,
         fraudStatus: incomingRow.fraud_status,
-        rewardAmount: Number(incomingRow.referee_reward || 0),
+        rewardAmount: Number(incomingRow.referee_reward ?? 0),
         refereeQualifying: ownQualifying,
-        refereeTarget: Number(incomingRow.referee_min_qualifying || settings.refereeMinQualifyingCashback),
+        refereeTarget: Number(
+          incomingRow.referee_min_qualifying ?? settings.refereeMinQualifyingCashback
+        ),
         referrerQualifying: qualifyingMap.get(incomingRow.referrer_id) || 0,
-        referrerTarget: Number(incomingRow.referrer_min_qualifying || settings.referrerMinQualifyingCashback),
+        referrerTarget: Number(
+          incomingRow.referrer_min_qualifying ?? settings.referrerMinQualifyingCashback
+        ),
         expiresAt: incomingRow.expires_at,
         unlockedAt: incomingRow.unlocked_at,
         createdAt: incomingRow.created_at,
       }
     : null;
 
-  const outgoing: UserReferralOutgoingItem[] = outgoingRows.map((row) => ({
-    id: row.id,
-    refereeId: row.referee_id,
-    refereeLabel: identityMap.get(row.referee_id) || "Thành viên DealHoàn",
-    status: row.status,
-    fraudStatus: row.fraud_status,
-    rewardAmount: Number(row.referrer_reward || 0),
-    refereeQualifying: qualifyingMap.get(row.referee_id) || 0,
-    refereeTarget: Number(row.referee_min_qualifying || settings.refereeMinQualifyingCashback),
-    referrerQualifying: ownQualifying,
-    referrerTarget: Number(row.referrer_min_qualifying || settings.referrerMinQualifyingCashback),
-    expiresAt: row.expires_at,
-    unlockedAt: row.unlocked_at,
-    createdAt: row.created_at,
-  }));
+  const outgoing: UserReferralOutgoingItem[] = outgoingRows.map((row) => {
+    const comm = commByReferral.get(row.id) || { pending: 0, completed: 0, count: 0 };
+    return {
+      id: row.id,
+      refereeId: row.referee_id,
+      refereeLabel: identityMap.get(row.referee_id) || "Thành viên DealHoàn",
+      status: row.status,
+      fraudStatus: row.fraud_status,
+      rewardAmount: Number(row.referrer_reward ?? 0),
+      earnedCommissionPending: comm.pending,
+      earnedCommissionCompleted: comm.completed,
+      earnedOrderCount: comm.count,
+      refereeQualifying: qualifyingMap.get(row.referee_id) || 0,
+      refereeTarget: Number(
+        row.referee_min_qualifying ?? settings.refereeMinQualifyingCashback
+      ),
+      referrerQualifying: ownQualifying,
+      referrerTarget: Number(
+        row.referrer_min_qualifying ?? settings.referrerMinQualifyingCashback
+      ),
+      expiresAt: row.expires_at,
+      unlockedAt: row.unlocked_at,
+      createdAt: row.created_at,
+    };
+  });
 
   const unlockedFromOutgoing = outgoingRows
     .filter((r) => r.status === "unlocked")
@@ -445,6 +530,9 @@ export async function getUserReferralSummary(
     ownQualifyingCashback: ownQualifying,
     lockedBalance,
     totalUnlockedBonus: unlockedFromOutgoing + unlockedFromIncoming,
+    totalCommissionPending,
+    totalCommissionCompleted,
+    totalCommissionOrders,
     totalInvited: outgoing.length,
     unlockedCount: outgoing.filter((r) => r.status === "unlocked").length,
     lockedCount: outgoing.filter((r) => r.status === "locked" || r.status === "review_pending").length,

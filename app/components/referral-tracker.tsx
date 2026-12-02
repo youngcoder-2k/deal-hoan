@@ -52,7 +52,7 @@ export default function ReferralTracker() {
         const rewardLabel =
           Number.isFinite(refReward) && refReward > 0
             ? `${Math.round(refReward).toLocaleString("vi-VN")}đ`
-            : "10.000đ";
+            : "20.000đ";
         initialBanner = {
           tone: "success",
           text: `Áp dụng mã giới thiệu thành công! Bạn vừa nhận +${rewardLabel} vào số dư Đang khóa.`,

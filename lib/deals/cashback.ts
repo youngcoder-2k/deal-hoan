@@ -276,6 +276,29 @@ export async function autoSettleHoldPeriodOrders(options: {
         Math.min(0.98, (100 - (Number.isFinite(liveMargin) ? liveMargin : 12)) / 100)
       );
 
+      // Tải trước hoa hồng giới thiệu đã tách cho các đơn pending (nếu bảng đã có)
+      const pendingOrderIds = pendingOrders.map((o) => String(o.order_id || "")).filter(Boolean);
+      const refCommMap = new Map<string, number>();
+      if (pendingOrderIds.length > 0) {
+        try {
+          const refCommQuery = db
+            .from("referral_order_commissions")
+            .select("order_id, platform, commission_amount");
+          if (refCommQuery && typeof (refCommQuery as unknown as { in?: unknown }).in === "function") {
+            const { data: refCommRows, error: refCommErr } = await refCommQuery
+              .in("order_id", pendingOrderIds)
+              .eq("status", "pending");
+            if (!refCommErr && Array.isArray(refCommRows)) {
+              for (const rc of refCommRows) {
+                refCommMap.set(`${rc.platform}:${rc.order_id}`, Number(rc.commission_amount || 0));
+              }
+            }
+          }
+        } catch {
+          // Bảng referral_order_commissions chưa tồn tại hoặc mock DB rút gọn
+        }
+      }
+
       for (const ord of pendingOrders) {
         if (ord.platform === "Lazada" || ord.platform === "TikTok Shop") {
           continue;
@@ -288,10 +311,11 @@ export async function autoSettleHoldPeriodOrders(options: {
         // Chuẩn hóa lại cashbackAmount theo cấu hình % hoàn tiền động của Admin (sau thuế 11%)
         const comm = Number(ord.commission_amount) || 0;
         const currentCashback = Number(ord.cashback_amount) || 0;
+        const existingRefComm = refCommMap.get(`${ord.platform}:${ord.order_id}`) || 0;
         if (comm > 0) {
           const netComm = Math.round(comm * 0.89);
           const safeMaxCashback = Math.round(netComm * liveUserShare);
-          if (currentCashback > safeMaxCashback) {
+          if (currentCashback + existingRefComm > safeMaxCashback) {
             const res = await recordCashbackOrder({
               orderId: ord.order_id,
               subId: ord.sub_id,
@@ -331,8 +355,6 @@ export async function autoSettleHoldPeriodOrders(options: {
             userId: ord.user_id,
             platform: ord.platform,
             orderValue: Number(ord.order_value),
-            commissionAmount: Number(ord.commission_amount),
-            cashbackAmount: Number(ord.cashback_amount),
             status: "pending",
             note: "Chờ đối soát Shopee T+15 (tự động bảo toàn quỹ)",
             actorType: "cron",

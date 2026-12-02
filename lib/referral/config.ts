@@ -15,12 +15,24 @@ function clampInt(val: unknown, fallback: number, min: number, max: number): num
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+function clampFloat(val: unknown, fallback: number, min: number, max: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Number(num.toFixed(1))));
+}
+
 export function normalizeReferralSettings(raw?: Partial<ReferralSettings> | null): ReferralSettings {
   if (!raw || typeof raw !== "object") {
     return { ...DEFAULT_REFERRAL_SETTINGS };
   }
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : DEFAULT_REFERRAL_SETTINGS.enabled,
+    referrerCommissionSharePercent: clampFloat(
+      raw.referrerCommissionSharePercent,
+      DEFAULT_REFERRAL_SETTINGS.referrerCommissionSharePercent,
+      0,
+      50
+    ),
     referrerReward: clampInt(raw.referrerReward, DEFAULT_REFERRAL_SETTINGS.referrerReward, 0, 1_000_000),
     refereeReward: clampInt(raw.refereeReward, DEFAULT_REFERRAL_SETTINGS.refereeReward, 0, 1_000_000),
     referrerMinQualifyingCashback: clampInt(

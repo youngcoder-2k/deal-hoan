@@ -109,7 +109,7 @@ test("CSV Formula Injection protection: neutralizes spreadsheet formulas while p
   assert.equal(escapeCsvCell(null), '""');
 });
 
-test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with withdrawal), anti-fraud device/fp/IP/bank, expiry & 100% reconciliation", async () => {
+test("PostgreSQL Referral v2 + Immutable Ledger: 5% lifetime split from B's pool, B 20k locked -> 100k unlock (with withdrawal), anti-fraud, expiry & 100% reconciliation", async () => {
   const db = await setupPgDb();
   try {
     // 1. Kiểm tra phân quyền nghiêm ngặt
@@ -121,6 +121,8 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
           has_function_privilege('authenticated', 'public.admin_adjust_wallet(uuid,bigint,bigint,bigint,text,text)', 'execute') as client_admin_adj,
           has_table_privilege('authenticated', 'public.wallet_ledger', 'insert') as client_ledger_ins,
           has_table_privilege('authenticated', 'public.wallet_ledger', 'select') as client_ledger_sel,
+          has_table_privilege('authenticated', 'public.referral_order_commissions', 'select') as client_comm_sel,
+          has_table_privilege('authenticated', 'public.referral_order_commissions', 'insert') as client_comm_ins,
           has_function_privilege('service_role', 'public.register_user_referral(jsonb)', 'execute') as svc_reg
       `)
     ).rows[0];
@@ -130,6 +132,8 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
       client_admin_adj: false,
       client_ledger_ins: false,
       client_ledger_sel: true,
+      client_comm_sel: true,
+      client_comm_ins: false,
       svc_reg: true,
     });
 
@@ -158,18 +162,22 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
     assert.equal(regB.success, true);
     assert.equal(regB.referral.status, "locked");
     assert.equal(regB.referral.fraud_status, "clean");
+    assert.equal(Number(regB.referral.referrer_reward), 0);
+    assert.equal(Number(regB.referral.referee_reward), 20000);
+    assert.equal(Number(regB.referral.referrer_min_qualifying), 0);
+    assert.equal(Number(regB.referral.referee_min_qualifying), 100000);
 
-    // Ngay khi giới thiệu: cả A và B đều có +10k vào Đang khóa (locked_balance)
+    // Ngay khi giới thiệu (cơ chế v2): A có 0đ thưởng cố định (ăn 5% trọn đời), B có +20k Đang khóa (mở tại mốc 100k)
     assert.deepEqual(await getWallet(db, USER_A), {
       balance: 0,
       pending_balance: 0,
-      locked_balance: 10000,
+      locked_balance: 0,
       total_withdrawn: 0,
     });
     assert.deepEqual(await getWallet(db, USER_B), {
       balance: 0,
       pending_balance: 0,
-      locked_balance: 10000,
+      locked_balance: 20000,
       total_withdrawn: 0,
     });
 
@@ -183,7 +191,7 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
       /wallet_ledger_is_immutable/
     );
 
-    // 4. B hoàn thành đơn được 50.000đ khả dụng -> nhưng A mới có 0đ => PHẢI GIỮ ĐANG KHÓA
+    // 4. B mua đơn ORD_B_1 có pool 50.000đ (88% sau thuế 11%) -> tách 5% = 2.500đ cho A, 95% = 47.500đ cho B
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_B,
@@ -195,6 +203,35 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
         cashback_amount: 50000,
       }),
     ]);
+    assert.deepEqual(await getWallet(db, USER_A), {
+      balance: 0,
+      pending_balance: 2500,
+      locked_balance: 0,
+      total_withdrawn: 0,
+    });
+    assert.deepEqual(await getWallet(db, USER_B), {
+      balance: 0,
+      pending_balance: 47500,
+      locked_balance: 20000,
+      total_withdrawn: 0,
+    });
+
+    // Idempotency: Gọi lại record_cashback_order với cùng số tiền đã tách (47.500đ) hoặc số tổng (50.000đ) KHÔNG bị tách kép!
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_B,
+        order_id: "ORD_B_1",
+        platform: "Shopee",
+        status: "pending",
+        order_value: 500000,
+        commission_amount: 65000,
+        cashback_amount: 47500,
+      }),
+    ]);
+    assert.equal((await getWallet(db, USER_A)).pending_balance, 2500);
+    assert.equal((await getWallet(db, USER_B)).pending_balance, 47500);
+
+    // Chuyển ORD_B_1 -> completed: cả A (+2.500đ) và B (+47.500đ) chuyển từ pending sang balance đồng thời
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_B,
@@ -207,10 +244,55 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
       }),
     ]);
 
-    let refStatusB = (await db.query("select status from public.user_referrals where referee_id = $1", [USER_B])).rows[0].status;
-    assert.equal(refStatusB, "locked", "A chưa đủ 50k nên thưởng vẫn phải đang khóa");
+    assert.deepEqual(await getWallet(db, USER_A), {
+      balance: 2500,
+      pending_balance: 0,
+      locked_balance: 0,
+      total_withdrawn: 0,
+    });
+    assert.deepEqual(await getWallet(db, USER_B), {
+      balance: 47500,
+      pending_balance: 0,
+      locked_balance: 20000,
+      total_withdrawn: 0,
+    });
 
-    // B rút bớt 30.000đ -> balance = 20k, total_withdrawn = 30k (tổng khả dụng + đã rút vẫn = 50k!)
+    let refStatusB = (await db.query("select status from public.user_referrals where referee_id = $1", [USER_B])).rows[0].status;
+    assert.equal(refStatusB, "locked", "B mới đạt 47.500đ < 100.000đ nên thưởng 20k vẫn phải đang khóa");
+
+    // Kiểm tra đơn pending bị hủy (rejected): cả 5% của A và 95% của B đều thu hồi sạch về 0đ
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_B,
+        order_id: "ORD_B_REJ",
+        platform: "Shopee",
+        status: "pending",
+        order_value: 200000,
+        commission_amount: 26000,
+        cashback_amount: 20000,
+      }),
+    ]);
+    assert.equal((await getWallet(db, USER_A)).pending_balance, 1000);
+    assert.equal((await getWallet(db, USER_B)).pending_balance, 19000);
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_B,
+        order_id: "ORD_B_REJ",
+        platform: "Shopee",
+        status: "rejected",
+        order_value: 200000,
+        commission_amount: 26000,
+        cashback_amount: 20000,
+      }),
+    ]);
+    assert.equal((await getWallet(db, USER_A)).pending_balance, 0);
+    assert.equal((await getWallet(db, USER_B)).pending_balance, 0);
+    const rejComm = (
+      await db.query("select status, commission_amount::int from public.referral_order_commissions where order_id = 'ORD_B_REJ'")
+    ).rows[0];
+    assert.deepEqual(rejComm, { status: "rejected", commission_amount: 0 });
+
+    // B rút bớt 30.000đ -> balance = 17.500đ, total_withdrawn = 30.000đ (tổng khả dụng + đã rút vẫn = 47.500đ!)
     const wdRes = (
       await db.query("select public.create_withdrawal_request($1,$2,$3,$4,$5) as res", [
         USER_B,
@@ -225,30 +307,60 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
       wdRes.request.id,
     ]);
 
-    // 5. A hoàn thành đơn 50.000đ -> Cả A (>=50k) và B (20k khả dụng + 30k đã rút = 50k) đều đạt => TỰ ĐỘNG MỞ KHÓA!
+    // 5. B hoàn thành thêm đơn ORD_B_2 pool 56.000đ -> A ăn 5% = 2.800đ, B ăn 95% = 53.200đ
+    // Tổng hoàn đơn của B = 47.500 + 53.200 = 100.700đ >= 100.000đ (dù B đã rút 30k) => TỰ ĐỘNG MỞ KHÓA 20.000đ CHO B!
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
-        user_id: USER_A,
-        order_id: "ORD_A_1",
+        user_id: USER_B,
+        order_id: "ORD_B_2",
         platform: "Shopee",
         status: "completed",
-        order_value: 500000,
-        commission_amount: 65000,
-        cashback_amount: 50000,
+        order_value: 560000,
+        commission_amount: 72000,
+        cashback_amount: 56000,
       }),
     ]);
 
     refStatusB = (await db.query("select status from public.user_referrals where referee_id = $1", [USER_B])).rows[0].status;
-    assert.equal(refStatusB, "unlocked", "Cả A và B đạt >= 50k phải tự động mở khóa");
+    assert.equal(refStatusB, "unlocked", "B đạt >= 100k (khả dụng + đã rút) phải tự động mở khóa 20k");
 
     assert.deepEqual(await getWallet(db, USER_A), {
-      balance: 60000, // 50k đơn hàng + 10k thưởng mở khóa
+      balance: 5300, // 2.500đ + 2.800đ hoa hồng 5% từ đơn của B
       pending_balance: 0,
       locked_balance: 0,
       total_withdrawn: 0,
     });
     assert.deepEqual(await getWallet(db, USER_B), {
-      balance: 30000, // 20k còn lại sau rút + 10k thưởng mở khóa
+      balance: 90700, // 17.500đ còn lại sau rút + 53.200đ đơn 2 + 20.000đ thưởng mở khóa
+      pending_balance: 0,
+      locked_balance: 0,
+      total_withdrawn: 30000,
+    });
+
+    // Hoa hồng giới thiệu A kiếm được KHÔNG tính là tiền hoàn tự mua sắm của A
+    const qualA = (await db.query("select public.compute_user_qualifying_cashback($1)::int as q", [USER_A])).rows[0].q;
+    assert.equal(qualA, 0);
+
+    // 5B. Trọn đời: Ngay cả sau khi thưởng 20k của B đã unlocked, các đơn sau của B (pool 78.320đ) vẫn chia 5% (3.916đ) cho A & 95% (74.404đ) cho B
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_B,
+        order_id: "ORD_B_3_LIFETIME",
+        platform: "Shopee",
+        status: "completed",
+        order_value: 1000000,
+        commission_amount: 100000,
+        cashback_amount: 78320,
+      }),
+    ]);
+    assert.deepEqual(await getWallet(db, USER_A), {
+      balance: 9216, // 5.300 + 3.916
+      pending_balance: 0,
+      locked_balance: 0,
+      total_withdrawn: 0,
+    });
+    assert.deepEqual(await getWallet(db, USER_B), {
+      balance: 165104, // 90.700 + 74.404
       pending_balance: 0,
       locked_balance: 0,
       total_withdrawn: 30000,
@@ -331,7 +443,7 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
     assert.equal(dupEmail.success, false);
     assert.equal(dupEmail.code, "duplicate_email_already_claimed");
 
-    // 7. Chống gian lận LỚP 2: Trùng IP trong 24h (khác thiết bị) -> gắn cờ flagged -> khi đạt 50k chuyển review_pending để Admin duyệt
+    // 7. Chống gian lận LỚP 2: Trùng IP trong 24h (khác thiết bị) -> gắn cờ flagged -> khi đạt 100k chuyển review_pending để Admin duyệt
     const regD = (
       await db.query("select public.register_user_referral($1::jsonb) as res", [
         JSON.stringify({
@@ -350,30 +462,30 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
     assert.equal(regD.referral.fraud_status, "flagged");
     assert.ok(regD.referral.fraud_reasons.includes("same_ip_within_24h"));
 
-    // D đạt 50k (A đã đạt 50k sẵn) -> vì bị flagged IP nên KHÔNG tự mở khóa, chuyển review_pending
+    // D mua đơn pool 106.000đ -> D nhận 95% = 100.700đ (>= 100k), A nhận 5% = 5.300đ -> vì flagged IP nên chuyển review_pending
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_D,
         order_id: "ORD_D_1",
         platform: "Shopee",
         status: "completed",
-        order_value: 500000,
-        commission_amount: 65000,
-        cashback_amount: 50000,
+        order_value: 1100000,
+        commission_amount: 135000,
+        cashback_amount: 106000,
       }),
     ]);
     const statusD = (await db.query("select status from public.user_referrals where id = $1", [regD.referral.id])).rows[0].status;
     assert.equal(statusD, "review_pending");
 
-    // Admin duyệt tay -> mở khóa +10k cho A và D
+    // Admin duyệt tay -> mở khóa +20k cho D (A không có thưởng cố định, chỉ nhận 5% = 5.300đ từ đơn của D)
     const approveD = (
       await db.query("select public.admin_decide_referral($1, 'approve', 'admin@dealhoan.vn', 'Ban chung Wi-Fi hop le') as res", [
         regD.referral.id,
       ])
     ).rows[0].res;
     assert.equal(approveD.success, true);
-    assert.equal((await getWallet(db, USER_D)).balance, 60000);
-    assert.equal((await getWallet(db, USER_A)).balance, 70000);
+    assert.equal((await getWallet(db, USER_D)).balance, 120700); // 100.700 + 20.000
+    assert.equal((await getWallet(db, USER_A)).balance, 14516); // 9.216 + 5.300
 
     // 8. Chống trùng STK ngân hàng (A & E cùng STK) -> bị flagged review_pending -> Admin thu hồi (revoke)
     await db.query("update public.user_wallets set bank_account_no = '9999888877' where user_id = $1", [USER_A]);
@@ -399,21 +511,36 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
         order_id: "ORD_E_1",
         platform: "Shopee",
         status: "completed",
-        order_value: 500000,
-        commission_amount: 65000,
-        cashback_amount: 50000,
+        order_value: 1100000,
+        commission_amount: 135000,
+        cashback_amount: 106000,
       }),
     ]);
     const rowE = (await db.query("select status, fraud_reasons from public.user_referrals where id = $1", [regE.referral.id])).rows[0];
     assert.equal(rowE.status, "review_pending");
     assert.ok(rowE.fraud_reasons.includes("same_bank_account"));
 
-    // Admin thu hồi thưởng của cặp A-E
+    // Admin thu hồi thưởng của cặp A-E -> E mất 20k đang khóa, đồng thời các đơn sau của E NGỪNG trích 5% cho A!
+    const aBalBeforeRevoke = (await getWallet(db, USER_A)).balance;
     await db.query("select public.admin_decide_referral($1, 'revoke', 'admin@dealhoan.vn', 'Trung STK ngan hang')", [
       regE.referral.id,
     ]);
     assert.equal((await getWallet(db, USER_E)).locked_balance, 0);
     assert.equal((await getWallet(db, USER_A)).locked_balance, 0);
+
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_E,
+        order_id: "ORD_E_AFTER_REVOKE",
+        platform: "Shopee",
+        status: "completed",
+        order_value: 200000,
+        commission_amount: 26000,
+        cashback_amount: 20000,
+      }),
+    ]);
+    assert.equal((await getWallet(db, USER_A)).balance, aBalBeforeRevoke, "Lượt giới thiệu đã bị thu hồi (revoked) không được chia 5% nữa");
+    assert.equal((await getWallet(db, USER_E)).balance, 120700, "E nhận trọn 20k đơn sau khi referral bị thu hồi");
 
     // 9. Kiểm tra hết hạn 90 ngày + Admin chỉnh ví + Từ chối lệnh rút (hoàn tiền) -> đều vào Sổ cái
     const regF = (
@@ -431,6 +558,7 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
       ])
     ).rows[0].res;
     assert.equal(regF.success, true);
+    assert.equal((await getWallet(db, USER_F)).locked_balance, 20000);
     await db.query("update public.user_referrals set expires_at = now() - interval '1 day' where id = $1", [
       regF.referral.id,
     ]);
@@ -440,7 +568,7 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
     assert.equal((await getWallet(db, USER_A)).locked_balance, 0);
 
     // Admin chỉnh số dư thủ công + User E rút tiền bị Admin từ chối hoàn về ví
-    await db.query("select public.admin_adjust_wallet($1, 55000, null, null, 'admin@dealhoan.vn', 'Thuong su kien')", [
+    await db.query("select public.admin_adjust_wallet($1, 155000, null, null, 'admin@dealhoan.vn', 'Thuong su kien')", [
       USER_E,
     ]);
     const wdE = (
@@ -455,14 +583,14 @@ test("PostgreSQL Referral + Immutable Ledger: full lock -> unlock (50k/50k with 
     await db.query("select public.process_withdrawal_decision($1, 'rejected', 'Sai ten chu TK')", [
       wdE.request.id,
     ]);
-    assert.equal((await getWallet(db, USER_E)).balance, 55000);
+    assert.equal((await getWallet(db, USER_E)).balance, 155000);
     assert.equal((await getWallet(db, USER_E)).total_withdrawn, 0);
 
     // 10. ĐỐI SOÁT SỔ CÁI TOÀN HỆ THỐNG: Tổng biến động Sổ cái PHẢI KHỚP 100% (lệch = 0đ) trên mọi user & mọi loại số dư!
     await assertFullReconciliation(db);
 
     const ledgerCount = (await db.query("select count(*)::int as c from public.wallet_ledger")).rows[0].c;
-    assert.ok(ledgerCount >= 18, `Sổ cái phải ghi nhận đầy đủ tất cả bút toán (thực tế: ${ledgerCount})`);
+    assert.ok(ledgerCount >= 22, `Sổ cái phải ghi nhận đầy đủ tất cả bút toán (thực tế: ${ledgerCount})`);
   } finally {
     await db.close();
   }
@@ -705,16 +833,16 @@ test("Security & Ledger Hardening: missing device bypass, spoofed device history
     assert.equal(regAH.success, true);
 
     await db.query("update public.user_wallets set bank_account_no = '5555444433' where user_id = $1", [USER_A]);
-    // H nhận 50k đơn, rút 10k về STK của A rồi xóa trắng STK trên ví của H
+    // H nhận đơn pool 60k (95% = 57k cho H, 5% = 3k cho A), rút 10k về STK của A rồi đổi STK trên ví của H
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_H,
         order_id: "ORD_H_1",
         platform: "Shopee",
         status: "completed",
-        order_value: 500000,
-        commission_amount: 65000,
-        cashback_amount: 50000,
+        order_value: 600000,
+        commission_amount: 76000,
+        cashback_amount: 60000,
       }),
     ]);
     const wdH = (
@@ -741,12 +869,31 @@ test("Security & Ledger Hardening: missing device bypass, spoofed device history
     ).rows[0].actor_id;
     assert.equal(wdActor, "quangvh.technical@gmail.com");
 
-    // 8. admin_adjust_wallet tăng số dư A lên 50k -> kích hoạt đánh giá referral (A->B tự mở khóa; A->H bị phát hiện trùng STK từ lịch sử rút -> review_pending!)
-    // Và admin_adjust_wallet phải trả về số dư ví MỚI NHẤT sau khi đã mở khóa thưởng A->B (50k + 10k = 60k)
+    // 8. admin_adjust_wallet tăng số dư B lên 105k -> kích hoạt đánh giá referral (A->B tự mở khóa +20k cho B -> balance = 125k!)
+    // Và khi H đạt đủ >= 100k -> A->H bị phát hiện trùng STK từ lịch sử rút -> review_pending!
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_B,
         order_id: "ORD_B_NEW",
+        platform: "Shopee",
+        status: "completed",
+        order_value: 600000,
+        commission_amount: 76000,
+        cashback_amount: 60000,
+      }),
+    ]);
+    const adjB = (
+      await db.query("select public.admin_adjust_wallet($1, 105000, null, null, 'quangvh.technical@gmail.com', 'Bu don') as res", [
+        USER_B,
+      ])
+    ).rows[0].res;
+    assert.equal(adjB.success, true);
+    assert.equal(Number(adjB.wallet.balance), 125000, "admin_adjust_wallet phải trả về số dư sau khi mở khóa 20k thưởng A->B");
+
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_H,
+        order_id: "ORD_H_2",
         platform: "Shopee",
         status: "completed",
         order_value: 500000,
@@ -754,19 +901,11 @@ test("Security & Ledger Hardening: missing device bypass, spoofed device history
         cashback_amount: 50000,
       }),
     ]);
-    const adjA = (
-      await db.query("select public.admin_adjust_wallet($1, 50000, null, null, 'quangvh.technical@gmail.com', 'Bu don') as res", [
-        USER_A,
-      ])
-    ).rows[0].res;
-    assert.equal(adjA.success, true);
-    assert.equal(Number(adjA.wallet.balance), 60000, "admin_adjust_wallet phải trả về số dư sau khi mở khóa thưởng A->B");
-
     const refAHStatus = (await db.query("select status, fraud_reasons from public.user_referrals where id = $1", [regAH.referral.id])).rows[0];
     assert.equal(refAHStatus.status, "review_pending", "H dù đổi STK trên ví vẫn phải bị phát hiện trùng STK A từ lịch sử withdrawal_requests");
     assert.ok(refAHStatus.fraud_reasons.includes("same_bank_account"));
 
-    // 9. Kiểm tra reconcile_wallet_pending_balance ghi đủ Sổ cái khi pending_balance bị hụt so với đơn pending
+    // 9. Kiểm tra reconcile_wallet_pending_balance ghi đủ Sổ cái khi pending_balance bị hụt (cả đơn tự mua lẫn hoa hồng 5% chờ duyệt của A)
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({
         user_id: USER_I,
@@ -784,6 +923,24 @@ test("Security & Ledger Hardening: missing device bypass, spoofed device history
     assert.equal(syncI.synced, true);
     assert.equal(Number(syncI.pending_balance), 7832);
     assert.equal(Number(syncI.delta_pending), 7832);
+
+    // Kiểm tra tương tự với hoa hồng 5% chờ duyệt của User A từ đơn pending của User B
+    await db.query("select public.record_cashback_order($1::jsonb)", [
+      JSON.stringify({
+        user_id: USER_B,
+        order_id: "ORD_B_PEND_SYNC",
+        platform: "Shopee",
+        status: "pending",
+        order_value: 200000,
+        commission_amount: 26000,
+        cashback_amount: 20000,
+      }),
+    ]);
+    await db.query("select public.admin_adjust_wallet($1, null, 0, null, 'admin@dealhoan.vn', 'Reset A pending')", [USER_A]);
+    const syncA = (await db.query("select public.reconcile_wallet_pending_balance($1, 'wallet_api_sync') as res", [USER_A])).rows[0].res;
+    assert.equal(syncA.synced, true);
+    assert.equal(Number(syncA.pending_balance), 1000, "reconcile_wallet_pending_balance phải cộng cả hoa hồng 5% chờ duyệt từ referral_order_commissions");
+    assert.equal(Number(syncA.delta_pending), 1000);
 
     // 10. Kiểm tra tài khoản đã có hoạt động ví (balance > 0, không có đơn) không được nhận mã giới thiệu
     await db.query("select public.admin_adjust_wallet($1, 20000, null, null, 'admin@dealhoan.vn', 'Nap vi')", [USER_F]);
