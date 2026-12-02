@@ -193,9 +193,17 @@ export default function AdminUsersClient({
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tab điều hướng: users, withdrawals, referrals, ledger, audit, settings, sync
+  // Tab điều hướng: users, withdrawals, referrals, ledger (gồm Sổ cái + Nhật ký), settings, sync
+  const [ledgerSubTab, setLedgerSubTab] = useState<"ledger" | "audit">(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "audit" || t === "logs" || t === "nhat-ky") return "audit";
+    }
+    return initialTab === "audit" ? "audit" : "ledger";
+  });
+
   const [activeTab, setActiveTab] = useState<
-    "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "settings" | "sync" | "import"
+    "users" | "withdrawals" | "referrals" | "ledger" | "settings" | "sync" | "import"
   >(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
@@ -204,10 +212,11 @@ export default function AdminUsersClient({
       if (t === "settings") return "settings";
       if (t === "withdrawals" || t === "rut-tien") return "withdrawals";
       if (t === "referrals" || t === "gioi-thieu") return "referrals";
-      if (t === "ledger" || t === "so-cai") return "ledger";
-      if (t === "audit" || t === "logs" || t === "nhat-ky") return "audit";
+      if (t === "ledger" || t === "so-cai" || t === "audit" || t === "logs" || t === "nhat-ky") return "ledger";
     }
-    return initialTab === "import" ? "sync" : initialTab;
+    if (initialTab === "import") return "sync";
+    if (initialTab === "audit") return "ledger";
+    return initialTab;
   });
 
   // State quản lý danh sách yêu cầu rút tiền toàn hệ thống
@@ -1878,7 +1887,7 @@ export default function AdminUsersClient({
           onClick={() => setActiveTab("ledger")}
         >
           <BookOpenText size={17} weight={activeTab === "ledger" ? "bold" : "regular"} />
-          <span>Sổ cái</span>
+          <span>Sổ cái &amp; Nhật ký</span>
         </button>
         <button
           type="button"
@@ -1901,14 +1910,6 @@ export default function AdminUsersClient({
         >
           <CloudArrowUp size={17} weight={activeTab === "sync" || activeTab === "import" ? "bold" : "regular"} />
           <span>Đồng bộ đơn</span>
-        </button>
-        <button
-          type="button"
-          className={`admin-nav-tab-btn ${activeTab === "audit" ? "active" : ""}`}
-          onClick={() => setActiveTab("audit")}
-        >
-          <Clock size={17} weight={activeTab === "audit" ? "bold" : "regular"} />
-          <span>Nhật ký</span>
         </button>
       </div>
 
@@ -2795,25 +2796,51 @@ export default function AdminUsersClient({
           />
         )}
 
-        {activeTab === "ledger" && (
-          <AdminLedgerTab
-            getHeaders={getAdminFetchHeaders}
-            onToast={(msg) => {
-              setToastMsg(msg);
-              setTimeout(() => setToastMsg(null), 4000);
-            }}
-          />
-        )}
-
-        {activeTab === "audit" && (
-          <AdminAuditLogsTab
-            getHeaders={getAdminFetchHeaders}
-            onToast={(msg) => {
-              setToastMsg(msg);
-              setTimeout(() => setToastMsg(null), 4000);
-            }}
-          />
-        )}
+        {activeTab === "ledger" && (() => {
+          const switcher = (
+            <div className="inline-flex items-center p-1 rounded-lg bg-stone-100 border border-stone-200/80">
+              <button
+                type="button"
+                onClick={() => setLedgerSubTab("ledger")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  ledgerSubTab === "ledger"
+                    ? "bg-white text-stone-900 shadow-xs"
+                    : "text-stone-500 hover:text-stone-800"
+                }`}
+              >
+                Sổ cái tài chính
+              </button>
+              <button
+                type="button"
+                onClick={() => setLedgerSubTab("audit")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  ledgerSubTab === "audit"
+                    ? "bg-white text-stone-900 shadow-xs"
+                    : "text-stone-500 hover:text-stone-800"
+                }`}
+              >
+                Nhật ký hệ thống
+              </button>
+            </div>
+          );
+          const handleToast = (msg: string) => {
+            setToastMsg(msg);
+            setTimeout(() => setToastMsg(null), 4000);
+          };
+          return ledgerSubTab === "ledger" ? (
+            <AdminLedgerTab
+              getHeaders={getAdminFetchHeaders}
+              onToast={handleToast}
+              headerSlot={switcher}
+            />
+          ) : (
+            <AdminAuditLogsTab
+              getHeaders={getAdminFetchHeaders}
+              onToast={handleToast}
+              headerSlot={switcher}
+            />
+          );
+        })()}
 
         {(activeTab === "sync" || activeTab === "import") && (
           <section className="admin-import-container flex flex-col gap-4">

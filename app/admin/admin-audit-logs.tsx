@@ -57,9 +57,11 @@ const LEVEL_STYLES: Record<string, { label: string; dot: string; badge: string }
 export function AdminAuditLogsTab({
   getHeaders,
   onToast,
+  headerSlot,
 }: {
   getHeaders: () => Record<string, string>;
   onToast: (msg: string) => void;
+  headerSlot?: React.ReactNode;
 }) {
   const [loading, setLoading] = useState(true);
   const [entries, setEntries] = useState<AuditLogEntry[]>([]);
@@ -151,8 +153,9 @@ export function AdminAuditLogsTab({
   return (
     <section className="flex flex-col gap-4">
       <div className={design.titleBar} style={{ marginBottom: 0 }}>
-        <div>
-          <h1>Nhật ký hệ thống</h1>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1>{headerSlot ? "Sổ cái & Nhật ký" : "Nhật ký hệ thống"}</h1>
+          {headerSlot}
         </div>
         <div className="admin-actions-area">
           <button

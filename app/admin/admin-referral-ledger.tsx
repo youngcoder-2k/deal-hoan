@@ -646,9 +646,11 @@ export function AdminReferralsTab({
 export function AdminLedgerTab({
   getHeaders,
   onToast,
+  headerSlot,
 }: {
   getHeaders: () => Record<string, string>;
   onToast: (msg: string) => void;
+  headerSlot?: React.ReactNode;
 }) {
   const [entries, setEntries] = useState<WalletLedgerEntry[]>([]);
   const [reconciliation, setReconciliation] = useState<LedgerReconciliationRow[]>([]);
@@ -910,8 +912,9 @@ export function AdminLedgerTab({
   return (
     <section className="flex flex-col gap-4">
       <div className={design.titleBar} style={{ marginBottom: 0 }}>
-        <div>
-          <h1>Sổ cái tài chính</h1>
+        <div className="flex items-center gap-3 flex-wrap">
+          <h1>{headerSlot ? "Sổ cái & Nhật ký" : "Sổ cái tài chính"}</h1>
+          {headerSlot}
         </div>
         <div className="admin-actions-area">
           <button
