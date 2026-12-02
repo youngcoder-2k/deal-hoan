@@ -1377,11 +1377,6 @@ export default function AccountModal({
                   <div className={s.empty}>
                     <span className={s.emptyIcon}><Gift size={36} weight="light" /></span>
                     <h3>Chưa có bạn bè nào</h3>
-                    {referrerSharePct > 0 && (
-                      <p>
-                        Gửi link phía trên cho bạn bè để nhận {referrerSharePct}% hoa hồng trọn đời trên mỗi đơn hoàn tiền thành công.
-                      </p>
-                    )}
                   </div>
                 ) : (
                   <>
