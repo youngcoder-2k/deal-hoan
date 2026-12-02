@@ -20,7 +20,7 @@ export default function ReferralTracker() {
 
   useEffect(() => {
     if (!banner) return;
-    const timer = setTimeout(() => setBanner(null), 7000);
+    const timer = setTimeout(() => setBanner(null), 9000);
     return () => clearTimeout(timer);
   }, [banner]);
 
@@ -55,7 +55,7 @@ export default function ReferralTracker() {
             : "20.000đ";
         initialBanner = {
           tone: "success",
-          text: `Áp dụng mã giới thiệu thành công! Bạn vừa nhận +${rewardLabel} vào số dư Đang khóa.`,
+          text: `Áp dụng mã giới thiệu thành công! Bạn vừa nhận +${rewardLabel} vào số dư Đang khóa (mở khóa khi tích lũy đủ 100.000đ tiền hoàn).`,
         };
         url.searchParams.delete("ref_claimed");
         url.searchParams.delete("ref_reward");
@@ -121,6 +121,9 @@ export default function ReferralTracker() {
             const payload = await claimRes.json().catch(() => null);
             if (claimRes.ok && payload?.success) {
               clearPendingRefCode();
+              try {
+                window.dispatchEvent(new CustomEvent("dealhoan:referral-updated"));
+              } catch {}
               setBanner({
                 tone: "success",
                 text:
@@ -148,7 +151,7 @@ export default function ReferralTracker() {
           () =>
             setBanner({
               tone: "invite",
-              text: "Đã lưu mã giới thiệu từ bạn bè! Đăng nhập để nhận thưởng chào mừng vào ví Đang khóa.",
+              text: "Bạn được tặng 20.000đ quà chào mừng! Đăng nhập DealHoàn để nhận ngay vào ví Đang khóa.",
             }),
           0
         );
@@ -166,7 +169,7 @@ export default function ReferralTracker() {
       } else if (landedWithInvite && !initialBanner) {
         setBanner({
           tone: "invite",
-          text: "Bạn nhận được lời mời tham gia DealHoàn! Đăng nhập để nhận ngay thưởng chào mừng vào ví Đang khóa.",
+          text: "Bạn được tặng 20.000đ quà chào mừng từ DealHoàn! Đăng nhập để nhận ngay vào ví Đang khóa.",
         });
       }
     });

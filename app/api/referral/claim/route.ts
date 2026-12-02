@@ -77,12 +77,30 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
+    const rewardAmount = Number(result.referral?.referee_reward ?? 20000);
+    const unlockTarget = Number(result.referral?.referee_min_qualifying ?? 100000);
+    const publicReferral = result.referral
+      ? {
+          id: result.referral.id,
+          ref_code: result.referral.ref_code,
+          status: result.referral.status,
+          referee_reward: rewardAmount,
+          referee_min_qualifying: unlockTarget,
+          expires_at: result.referral.expires_at,
+          created_at: result.referral.created_at,
+        }
+      : null;
+
     const response = NextResponse.json({
       success: true,
-      message: `Áp dụng mã thành công! Bạn được cộng ${Number(
-        result.referral?.referee_reward || 10000
-      ).toLocaleString("vi-VN")}đ vào số dư Đang khóa.`,
-      referral: result.referral,
+      message: `Áp dụng mã thành công! Bạn được tặng +${rewardAmount.toLocaleString(
+        "vi-VN"
+      )}đ vào số dư Đang khóa${
+        unlockTarget > 0
+          ? ` (mở khóa khi tích lũy đủ ${unlockTarget.toLocaleString("vi-VN")}đ tiền hoàn).`
+          : "."
+      }`,
+      referral: publicReferral,
     });
     response.cookies.set("dh_ref", "", { path: "/", maxAge: 0 });
     return response;

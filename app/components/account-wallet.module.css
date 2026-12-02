@@ -87,5 +87,16 @@
 .status[data-status=unlocked]{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
 .status[data-status=expired]{background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1}
 .status[data-status=revoked]{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
-@media(max-width:640px){.statsThree{padding:14px 8px}.statsThree .stat{padding:0 8px}.statsThree .stat strong{font-size:16px}.statsThree .stat strong[data-length=medium]{font-size:13.5px}.statsThree .stat strong[data-length=long]{font-size:11px}.lockedHint{font-size:9.5px}.refSummaryStrip>div{padding:0 10px}.refSummaryStrip strong{font-size:13.5px}.refLinkBox{flex-direction:column;align-items:stretch}.refLinkActions{display:grid;grid-template-columns:1fr 1fr}.refMiniProgressRow>span:first-child{min-width:56px;font-size:11px}.refMiniProgressRow>span:last-child{min-width:84px;font-size:11px}}
-@media(max-width:374px){.lockedHint{display:none}.statsThree .stat strong{font-size:14px}}
+.tabBadge{display:inline-flex;align-items:center;padding:1.5px 6px;border-radius:9999px;font-size:10.5px;font-weight:700;line-height:1.25;background:#fff1eb;color:#dc3f18;border:1px solid #ffd4c2}
+.tabBadgeAmber{background:#fffbeb;color:#b45309;border-color:#fde68a}
+.refSteps{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.refSteps li{display:flex;align-items:flex-start;gap:8px;padding:10px 11px;border-radius:10px;background:#fffaf7;border:1px solid #ffe4d6;font-size:12px;line-height:1.45;color:#334155}
+.refSteps li b{width:20px;height:20px;border-radius:9999px;background:var(--orange);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;flex-shrink:0;margin-top:1px}
+.refWelcomeCard{border:1px solid #fed7aa;border-radius:14px;padding:14px 16px;background:linear-gradient(180deg,#fffaf5 0%,#ffffff 100%);display:flex;flex-direction:column;gap:12px}
+.refWelcomeProgress{display:flex;flex-direction:column;gap:7px;padding-top:10px;border-top:1px solid #ffedd5}
+.refWelcomeFoot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:#64748b}
+.refWelcomeFoot strong{color:#1e293b;font-weight:650}
+.refDivider{height:1px;background:#eef2f6;margin:18px 0 16px}
+.refSecondaryTitle{margin:0 0 8px;font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.2px}
+@media(max-width:640px){.statsThree{padding:14px 8px}.statsThree .stat{padding:0 8px}.statsThree .stat strong{font-size:16px}.statsThree .stat strong[data-length=medium]{font-size:13.5px}.statsThree .stat strong[data-length=long]{font-size:11px}.lockedHint{font-size:9.5px}.tabBadge{font-size:9.5px;padding:1px 5px}.refSteps{grid-template-columns:1fr;gap:6px}.refSteps li{padding:8px 10px}.refWelcomeCard{padding:12px 13px}.refWelcomeFoot{flex-direction:column;align-items:flex-start;gap:2px}.refSummaryStrip>div{padding:0 10px}.refSummaryStrip strong{font-size:13.5px}.refLinkBox{flex-direction:column;align-items:stretch}.refLinkActions{display:grid;grid-template-columns:1fr 1fr}.refMiniProgressRow>span:first-child{min-width:56px;font-size:11px}.refMiniProgressRow>span:last-child{min-width:84px;font-size:11px}}
+@media(max-width:374px){.lockedHint{display:none}.tabBadge{display:none}.statsThree .stat strong{font-size:14px}}

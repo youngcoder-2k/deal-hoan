@@ -45,11 +45,13 @@ export async function GET(request: NextRequest) {
           orders: [],
           history: [],
           isAdmin: false,
+          isReferredUser: false,
         });
       }
       return NextResponse.json({
         wallet: fallbackWallet,
         isAdmin: false,
+        isReferredUser: false,
       });
     }
 
@@ -75,31 +77,40 @@ export async function GET(request: NextRequest) {
           orders: [],
           history: [],
           isAdmin: false,
+          isReferredUser: false,
         });
       }
       return NextResponse.json({
         wallet: fallbackWallet,
         isAdmin: false,
+        isReferredUser: false,
       });
     }
 
     const metaBankName = String(user.user_metadata?.bank_name || "");
     const metaAccountNo = String(user.user_metadata?.bank_account_no || "");
     const metaAccountName = String(user.user_metadata?.bank_account_name || "");
+    const adminClient = getSupabaseAdminClient();
 
     if (isFull) {
       const cleanHex = user.id.replace(/-/g, "").toLowerCase();
-      const adminClient = getSupabaseAdminClient();
 
       // Tự động kiểm tra mở khóa / hết hạn thưởng giới thiệu trước khi tải số dư ví
       await evaluateReferralUnlocks(user.id).catch(() => {});
 
-      const [walletRes, confirmedRes, claimsRes, historyRes] = await Promise.all([
+      const [walletRes, confirmedRes, claimsRes, historyRes, incomingRefRes] = await Promise.all([
         supabase.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
         supabase.from("cashback_orders").select("*").or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`).order("ordered_at", { ascending: false }),
         supabase.from("cashback_order_claims").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
         supabase.from("withdrawal_requests").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        (adminClient || supabase)
+          .from("user_referrals")
+          .select("id")
+          .eq("referee_id", user.id)
+          .limit(1)
+          .maybeSingle(),
       ]);
+      const isReferredUser = Boolean(!incomingRefRes.error && incomingRefRes.data?.id);
 
       let wallet = walletRes.data;
       if (!wallet && adminClient) {
@@ -210,14 +221,25 @@ export async function GET(request: NextRequest) {
         orders,
         history,
         isAdmin: isAdminUser(user),
+        isReferredUser,
       });
     }
 
-    const { data: wallet, error: dbError } = await supabase
-      .from("user_wallets")
-      .select("*")
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const [walletQueryRes, incomingRefRes] = await Promise.all([
+      supabase
+        .from("user_wallets")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      (adminClient || supabase)
+        .from("user_referrals")
+        .select("id")
+        .eq("referee_id", user.id)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    const { data: wallet, error: dbError } = walletQueryRes;
+    const isReferredUser = Boolean(!incomingRefRes.error && incomingRefRes.data?.id);
 
     if (dbError) {
       console.warn("user_wallets query fallback:", dbError.message);
@@ -232,6 +254,7 @@ export async function GET(request: NextRequest) {
           bank_account_name: metaAccountName,
         },
         isAdmin: isAdminUser(user),
+        isReferredUser,
       });
     }
 
@@ -249,6 +272,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         wallet: { ...initialWallet, locked_balance: 0 },
         isAdmin: isAdminUser(user),
+        isReferredUser,
       });
     }
 
@@ -263,7 +287,7 @@ export async function GET(request: NextRequest) {
       bank_account_name: wallet.bank_account_name || metaAccountName,
     };
 
-    return NextResponse.json({ wallet: mergedWallet, isAdmin: isAdminUser(user) });
+    return NextResponse.json({ wallet: mergedWallet, isAdmin: isAdminUser(user), isReferredUser });
   } catch (err: unknown) {
     return handleApiError(err, "Không thể tải dữ liệu ví.");
   }

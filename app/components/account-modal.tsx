@@ -186,17 +186,21 @@ function cleanUserNote(note?: string | null, status?: string): string | null {
 export default function AccountModal({
   user,
   initialBalance,
+  initialTab = "orders",
+  isReferredUser = null,
   onClose,
   onSignOut,
   onNotify,
 }: {
   user: User;
   initialBalance?: number;
+  initialTab?: "orders" | "referral" | "withdraw";
+  isReferredUser?: boolean | null;
   onClose: () => void;
   onSignOut: () => void;
   onNotify: (msg: string) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<"orders" | "referral" | "withdraw">("orders");
+  const [activeTab, setActiveTab] = useState<"orders" | "referral" | "withdraw">(initialTab);
   const [wallet, setWallet] = useState<WalletData>(() => {
     let savedBank = { bank_name: "", bank_account_no: "", bank_account_name: "" };
     const savedStats = {
@@ -785,6 +789,23 @@ export default function AccountModal({
       ? referral.lockedBalance
       : Number(wallet.locked_balance || 0);
   const showLockedStat = effectiveLockedBalance > 0;
+  const knownInvitedUser = referral ? Boolean(referral.incoming) : isReferredUser === true;
+  const knownOrganicUser = referral ? !referral.incoming : isReferredUser === false;
+  const referralTabBadge = knownInvitedUser
+    ? effectiveLockedBalance > 0
+      ? {
+          text: `+${Math.round(effectiveLockedBalance / 1000)}k`,
+          tone: "amber" as const,
+        }
+      : null
+    : knownOrganicUser &&
+        (referral?.settings?.enabled ?? true) &&
+        (referral?.settings?.referrerCommissionSharePercent ?? 5) > 0
+      ? {
+          text: `+${referral?.settings?.referrerCommissionSharePercent ?? 5}%`,
+          tone: "orange" as const,
+        }
+      : null;
   const statusLabel = (status: string) =>
     status === "completed"
       ? "Đã hoàn tất"
@@ -882,7 +903,17 @@ export default function AccountModal({
           const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
           if (next >= 0) { event.preventDefault(); switchTab(tabs[next].key); document.getElementById(`${tabId}-${tabs[next].key}`)?.focus(); }
         }}>
-          {tabs.map(({key, label, Icon}) => <button key={key} type="button" role="tab" id={`${tabId}-${key}`} aria-controls={`${tabId}-panel`} aria-selected={activeTab === key} tabIndex={activeTab === key ? 0 : -1} className={activeTab === key ? s.active : ""} onClick={() => switchTab(key)}><Icon size={20} /><span>{label}</span></button>)}
+          {tabs.map(({key, label, Icon}) => (
+            <button key={key} type="button" role="tab" id={`${tabId}-${key}`} aria-controls={`${tabId}-panel`} aria-selected={activeTab === key} tabIndex={activeTab === key ? 0 : -1} className={activeTab === key ? s.active : ""} onClick={() => switchTab(key)}>
+              <Icon size={20} />
+              <span>{label}</span>
+              {key === "referral" && referralTabBadge && (
+                <span className={`${s.tabBadge} ${referralTabBadge.tone === "amber" ? s.tabBadgeAmber : ""}`}>
+                  {referralTabBadge.text}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
         <div className={s.content} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${activeTab}`} tabIndex={0}>
           {(loadErrors.wallet || loadErrors[activeTab]) && <div className={s.error} role="alert"><Info size={18} /><span>Tải dữ liệu chưa thành công. Vui lòng thử lại.</span><button type="button" onClick={() => { setLoading({ wallet: true, orders: true, history: true }); setLoadErrors({}); setRefreshKey(key => key + 1); }}>Thử lại</button></div>}
@@ -942,21 +973,37 @@ export default function AccountModal({
             )}
           </>}
           {activeTab === "referral" && (() => {
-            const referrerSharePct = referral?.settings?.referrerCommissionSharePercent ?? 5;
-            const referrerReward = referral?.settings?.referrerReward ?? 0;
+            if (referralLoading && !referral) {
+              return <p className={s.loading} role="status">Đang tải thông tin giới thiệu…</p>;
+            }
+            if (!referral) {
+              return (
+                <div className={s.error} role="alert">
+                  <Info size={18} />
+                  <span>Tải thông tin giới thiệu chưa thành công. Vui lòng thử lại.</span>
+                  <button type="button" onClick={() => setRefreshKey((k) => k + 1)}>
+                    Thử lại
+                  </button>
+                </div>
+              );
+            }
+
+            const incoming = referral.incoming ?? null;
+            const isInvitedUser = Boolean(incoming);
+            const referrerSharePct = isInvitedUser
+              ? 0
+              : referral?.settings?.referrerCommissionSharePercent ?? 5;
+            const referrerReward = isInvitedUser ? 0 : referral?.settings?.referrerReward ?? 0;
             const refereeReward = referral?.settings?.refereeReward ?? 20000;
-            const referrerMin = referral?.settings?.referrerMinQualifyingCashback ?? 0;
+            const referrerMin = isInvitedUser ? 0 : referral?.settings?.referrerMinQualifyingCashback ?? 0;
             const refereeMin = referral?.settings?.refereeMinQualifyingCashback ?? 100000;
             const expiryDays = referral?.settings?.expiryDays ?? 90;
             const outgoing = referral?.outgoing ?? [];
-            const incoming = referral?.incoming ?? null;
             const totalCommPending = referral?.totalCommissionPending ?? 0;
             const totalCommCompleted = referral?.totalCommissionCompleted ?? 0;
-            const hasReferralActivity = Boolean(
+            const hasOutgoingActivity = Boolean(
               referral &&
                 (referral.totalInvited > 0 ||
-                  incoming ||
-                  effectiveLockedBalance > 0 ||
                   referral.totalUnlockedBonus > 0 ||
                   totalCommPending > 0 ||
                   totalCommCompleted > 0)
@@ -967,80 +1014,295 @@ export default function AccountModal({
             const hasActiveOutgoingFixed = outgoing.some(
               (i) =>
                 (i.status === "locked" || i.status === "review_pending") &&
+                i.rewardAmount > 0 &&
                 i.referrerTarget > 0
             );
-            const showOwnProgress = isIncomingActive || hasActiveOutgoingFixed;
-            const ownTarget = isIncomingActive
-              ? incoming?.refereeTarget ?? refereeMin
-              : referrerMin;
             const ownCurrent = referral?.ownQualifyingCashback ?? 0;
-            const ownPct = ownTarget > 0 ? Math.min(100, Math.round((ownCurrent / ownTarget) * 100)) : 100;
-            const ownDone = ownCurrent >= ownTarget;
+
+            const renderLinkBox = () => (
+              <div className={s.refLinkBox}>
+                <input
+                  type="text"
+                  readOnly
+                  value={refLink}
+                  aria-label="Link giới thiệu của bạn"
+                  className={s.refLinkInput}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+                <div className={s.refLinkActions}>
+                  <button
+                    type="button"
+                    className={`${s.refBtnPrimary} ${copiedTarget === "link" ? s.refBtnCopied : ""}`}
+                    onClick={copyRefLink}
+                  >
+                    {copiedTarget === "link" ? (
+                      <>
+                        <CheckCircle size={15} weight="bold" /> Đã sao chép
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={15} weight="bold" /> Sao chép
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className={`${s.refBtnSecondary} ${copiedTarget === "share" ? s.refBtnSecondaryCopied : ""}`}
+                    onClick={shareRefLink}
+                  >
+                    {copiedTarget === "share" ? (
+                      <>
+                        <CheckCircle size={15} weight="bold" /> Đã sao chép
+                      </>
+                    ) : (
+                      <>
+                        <ShareNetwork size={15} weight="bold" /> Chia sẻ
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+
+            // =================================================================
+            // MÀN HÌNH DÀNH RIÊNG CHO USER B (NGƯỜI ĐƯỢC MỜI):
+            // Chỉ hiển thị quyền lợi quà chào mừng 20k của B — tuyệt đối không
+            // đề cập tỷ lệ % hoa hồng của người giới thiệu.
+            // =================================================================
+            if (isInvitedUser && incoming) {
+              const incomingReward = incoming.rewardAmount;
+              const incomingTarget = incoming.refereeTarget > 0 ? incoming.refereeTarget : refereeMin;
+              const incomingCurrent = incoming.refereeQualifying;
+              const incomingPct =
+                incomingTarget > 0
+                  ? Math.min(100, Math.round((incomingCurrent / incomingTarget) * 100))
+                  : 100;
+              const incomingDone = incomingCurrent >= incomingTarget;
+
+              const welcomeTitle =
+                incoming.status === "unlocked"
+                  ? `Đã mở khóa ${formatVnd(incomingReward)} quà chào mừng`
+                  : incoming.status === "review_pending"
+                    ? `Quà chào mừng ${formatVnd(incomingReward)} đang chờ duyệt`
+                    : incoming.status === "expired"
+                      ? `Quà chào mừng ${formatVnd(incomingReward)} đã hết hạn`
+                      : incoming.status === "revoked"
+                        ? "Quà chào mừng không đủ điều kiện"
+                        : `Quà chào mừng ${formatVnd(incomingReward)} của bạn`;
+
+              const welcomeSubtitle =
+                incoming.status === "unlocked"
+                  ? `Chúc mừng! Khoản thưởng ${formatVnd(incomingReward)} đã được cộng vào số dư Có thể rút của bạn.`
+                  : incoming.status === "review_pending"
+                    ? `Bạn đã đạt mốc ${formatVnd(incomingTarget)}! Khoản thưởng ${formatVnd(incomingReward)} đang được hệ thống kiểm tra và sẽ mở khóa sớm.`
+                    : incoming.status === "expired"
+                      ? `Ưu đãi chào mừng ${formatVnd(incomingReward)} đã quá thời hạn ${expiryDays} ngày kể từ khi đăng ký.`
+                      : incoming.status === "revoked"
+                        ? "Lượt ưu đãi chào mừng này không đáp ứng điều kiện của chương trình."
+                        : `Tích lũy đủ ${formatVnd(incomingTarget)} tiền hoàn đã duyệt trong ${expiryDays} ngày kể từ khi đăng ký để tự động mở khóa ${formatVnd(incomingReward)} sang số dư Có thể rút (tính cả số tiền bạn đã rút từ đơn hàng).`;
+
+              return (
+                <div>
+                  <h3 className={s.sectionTitle}>{welcomeTitle}</h3>
+                  <p className={s.refSub}>{welcomeSubtitle}</p>
+
+                  {claimRefSuccess && (
+                    <p className={s.refSuccessText} role="status">
+                      <CheckCircle size={15} weight="bold" /> {claimRefSuccess}
+                    </p>
+                  )}
+
+                  <article className={s.refWelcomeCard}>
+                    <div className={s.recordBody}>
+                      <div className={s.recordLeft}>
+                        <h4 className={s.productTitle}>Thưởng thành viên mới</h4>
+                        <div className={s.recordMeta}>
+                          <span>Được mời bởi {incoming.referrerLabel}</span>
+                          <span className={s.dot}>·</span>
+                          <span>
+                            {incoming.status === "unlocked"
+                              ? `Mở khóa ${formatDateShort(incoming.unlockedAt || incoming.createdAt)}`
+                              : incoming.status === "locked"
+                                ? `Còn ${daysRemaining(incoming.expiresAt)} ngày`
+                                : formatDateShort(incoming.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className={s.recordRight}>
+                        <span className={s.cashbackAmount}>+{formatVnd(incomingReward)}</span>
+                        <span className={s.status} data-status={incoming.status}>
+                          {referralStatusLabel(incoming.status)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {isIncomingActive && incomingTarget > 0 && (
+                      <div className={s.refWelcomeProgress}>
+                        <div className={s.refProgressHead}>
+                          <span>Tiến độ mở khóa {formatVnd(incomingReward)}</span>
+                          <strong className={incomingDone ? s.refDone : s.refPending}>
+                            {incomingDone
+                              ? "✓ Đã đạt mốc"
+                              : `${formatVnd(incomingCurrent)} / ${formatVnd(incomingTarget)}`}
+                          </strong>
+                        </div>
+                        <div className={s.refProgressBar}>
+                          <div
+                            className={`${s.refProgressFill} ${incomingDone ? s.refProgressFillDone : ""}`}
+                            style={{ width: `${incomingPct}%` }}
+                          />
+                        </div>
+                        {incoming.status === "locked" && (
+                          <div className={s.refWelcomeFoot}>
+                            <span>
+                              Còn thiếu{" "}
+                              <strong>{formatVnd(Math.max(0, incomingTarget - incomingCurrent))}</strong> tiền hoàn đã duyệt
+                            </span>
+                            <span>Hạn {formatDateShort(incoming.expiresAt)}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+
+                  <div className={s.refDivider} />
+
+                  <h4 className={s.refSecondaryTitle}>
+                    Tặng bạn bè {formatVnd(refereeReward)} quà chào mừng
+                  </h4>
+                  <p className={s.refSub}>
+                    Chia sẻ link bên dưới để tặng bạn bè mới {formatVnd(refereeReward)} vào số dư Đang khóa khi đăng ký DealHoàn.
+                  </p>
+                  {renderLinkBox()}
+
+                  {outgoing.length > 0 && (
+                    <>
+                      <h4 className={s.refSectionHead}>
+                        <span>Bạn bè đã mời ({outgoing.length})</span>
+                      </h4>
+                      <div className={s.list}>
+                        {outgoing.map((item) => {
+                          const earnedTotal =
+                            (item.earnedCommissionCompleted || 0) + (item.earnedCommissionPending || 0);
+                          return (
+                            <article className={s.record} key={item.id}>
+                              <div className={s.recordBody}>
+                                <div className={s.recordLeft}>
+                                  <h4 className={s.productTitle}>{item.refereeLabel}</h4>
+                                  <div className={s.recordMeta}>
+                                    <span>{formatDateShort(item.createdAt)}</span>
+                                    <span className={s.dot}>·</span>
+                                    <span>
+                                      {item.status === "revoked"
+                                        ? "Đã thu hồi"
+                                        : earnedTotal > 0
+                                          ? "Thưởng giới thiệu"
+                                          : "Đã tham gia DealHoàn"}
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className={s.recordRight}>
+                                  {earnedTotal > 0 && (
+                                    <span className={s.cashbackAmount}>+{formatVnd(earnedTotal)}</span>
+                                  )}
+                                  <span
+                                    className={s.status}
+                                    data-status={
+                                      item.status === "revoked"
+                                        ? "revoked"
+                                        : earnedTotal > 0 && item.earnedCommissionCompleted > 0
+                                          ? "unlocked"
+                                          : item.earnedCommissionPending > 0
+                                            ? "pending"
+                                            : "unlocked"
+                                    }
+                                  >
+                                    {item.status === "revoked"
+                                      ? "Đã thu hồi"
+                                      : item.earnedCommissionPending > 0 && item.earnedCommissionCompleted === 0
+                                        ? "Chờ duyệt"
+                                        : "Đang hoạt động"}
+                                  </span>
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            }
+
+            // =================================================================
+            // MÀN HÌNH DÀNH RIÊNG CHO USER A (NGƯỜI GIỚI THIỆU / USER THƯỜNG):
+            // Hiển thị rõ cơ chế nhận 5% hoa hồng trọn đời + danh sách bạn bè &
+            // hoa hồng chờ duyệt / đã nhận của chính User A.
+            // =================================================================
+            const ownPct =
+              referrerMin > 0 ? Math.min(100, Math.round((ownCurrent / referrerMin) * 100)) : 100;
+            const ownDone = ownCurrent >= referrerMin;
+
+            const formatFriendCommissionMeta = (item: (typeof outgoing)[number]) => {
+              if (item.status === "revoked") return "Đã thu hồi";
+              if (item.earnedOrderCount > 0) {
+                const parts: string[] = [`${item.earnedOrderCount} đơn`];
+                if (item.earnedCommissionCompleted > 0) {
+                  parts.push(`${formatVnd(item.earnedCommissionCompleted)} khả dụng`);
+                }
+                if (item.earnedCommissionPending > 0) {
+                  parts.push(`${formatVnd(item.earnedCommissionPending)} chờ duyệt`);
+                }
+                return parts.join(" · ");
+              }
+              if (referrerSharePct > 0) return `Nhận ${referrerSharePct}% trọn đời`;
+              if (item.status === "unlocked") {
+                return `Mở khóa ${formatDateShort(item.unlockedAt || item.createdAt)}`;
+              }
+              return `Còn ${daysRemaining(item.expiresAt)} ngày`;
+            };
 
             return (
               <div>
                 {referral && !referral.settings.enabled && (
                   <div className={s.orderNotice} role="status">
                     <Info size={16} weight="bold" />
-                    <span>Chương trình tạm dừng nhận lượt mới. Thưởng trước đó vẫn giữ nguyên.</span>
+                    <span>Chương trình tạm dừng nhận lượt mới. Quyền lợi trước đó vẫn giữ nguyên.</span>
                   </div>
                 )}
 
                 <h3 className={s.sectionTitle}>
                   {referrerSharePct > 0
-                    ? `Mời bạn bè, nhận ${referrerSharePct}% trọn đời`
+                    ? `Mời bạn bè, nhận ${referrerSharePct}% hoa hồng trọn đời`
                     : `Mời bạn bè, nhận ${formatVnd(referrerReward)}`}
                 </h3>
                 <p className={s.refSub}>
                   {referrerSharePct > 0
-                    ? `Bạn nhận ${referrerSharePct}% tiền hoàn trên mọi đơn của bạn bè (trọn đời). Bạn bè nhận ${formatVnd(refereeReward)} đang khóa, mở khóa khi tích lũy đủ ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
+                    ? `Nhận ${referrerSharePct}% hoa hồng thưởng trên mỗi đơn hoàn tiền thành công của bạn bè (trọn đời, không giới hạn). Bạn bè mới nhận ngay ${formatVnd(refereeReward)} quà chào mừng.`
                     : referrerReward === refereeReward && referrerMin === refereeMin
                       ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
                       : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
                 </p>
 
-                <div className={s.refLinkBox}>
-                  <input
-                    type="text"
-                    readOnly
-                    value={refLink}
-                    aria-label="Link giới thiệu của bạn"
-                    className={s.refLinkInput}
-                    onFocus={(e) => e.currentTarget.select()}
-                  />
-                  <div className={s.refLinkActions}>
-                    <button
-                      type="button"
-                      className={`${s.refBtnPrimary} ${copiedTarget === "link" ? s.refBtnCopied : ""}`}
-                      onClick={copyRefLink}
-                    >
-                      {copiedTarget === "link" ? (
-                        <>
-                          <CheckCircle size={15} weight="bold" /> Đã sao chép
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={15} weight="bold" /> Sao chép
-                        </>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      className={`${s.refBtnSecondary} ${copiedTarget === "share" ? s.refBtnSecondaryCopied : ""}`}
-                      onClick={shareRefLink}
-                    >
-                      {copiedTarget === "share" ? (
-                        <>
-                          <CheckCircle size={15} weight="bold" /> Đã sao chép
-                        </>
-                      ) : (
-                        <>
-                          <ShareNetwork size={15} weight="bold" /> Chia sẻ
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
+                {referrerSharePct > 0 && (
+                  <ol className={s.refSteps} aria-label="Cách nhận hoa hồng giới thiệu">
+                    <li>
+                      <b>1</b>
+                      <span>Gửi link mời cho bạn bè chưa có tài khoản DealHoàn</span>
+                    </li>
+                    <li>
+                      <b>2</b>
+                      <span>Bạn bè đăng ký nhận {formatVnd(refereeReward)} & mua sắm hoàn tiền</span>
+                    </li>
+                    <li>
+                      <b>3</b>
+                      <span>Bạn tự động nhận {referrerSharePct}% hoa hồng trọn đời vào ví</span>
+                    </li>
+                  </ol>
+                )}
+
+                {renderLinkBox()}
 
                 {claimRefSuccess && (
                   <p className={s.refSuccessText} role="status">
@@ -1060,7 +1322,7 @@ export default function AccountModal({
                           setManualRefInput(e.target.value);
                           setClaimRefError("");
                         }}
-                        placeholder="Có mã giới thiệu? Nhập tại đây (VD: F773C1C7)"
+                        placeholder={`Có mã giới thiệu? Nhập để nhận ${formatVnd(refereeReward)}`}
                         disabled={claimingRef}
                       />
                       <button type="submit" className={s.refBtnSecondary} disabled={claimingRef}>
@@ -1071,24 +1333,22 @@ export default function AccountModal({
                   </form>
                 )}
 
-                {hasReferralActivity && (
+                {hasOutgoingActivity && (
                   <div className={s.refSummaryStrip}>
                     <div>
                       <span>Đã mời</span>
                       <strong>{referral?.totalInvited ?? 0}</strong>
                     </div>
-                    <div className={effectiveLockedBalance > 0 || totalCommPending > 0 ? s.amber : ""}>
-                      <span>{effectiveLockedBalance > 0 ? "Đang khóa" : "HH chờ duyệt"}</span>
-                      <strong>
-                        {formatVnd(effectiveLockedBalance > 0 ? effectiveLockedBalance : totalCommPending)}
-                      </strong>
+                    <div className={totalCommPending > 0 ? s.amber : ""}>
+                      <span>HH chờ duyệt</span>
+                      <strong>{formatVnd(totalCommPending)}</strong>
                     </div>
                     <div
                       className={
                         totalCommCompleted + (referral?.totalUnlockedBonus ?? 0) > 0 ? s.green : ""
                       }
                     >
-                      <span>{referrerSharePct > 0 ? "Đã nhận GT" : "Đã mở khóa"}</span>
+                      <span>{referrerSharePct > 0 ? "HH đã nhận" : "Đã mở khóa"}</span>
                       <strong>
                         {formatVnd(totalCommCompleted + (referral?.totalUnlockedBonus ?? 0))}
                       </strong>
@@ -1096,12 +1356,12 @@ export default function AccountModal({
                   </div>
                 )}
 
-                {showOwnProgress && ownTarget > 0 && (
+                {hasActiveOutgoingFixed && referrerMin > 0 && (
                   <div className={s.refProgressCard}>
                     <div className={s.refProgressHead}>
-                      <span>Mốc mở khóa {formatVnd(incoming?.rewardAmount ?? refereeReward)} của bạn</span>
+                      <span>Mốc mở khóa thưởng giới thiệu của bạn</span>
                       <strong className={ownDone ? s.refDone : s.refPending}>
-                        {ownDone ? "✓ Đã đạt" : `${formatVnd(ownCurrent)} / ${formatVnd(ownTarget)}`}
+                        {ownDone ? "✓ Đã đạt" : `${formatVnd(ownCurrent)} / ${formatVnd(referrerMin)}`}
                       </strong>
                     </div>
                     <div className={s.refProgressBar}>
@@ -1113,91 +1373,16 @@ export default function AccountModal({
                   </div>
                 )}
 
-                {incoming && (
-                  <>
-                    <h4 className={s.refSectionHead}>
-                      <span>Được mời bởi</span>
-                      <span className={s.status} data-status={incoming.status}>
-                        {referralStatusLabel(incoming.status)}
-                      </span>
-                    </h4>
-                    <article className={s.record}>
-                      <div className={s.recordBody}>
-                        <div className={s.recordLeft}>
-                          <h4 className={s.productTitle}>{incoming.referrerLabel}</h4>
-                          <div className={s.recordMeta}>
-                            <span>
-                              {incoming.status === "unlocked"
-                                ? `Mở khóa ${formatDateShort(incoming.unlockedAt || incoming.createdAt)}`
-                                : incoming.status === "locked"
-                                ? `Còn ${daysRemaining(incoming.expiresAt)} ngày`
-                                : formatDateShort(incoming.createdAt)}
-                            </span>
-                          </div>
-                        </div>
-                        <div className={s.recordRight}>
-                          <span className={s.cashbackAmount}>+{formatVnd(incoming.rewardAmount)}</span>
-                        </div>
-                      </div>
-                      {isIncomingActive && (
-                        <div className={s.refItemMeta}>
-                          <div className={s.refMiniProgressRow}>
-                            <span>Bạn</span>
-                            <div className={s.refProgressBar}>
-                              <div
-                                className={`${s.refProgressFill} ${
-                                  incoming.refereeQualifying >= incoming.refereeTarget ? s.refProgressFillDone : ""
-                                }`}
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    incoming.refereeTarget > 0
-                                      ? Math.round((incoming.refereeQualifying / incoming.refereeTarget) * 100)
-                                      : 100
-                                  )}%`,
-                                }}
-                              />
-                            </div>
-                            <span>
-                              {formatVnd(incoming.refereeQualifying)} / {formatVnd(incoming.refereeTarget)}
-                            </span>
-                          </div>
-                          {incoming.referrerTarget > 0 && (
-                            <div className={s.refMiniProgressRow}>
-                              <span>Người mời</span>
-                              <div className={s.refProgressBar}>
-                                <div
-                                  className={`${s.refProgressFill} ${
-                                    incoming.referrerQualifying >= incoming.referrerTarget ? s.refProgressFillDone : ""
-                                  }`}
-                                  style={{
-                                    width: `${Math.min(
-                                      100,
-                                      Math.round((incoming.referrerQualifying / incoming.referrerTarget) * 100)
-                                    )}%`,
-                                  }}
-                                />
-                              </div>
-                              <span>
-                                {formatVnd(incoming.referrerQualifying)} / {formatVnd(incoming.referrerTarget)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </article>
-                  </>
-                )}
-
-                {referralLoading && !referral ? (
-                  <p className={s.loading} role="status">Đang tải…</p>
-                ) : outgoing.length === 0 ? (
-                  !incoming && (
-                    <div className={s.empty}>
-                      <span className={s.emptyIcon}><Gift size={36} weight="light" /></span>
-                      <h3>Chưa có bạn bè nào</h3>
-                    </div>
-                  )
+                {outgoing.length === 0 ? (
+                  <div className={s.empty}>
+                    <span className={s.emptyIcon}><Gift size={36} weight="light" /></span>
+                    <h3>Chưa có bạn bè nào</h3>
+                    {referrerSharePct > 0 && (
+                      <p>
+                        Gửi link phía trên cho bạn bè để nhận {referrerSharePct}% hoa hồng trọn đời trên mỗi đơn hoàn tiền thành công.
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <>
                     <h4 className={s.refSectionHead}>
@@ -1206,6 +1391,7 @@ export default function AccountModal({
                     <div className={s.list}>
                       {outgoing.map((item) => {
                         const isItemActive = item.status === "locked" || item.status === "review_pending";
+                        const showLegacyProgress = isItemActive && item.rewardAmount > 0 && item.refereeTarget > 0;
                         const bDone = item.refereeQualifying >= item.refereeTarget;
                         const bPct =
                           item.refereeTarget > 0
@@ -1221,17 +1407,7 @@ export default function AccountModal({
                                 <div className={s.recordMeta}>
                                   <span>{formatDateShort(item.createdAt)}</span>
                                   <span className={s.dot}>·</span>
-                                  <span>
-                                    {item.status === "revoked"
-                                      ? "Đã thu hồi"
-                                      : item.earnedOrderCount > 0
-                                        ? `${item.earnedOrderCount} đơn (${formatVnd(item.earnedCommissionCompleted)} khả dụng)`
-                                        : referrerSharePct > 0
-                                          ? `Nhận ${referrerSharePct}% trọn đời`
-                                          : item.status === "unlocked"
-                                            ? `Mở khóa ${formatDateShort(item.unlockedAt || item.createdAt)}`
-                                            : `Còn ${daysRemaining(item.expiresAt)} ngày`}
-                                  </span>
+                                  <span>{formatFriendCommissionMeta(item)}</span>
                                 </div>
                               </div>
                               <div className={s.recordRight}>
@@ -1249,7 +1425,11 @@ export default function AccountModal({
                                       ? "revoked"
                                       : earnedTotal > 0 && item.earnedCommissionCompleted > 0
                                         ? "unlocked"
-                                        : item.status
+                                        : item.earnedCommissionPending > 0
+                                          ? "pending"
+                                          : referrerSharePct > 0 && item.rewardAmount === 0
+                                            ? "unlocked"
+                                            : item.status
                                   }
                                 >
                                   {item.status === "revoked"
@@ -1262,7 +1442,7 @@ export default function AccountModal({
                                 </span>
                               </div>
                             </div>
-                            {isItemActive && item.refereeTarget > 0 && (
+                            {showLegacyProgress && (
                               <div className={s.refItemMeta}>
                                 <div className={s.refMiniProgressRow}>
                                   <span>Mốc thưởng bạn bè</span>

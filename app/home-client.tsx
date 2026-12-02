@@ -6,6 +6,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGl
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { GiftIcon } from "@phosphor-icons/react/dist/csr/Gift";
 import HomeDiscovery from "./components/home-discovery";
 import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cashback-hero";
 import TopToast, { type ToastData } from "./components/top-toast";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/deals/affiliate";
 import { cashbackFor } from "@/lib/deals/score";
 import { type CalculatedProduct } from "@/lib/deals/resolve";
+import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
 
 /**
  * Tabs over "Deal hot hôm nay". Every sort is backed by a field the marketplace
@@ -330,13 +332,24 @@ export default function HomeClient({
   const isUserAdmin = Boolean(user?.app_metadata?.role === "admin" || isServerAdmin);
   const [authPending, setAuthPending] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
   const [userBalance, setUserBalance] = useState<number | null>(null);
+  const [userLockedBalance, setUserLockedBalance] = useState<number>(0);
+  const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
+  const openAccountDialog = (tab: "orders" | "referral" | "withdraw" = "orders") => {
+    setAccountInitialTab(tab);
+    setAccountOpen(true);
+  };
   const fetchUserBalance = () => {
-    fetch("/api/wallet")
+    fetch("/api/wallet", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.wallet && typeof data.wallet.balance === "number") {
           setUserBalance(data.wallet.balance);
+          setUserLockedBalance(Number(data.wallet.locked_balance ?? 0));
+        }
+        if (typeof data?.isReferredUser === "boolean") {
+          setIsReferredUser(data.isReferredUser);
         }
         if (data?.isAdmin) {
           setIsServerAdmin(true);
@@ -348,19 +361,30 @@ export default function HomeClient({
   useEffect(() => {
     if (!user) return;
     let mounted = true;
-    fetch("/api/wallet")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data?.wallet && typeof data.wallet.balance === "number") {
-          setUserBalance(data.wallet.balance);
-        }
-        if (mounted && data?.isAdmin) {
-          setIsServerAdmin(true);
-        }
-      })
-      .catch(() => {});
+    const loadWallet = () => {
+      fetch("/api/wallet", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!mounted) return;
+          if (data?.wallet && typeof data.wallet.balance === "number") {
+            setUserBalance(data.wallet.balance);
+            setUserLockedBalance(Number(data.wallet.locked_balance ?? 0));
+          }
+          if (typeof data?.isReferredUser === "boolean") {
+            setIsReferredUser(data.isReferredUser);
+          }
+          if (data?.isAdmin) {
+            setIsServerAdmin(true);
+          }
+        })
+        .catch(() => {});
+    };
+    loadWallet();
+    const onReferralUpdated = () => loadWallet();
+    window.addEventListener("dealhoan:referral-updated", onReferralUpdated);
     return () => {
       mounted = false;
+      window.removeEventListener("dealhoan:referral-updated", onReferralUpdated);
     };
   }, [user]);
 
@@ -515,6 +539,8 @@ export default function HomeClient({
     if (!supabase) {
       setUser(null);
       setUserBalance(null);
+      setUserLockedBalance(0);
+      setIsReferredUser(null);
       notify("Đã đăng xuất Demo");
       return;
     }
@@ -525,6 +551,8 @@ export default function HomeClient({
     if (error) return notify("Lỗi đăng xuất, vui lòng thử lại");
     setUser(null);
     setUserBalance(null);
+    setUserLockedBalance(0);
+    setIsReferredUser(null);
     notify("Đã đăng xuất");
   };
   useEffect(() => {
@@ -914,10 +942,34 @@ export default function HomeClient({
                     <span>Quản trị</span>
                   </Link>
                 )}
+                {isReferredUser === false && !getPendingRefCode() && (
+                  <button
+                    type="button"
+                    className="header-ref-btn"
+                    onClick={() => openAccountDialog("referral")}
+                    title="Mời bạn bè nhận 5% hoa hồng trọn đời"
+                  >
+                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
+                    <span className="header-ref-full">Mời bạn · 5%</span>
+                    <span className="header-ref-short">+5%</span>
+                  </button>
+                )}
+                {isReferredUser === true && userLockedBalance > 0 && (
+                  <button
+                    type="button"
+                    className="header-ref-btn header-ref-bonus"
+                    onClick={() => openAccountDialog("referral")}
+                    title="Xem tiến độ mở khóa quà chào mừng"
+                  >
+                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
+                    <span className="header-ref-full">Quà {formatHeaderBalance(userLockedBalance)}</span>
+                    <span className="header-ref-short">{formatHeaderBalance(userLockedBalance)}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="account-wallet-btn"
-                  onClick={() => setAccountOpen(true)}
+                  onClick={() => openAccountDialog("orders")}
                   title="Mở ví hoàn tiền & rút tiền"
                 >
                   <span className="account-avatar">
@@ -1448,7 +1500,7 @@ export default function HomeClient({
           pasteActionRef.current?.focus({ preventScroll: true });
         }}
         onAccount={() => {
-          if (user) setAccountOpen(true);
+          if (user) openAccountDialog("orders");
           else void signInWithGoogle();
         }}
       />
@@ -1519,9 +1571,11 @@ export default function HomeClient({
       )}
       {accountOpen && user && (
         <AccountModal
-          key={user.id}
+          key={`${user.id}-${accountInitialTab}`}
           user={user}
           initialBalance={userBalance ?? undefined}
+          initialTab={accountInitialTab}
+          isReferredUser={isReferredUser}
           onClose={() => {
             setAccountOpen(false);
             fetchUserBalance();

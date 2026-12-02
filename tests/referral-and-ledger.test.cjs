@@ -260,6 +260,23 @@ test("PostgreSQL Referral v2 + Immutable Ledger: 5% lifetime split from B's pool
     let refStatusB = (await db.query("select status from public.user_referrals where referee_id = $1", [USER_B])).rows[0].status;
     assert.equal(refStatusB, "locked", "B mới đạt 47.500đ < 100.000đ nên thưởng 20k vẫn phải đang khóa");
 
+    // Bảo mật vai trò (User nào biết user đó): Sổ cái của B không lộ hoa hồng 5% của A & policy RLS chỉ cho referrer đọc referral_order_commissions
+    const bLedgerMeta = (
+      await db.query(
+        "select metadata from public.wallet_ledger where user_id = $1 and reference_id = 'Shopee:ORD_B_1' order by seq desc limit 1",
+        [USER_B]
+      )
+    ).rows[0]?.metadata;
+    assert.equal(bLedgerMeta?.referral_commission_amount, undefined);
+    assert.equal(bLedgerMeta?.total_order_cashback, undefined);
+    const commPolicyQual = (
+      await db.query(
+        "select qual from pg_policies where schemaname = 'public' and tablename = 'referral_order_commissions' and policyname = 'Users can view own referral commissions'"
+      )
+    ).rows[0]?.qual || "";
+    assert.match(commPolicyQual, /referrer_id/);
+    assert.doesNotMatch(commPolicyQual, /referee_id/);
+
     // Kiểm tra đơn pending bị hủy (rejected): cả 5% của A và 95% của B đều thu hồi sạch về 0đ
     await db.query("select public.record_cashback_order($1::jsonb)", [
       JSON.stringify({

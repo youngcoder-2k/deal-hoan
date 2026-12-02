@@ -294,7 +294,7 @@ grant all on public.referral_order_commissions to service_role;
 drop policy if exists "Users can view own referral commissions" on public.referral_order_commissions;
 create policy "Users can view own referral commissions"
   on public.referral_order_commissions for select to authenticated
-  using ((select auth.uid()) = referrer_id or (select auth.uid()) = referee_id);
+  using ((select auth.uid()) = referrer_id);
 
 -- ============================================================================
 -- 6. Hàm nội bộ ghi 1 dòng vào Sổ cái (append_wallet_ledger)
@@ -1713,8 +1713,6 @@ begin
         'order_value', saved.order_value,
         'commission_amount', commission,
         'cashback_amount', cashback,
-        'total_order_cashback', v_total_pool,
-        'referral_commission_amount', v_new_ref_comm,
         'cashback_rate', saved.cashback_rate
       )
     );

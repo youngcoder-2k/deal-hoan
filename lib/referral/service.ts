@@ -404,7 +404,17 @@ export async function getUserReferralSummary(
   const incomingRow = rows.find((r) => r.referee_id === userId) || null;
   const outgoingRows = rows.filter((r) => r.referrer_id === userId);
 
-  // Gom toàn bộ counterparty IDs để lấy tên ẩn danh + tiến độ 50k của họ (chạy theo lô 10 để không làm quá tải Supabase)
+  // Gom toàn bộ counterparty IDs để lấy tên ẩn danh (+ tiến độ khi có thưởng cố định legacy)
+  const needsCounterpartyQualifying = new Set<string>();
+  if (incomingRow && Number(incomingRow.referrer_min_qualifying ?? 0) > 0) {
+    needsCounterpartyQualifying.add(incomingRow.referrer_id);
+  }
+  for (const row of outgoingRows) {
+    if (Number(row.referrer_reward ?? 0) > 0) {
+      needsCounterpartyQualifying.add(row.referee_id);
+    }
+  }
+
   const otherUserIds = Array.from(
     new Set([
       ...(incomingRow ? [incomingRow.referrer_id] : []),
@@ -423,7 +433,7 @@ export async function getUserReferralSummary(
         try {
           const [uRes, qual] = await Promise.all([
             db.auth.admin.getUserById(uid).catch(() => ({ data: { user: null } })),
-            getUserQualifyingCashback(uid),
+            needsCounterpartyQualifying.has(uid) ? getUserQualifyingCashback(uid) : Promise.resolve(0),
           ]);
           const u = uRes?.data?.user;
           identityMap.set(
@@ -455,7 +465,10 @@ export async function getUserReferralSummary(
         refereeTarget: Number(
           incomingRow.referee_min_qualifying ?? settings.refereeMinQualifyingCashback
         ),
-        referrerQualifying: qualifyingMap.get(incomingRow.referrer_id) || 0,
+        referrerQualifying:
+          Number(incomingRow.referrer_min_qualifying ?? 0) > 0
+            ? qualifyingMap.get(incomingRow.referrer_id) || 0
+            : 0,
         referrerTarget: Number(
           incomingRow.referrer_min_qualifying ?? settings.referrerMinQualifyingCashback
         ),
@@ -467,6 +480,7 @@ export async function getUserReferralSummary(
 
   const outgoing: UserReferralOutgoingItem[] = outgoingRows.map((row) => {
     const comm = commByReferral.get(row.id) || { pending: 0, completed: 0, count: 0 };
+    const hasLegacyFixedReward = Number(row.referrer_reward ?? 0) > 0;
     return {
       id: row.id,
       refereeId: row.referee_id,
@@ -477,14 +491,14 @@ export async function getUserReferralSummary(
       earnedCommissionPending: comm.pending,
       earnedCommissionCompleted: comm.completed,
       earnedOrderCount: comm.count,
-      refereeQualifying: qualifyingMap.get(row.referee_id) || 0,
-      refereeTarget: Number(
-        row.referee_min_qualifying ?? settings.refereeMinQualifyingCashback
-      ),
-      referrerQualifying: ownQualifying,
-      referrerTarget: Number(
-        row.referrer_min_qualifying ?? settings.referrerMinQualifyingCashback
-      ),
+      refereeQualifying: hasLegacyFixedReward ? qualifyingMap.get(row.referee_id) || 0 : 0,
+      refereeTarget: hasLegacyFixedReward
+        ? Number(row.referee_min_qualifying ?? settings.refereeMinQualifyingCashback)
+        : 0,
+      referrerQualifying: hasLegacyFixedReward ? ownQualifying : 0,
+      referrerTarget: hasLegacyFixedReward
+        ? Number(row.referrer_min_qualifying ?? settings.referrerMinQualifyingCashback)
+        : 0,
       expiresAt: row.expires_at,
       unlockedAt: row.unlocked_at,
       createdAt: row.created_at,
@@ -523,10 +537,20 @@ export async function getUserReferralSummary(
     !Number.isFinite(createdAtMs) ||
     Date.now() - createdAtMs <= settings.maxAccountAgeDays * 24 * 60 * 60 * 1000;
 
+  // User nào biết user đó: ẩn hoàn toàn tỷ lệ % hoa hồng người giới thiệu khỏi payload của User B
+  const visibleSettings = incomingRow
+    ? {
+        ...settings,
+        referrerCommissionSharePercent: 0,
+        referrerReward: 0,
+        referrerMinQualifyingCashback: 0,
+      }
+    : settings;
+
   return {
     refCode,
     refLink,
-    settings,
+    settings: visibleSettings,
     ownQualifyingCashback: ownQualifying,
     lockedBalance,
     totalUnlockedBonus: unlockedFromOutgoing + unlockedFromIncoming,

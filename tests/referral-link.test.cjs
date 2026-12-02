@@ -158,3 +158,156 @@ test("POST /api/deals/resolve shows exact 95% net cashback preview for referred 
     global.fetch = oldFetch;
   }
 });
+
+test("getUserReferralSummary enforces strict role privacy: User B never sees A's 5% share, User A does not see B's 100k milestone progress", async () => {
+  const USER_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const USER_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  const referralRow = {
+    id: "11111111-1111-4111-8111-111111111111",
+    referrer_id: USER_A,
+    referee_id: USER_B,
+    ref_code: "u_aaaaaaaa",
+    status: "locked",
+    referrer_reward: 0,
+    referee_reward: 20000,
+    referrer_min_qualifying: 0,
+    referee_min_qualifying: 100000,
+    fraud_status: "clean",
+    fraud_reasons: [],
+    expires_at: new Date(Date.now() + 80 * 86400 * 1000).toISOString(),
+    unlocked_at: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  const makeMockDb = (targetUserId) => ({
+    rpc: async (fn, params) => {
+      if (fn === "evaluate_referral_unlocks_for_user") {
+        return { data: { unlocked: 0, review_pending: 0, expired: 0 }, error: null };
+      }
+      if (fn === "compute_user_qualifying_cashback") {
+        return { data: params.p_user_id === USER_A ? 250000 : 45000, error: null };
+      }
+      return { data: null, error: null };
+    },
+    auth: {
+      admin: {
+        getUserById: async (uid) => ({
+          data: {
+            user: {
+              id: uid,
+              email: uid === USER_A ? "user.a@gmail.com" : "user.b@gmail.com",
+              created_at: new Date().toISOString(),
+              user_metadata: { full_name: uid === USER_A ? "Tuyến Anh" : "Tiến Dũng" },
+            },
+          },
+          error: null,
+        }),
+      },
+    },
+    from: (table) => {
+      if (table === "user_wallets") {
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  balance: targetUserId === USER_A ? 5000 : 45000,
+                  pending_balance: targetUserId === USER_A ? 2500 : 0,
+                  locked_balance: targetUserId === USER_A ? 0 : 20000,
+                  total_withdrawn: 0,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      }
+      if (table === "user_referrals") {
+        return {
+          select: () => ({
+            or: () => ({
+              order: async () => ({ data: [referralRow], error: null }),
+            }),
+          }),
+        };
+      }
+      if (table === "cashback_orders") {
+        return {
+          select: () => ({
+            eq: async () => ({ count: 1, error: null }),
+          }),
+        };
+      }
+      if (table === "referral_order_commissions") {
+        return {
+          select: () => ({
+            eq: () => ({
+              neq: () => ({
+                limit: async () => ({
+                  data:
+                    targetUserId === USER_A
+                      ? [
+                          {
+                            referral_id: referralRow.id,
+                            referee_id: USER_B,
+                            commission_amount: 2500,
+                            status: "pending",
+                          },
+                        ]
+                      : [],
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+      return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) };
+    },
+  });
+
+  const makeService = (uid) =>
+    loadTs({
+      "@/lib/supabase/service": { getSupabaseServiceClient: () => makeMockDb(uid) },
+      "./config": {
+        getReferralSettings: async () => ({
+          enabled: true,
+          referrerCommissionSharePercent: 5,
+          referrerReward: 0,
+          refereeReward: 20000,
+          referrerMinQualifyingCashback: 0,
+          refereeMinQualifyingCashback: 100000,
+          expiryDays: 90,
+          blockSameDevice: true,
+          blockSameBankAccount: true,
+          flagSameIpHours: 24,
+          maxReferralsPerIp7d: 3,
+          maxAccountAgeDays: 1,
+        }),
+      },
+    })("lib/referral/service.ts");
+
+  // 1. User B: KHÔNG được thấy tỷ lệ 5% của A và KHÔNG thấy tiến độ của A
+  const summaryB = await makeService(USER_B).getUserReferralSummary(USER_B, "https://dealhoan.com");
+  assert.equal(summaryB.settings.referrerCommissionSharePercent, 0);
+  assert.equal(summaryB.settings.referrerReward, 0);
+  assert.equal(summaryB.settings.refereeReward, 20000);
+  assert.ok(summaryB.incoming);
+  assert.equal(summaryB.incoming.rewardAmount, 20000);
+  assert.equal(summaryB.incoming.refereeQualifying, 45000);
+  assert.equal(summaryB.incoming.refereeTarget, 100000);
+  assert.equal(summaryB.incoming.referrerQualifying, 0);
+  assert.equal(summaryB.incoming.referrerTarget, 0);
+
+  // 2. User A: thấy đúng 5% hoa hồng trọn đời + hoa hồng từ đơn của B, KHÔNG thấy tiến độ mốc 100k của B
+  const summaryA = await makeService(USER_A).getUserReferralSummary(USER_A, "https://dealhoan.com");
+  assert.equal(summaryA.settings.referrerCommissionSharePercent, 5);
+  assert.equal(summaryA.incoming, null);
+  assert.equal(summaryA.totalCommissionPending, 2500);
+  assert.equal(summaryA.outgoing.length, 1);
+  assert.equal(summaryA.outgoing[0].earnedCommissionPending, 2500);
+  assert.equal(summaryA.outgoing[0].refereeQualifying, 0);
+  assert.equal(summaryA.outgoing[0].refereeTarget, 0);
+});
