@@ -1277,13 +1277,13 @@ export default function AccountModal({
                     ? `Mời bạn bè, nhận ${referrerSharePct}% hoa hồng trọn đời`
                     : `Mời bạn bè, nhận ${formatVnd(referrerReward)}`}
                 </h3>
-                <p className={s.refSub}>
-                  {referrerSharePct > 0
-                    ? `Nhận ${referrerSharePct}% hoa hồng thưởng trên mỗi đơn hoàn tiền thành công của bạn bè (trọn đời, không giới hạn). Bạn bè mới nhận ngay ${formatVnd(refereeReward)} quà chào mừng.`
-                    : referrerReward === refereeReward && referrerMin === refereeMin
+                {referrerSharePct <= 0 && (
+                  <p className={s.refSub}>
+                    {referrerReward === refereeReward && referrerMin === refereeMin
                       ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
                       : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
-                </p>
+                  </p>
+                )}
 
                 {referrerSharePct > 0 && (
                   <ol className={s.refSteps} aria-label="Cách nhận hoa hồng giới thiệu">
