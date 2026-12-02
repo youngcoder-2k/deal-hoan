@@ -368,7 +368,7 @@ export function AdminReferralsTab({
   const handleDecision = async (referralId: string, action: "approve" | "revoke") => {
     const promptMsg =
       action === "approve"
-        ? "Xác nhận DUYỆT MỞ KHÓA thưởng giới thiệu sang số dư khả dụng cho cả A và B.\nNhập ghi chú kiểm toán (có thể để trống):"
+        ? "Xác nhận DUYỆT MỞ KHÓA thưởng chào mừng sang số dư khả dụng cho người được mời (B).\nNhập ghi chú kiểm toán (có thể để trống):"
         : "Xác nhận THU HỒI khoản thưởng Đang khóa này (sẽ trừ locked_balance và ghi Sổ cái).\nNhập lý do thu hồi (có thể để trống):";
     const defaultNote =
       action === "approve"
@@ -475,31 +475,39 @@ export function AdminReferralsTab({
         </div>
       )}
 
-      <section className="admin-kpi-grid mb-5">
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Tổng lượt giới thiệu</span>
-          <strong className="kpi-value">{stats.total}</strong>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <div className="bg-white border border-stone-200 rounded-xl px-4 py-3.5">
+          <div className="text-xs font-medium text-stone-500">Tổng lượt giới thiệu</div>
+          <div className="text-2xl font-bold text-stone-900 mt-1 tabular-nums">{stats.total}</div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Cần Admin duyệt (cờ gian lận)</span>
-          <strong className="kpi-value text-[#d97706]">{stats.reviewPending}</strong>
+        <div className="bg-white border border-stone-200 rounded-xl px-4 py-3.5">
+          <div className="text-xs font-medium text-stone-500">Cần Admin duyệt</div>
+          <div
+            className={`text-2xl font-bold mt-1 tabular-nums ${
+              stats.reviewPending > 0 ? "text-amber-600" : "text-stone-900"
+            }`}
+          >
+            {stats.reviewPending}
+          </div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">Tổng thưởng B Đang khóa</span>
-          <strong className="kpi-value text-[#b45309]">{formatVnd(stats.totalLockedAmount)}</strong>
+        <div className="bg-white border border-stone-200 rounded-xl px-4 py-3.5">
+          <div className="text-xs font-medium text-stone-500">Thưởng B đang khóa</div>
+          <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
+            {formatVnd(stats.totalLockedAmount)}
+          </div>
         </div>
-        <div className="admin-kpi-card">
-          <span className="kpi-label">HH 5% cho A (Khả dụng / Chờ)</span>
-          <strong className="kpi-value text-green">
+        <div className="bg-white border border-stone-200 rounded-xl px-4 py-3.5">
+          <div className="text-xs font-medium text-stone-500">Hoa hồng 5% cho A</div>
+          <div className="text-2xl font-bold text-emerald-600 mt-1 tabular-nums">
             {formatVnd(stats.totalCommissionCompleted || 0)}
-            {(stats.totalCommissionPending || 0) > 0 ? (
-              <span className="text-xs font-semibold text-[#b45309] ml-1.5">
-                (+{formatVnd(stats.totalCommissionPending || 0)} chờ)
-              </span>
-            ) : null}
-          </strong>
+          </div>
+          {(stats.totalCommissionPending || 0) > 0 && (
+            <div className="text-[11px] font-medium text-amber-700 mt-0.5 tabular-nums">
+              +{formatVnd(stats.totalCommissionPending || 0)} chờ duyệt
+            </div>
+          )}
         </div>
-      </section>
+      </div>
 
       <div className="bg-white border border-[#dfe5ed] rounded-xl p-4 mb-4 flex flex-wrap gap-3 items-center">
         <div className="relative flex-1 min-w-[220px]">
