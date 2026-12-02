@@ -1,6 +1,7 @@
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import { getReferralSettings } from "./config";
+import { buildReferralLink, formatReferralCode } from "./links";
 import {
   hashSignal,
   maskDisplayIdentity,
@@ -288,9 +289,8 @@ export async function getUserReferralSummary(
   origin?: string
 ): Promise<UserReferralSummary> {
   const settings = await getReferralSettings();
-  const refCode = `u_${userId.slice(0, 8)}`;
-  const siteBase = (origin || process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com").replace(/\/+$/, "");
-  const refLink = `${siteBase}/?ref=${refCode}`;
+  const refCode = formatReferralCode(userId);
+  const refLink = buildReferralLink(userId, origin);
 
   const db = getSupabaseServiceClient();
   if (!db || !FULL_UUID_RE.test(userId)) {

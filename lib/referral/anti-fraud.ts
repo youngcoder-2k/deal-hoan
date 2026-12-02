@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { extractReferralCodeFromInput } from "./links";
 
 /**
  * Chuẩn hóa email để chống thủ thuật tạo nhiều tài khoản từ 1 hộp thư:
@@ -61,11 +62,11 @@ export function extractClientIp(headers: Headers): string {
 }
 
 /**
- * Chuẩn hóa mã giới thiệu (chấp nhận u_xxxxxxxx, dh..., hoặc UUID đầy đủ).
+ * Chuẩn hóa mã giới thiệu (chấp nhận F773C1C7, u_xxxxxxxx, dh..., UUID đầy đủ,
+ * hoặc link đầy đủ dạng https://dealhoan.com/r/F773C1C7 và ?ref=...).
  */
 export function normalizeRefCode(raw?: string | null): string {
-  if (!raw) return "";
-  return raw.trim().replace(/^@+/, "").slice(0, 64);
+  return extractReferralCodeFromInput(raw);
 }
 
 /**

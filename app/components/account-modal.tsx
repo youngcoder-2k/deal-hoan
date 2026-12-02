@@ -9,6 +9,7 @@ import type { User } from "@supabase/supabase-js";
 import { getVietQrBankCode } from "@/lib/deals/vietqr";
 import type { UserReferralSummary } from "@/lib/referral/types";
 import { collectDeviceIdentity } from "@/lib/referral/device-fingerprint";
+import { buildReferralLink, formatReferralCode } from "@/lib/referral/links";
 
 export interface WalletData {
   balance: number;
@@ -292,7 +293,7 @@ export default function AccountModal({
     };
   }, []);
 
-  const refCode = `u_${user.id.slice(0, 8)}`;
+  const refCode = formatReferralCode(user.id);
 
   // Tải dữ liệu ví và lịch sử từ server
   useEffect(() => {
@@ -656,7 +657,7 @@ export default function AccountModal({
 
   const refLink =
     referral?.refLink ||
-    (typeof window !== "undefined" ? `${window.location.origin}/?ref=${refCode}` : `https://dealhoan.com/?ref=${refCode}`);
+    buildReferralLink(user.id, typeof window !== "undefined" ? window.location.origin : undefined);
 
   const markCopied = (target: "link" | "share" | "code") => {
     setCopiedTarget(target);
@@ -685,7 +686,7 @@ export default function AccountModal({
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: "Nhận hoàn tiền Shopee cùng DealHoàn",
+          title: "Nhận hoàn tiền mua sắm cùng DealHoàn",
           text: `Đăng ký DealHoàn qua link của mình để nhận thưởng ${rewardText} khi mua sắm hoàn tiền nhé!`,
           url: refLink,
         });
@@ -1037,7 +1038,7 @@ export default function AccountModal({
                           setManualRefInput(e.target.value);
                           setClaimRefError("");
                         }}
-                        placeholder="Có mã giới thiệu? Nhập tại đây (VD: u_1a2b3c4d)"
+                        placeholder="Có mã giới thiệu? Nhập tại đây (VD: F773C1C7)"
                         disabled={claimingRef}
                       />
                       <button type="submit" className={s.refBtnSecondary} disabled={claimingRef}>
