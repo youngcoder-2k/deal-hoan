@@ -165,13 +165,17 @@ function cleanUserNote(note?: string | null, status?: string): string | null {
     lower.startsWith("đồng bộ từ riohub") ||
     lower.startsWith("đồng bộ từ báo cáo")
   ) return null;
-  // Trích xuất ngày dự kiến hoàn tiền ngắn gọn
-  const estMatch = note.match(/dự kiến\s*(?:khả dụng|cộng ví)?[:\s]*(\d{1,2}\/\d{1,2}(?:\/\d{4})?)/i);
-  if (estMatch) {
-    return `Dự kiến: ${estMatch[1]}`;
-  }
   if (status === "rejected" || lower.includes("hủy") || lower.includes("từ chối")) {
     return "Đơn bị hủy hoặc không đủ điều kiện";
+  }
+  if (
+    lower.includes("shopee ht") ||
+    lower.includes("chờ đối soát") ||
+    lower.includes("chờ shopee đối soát") ||
+    lower.includes("shopee đang đối soát") ||
+    lower.includes("t+15")
+  ) {
+    return "Chờ Shopee đối soát";
   }
   if (lower.includes("tra cứu")) {
     return "Đang chờ đối soát từ sàn";

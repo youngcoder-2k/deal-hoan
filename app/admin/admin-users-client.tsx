@@ -62,6 +62,19 @@ function formatVnd(amount: number) {
   return (amount || 0).toLocaleString("vi-VN") + "đ";
 }
 
+function formatAdminOrderNote(note?: string | null, status?: string): string | null {
+  const raw = String(note || "").trim();
+  if (!raw) return null;
+  if (/^đồng bộ từ (riohub|báo cáo)/i.test(raw)) return null;
+  if (
+    status !== "completed" &&
+    /(?:shopee\s*ht|chờ đối soát|t\+15|chờ admin duyệt giải ngân|shopee đang đối soát|chờ shopee đối soát)/i.test(raw)
+  ) {
+    return "Chờ Shopee đối soát";
+  }
+  return raw;
+}
+
 function formatDate(iso: string) {
   try {
     const d = new Date(iso);
@@ -3712,9 +3725,10 @@ export default function AdminUsersClient({
                               <span>Hoàn tiền: <b className="text-emerald-600">+{formatVnd(ord.cashback_amount)}</b></span>
                             </div>
                             <div className="w-item-date mt-1">{formatDate(ord.created_at || ord.ordered_at || "")}</div>
-                            {ord.note && !/^đồng bộ từ riohub/i.test(String(ord.note).trim()) && (
-                              <div className="w-item-note">{ord.note}</div>
-                            )}
+                            {(() => {
+                              const displayNote = formatAdminOrderNote(ord.note, ord.status);
+                              return displayNote ? <div className="w-item-note">{displayNote}</div> : null;
+                            })()}
                           </div>
                           <div className="w-item-right">
                             {ord.status === "completed" && (

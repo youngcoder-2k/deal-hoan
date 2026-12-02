@@ -14,7 +14,7 @@ test('parseShopeeConversionReport tags Shopee HT completion date in note for pay
   const ord = report.validOrders[0];
   assert.equal(ord.status, 'pending');
   assert.match(ord.note, /Shopee HT 05\/11\/2026/);
-  assert.match(ord.note, /Chờ đối soát T\+15|Chờ Admin duyệt giải ngân/);
+  assert.match(ord.note, /Chờ Shopee đối soát/);
 
   const { extractShopeeCompletedDateKey, extractShopeeCompletedLabel } = loadTs({})('lib/deals/shopee-payout.ts');
   assert.equal(extractShopeeCompletedDateKey(ord), '2026-11-05');

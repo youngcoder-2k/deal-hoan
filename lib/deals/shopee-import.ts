@@ -652,9 +652,7 @@ export function parseShopeeConversionReport(
       orderNote = "Shopee đã hủy hoặc từ chối hoa hồng đơn hàng này";
     } else if (anyCommPending) {
       status = "pending";
-      orderNote = completedTag
-        ? `${completedTag} · Shopee đang đối soát hoa hồng (Chờ đối soát)`
-        : "Shopee đang đối soát hoa hồng (Chờ đối soát)";
+      orderNote = completedTag ? `${completedTag} · Chờ Shopee đối soát` : "Chờ Shopee đối soát";
     } else if (anyPaid) {
       status = "completed";
       orderNote = completedTag || undefined;
@@ -663,15 +661,8 @@ export function parseShopeeConversionReport(
       status = "pending";
       if (!hasPassedHold) {
         isHoldPeriod = true;
-        const availableDate = refDate ? new Date(refDate.getTime() + HOLD_MS) : new Date(Date.now() + HOLD_MS);
-        const availLabel = formatVnDateShort(availableDate) || "";
-        const holdMsg = `Chờ đối soát T+15 (dự kiến khả dụng: ${availLabel})`;
-        orderNote = completedTag ? `${completedTag} · ${holdMsg}` : holdMsg;
-      } else {
-        orderNote = completedTag
-          ? `${completedTag} · Chờ Admin duyệt giải ngân`
-          : "Chờ Admin duyệt giải ngân";
       }
+      orderNote = completedTag ? `${completedTag} · Chờ Shopee đối soát` : "Chờ Shopee đối soát";
     } else {
       status = "pending";
     }

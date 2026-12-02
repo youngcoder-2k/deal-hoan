@@ -28,15 +28,15 @@ test('Shopee CSV Import: Orders within 15-day hold period must remain in pending
   assert.equal(report.validOrders.length, 1);
   const ord = report.validOrders[0];
   assert.equal(ord.orderId, '2611039UJRDH19');
-  assert.equal(ord.status, 'pending', 'Đơn hàng mới hoàn thành 3 ngày trước bắt buộc phải ở trạng thái pending (Chờ đối soát T+15)');
+  assert.equal(ord.status, 'pending', 'Đơn hàng mới hoàn thành 3 ngày trước bắt buộc phải ở trạng thái pending (Chờ Shopee đối soát)');
   assert.equal(ord.isHoldPeriod, true);
-  assert.match(ord.note, /Chờ đối soát T\+15/);
+  assert.match(ord.note, /Chờ Shopee đối soát/);
 });
 
 test('Shopee CSV Import: Orders older than 15 days stay pending until Admin settles or Shopee marks Đã thanh toán', () => {
   const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
 
-  // Case 2A: Đơn hoàn thành cách đây 25 ngày nhưng chưa có "Đã thanh toán" -> giữ pending chờ Admin duyệt
+  // Case 2A: Đơn hoàn thành cách đây 25 ngày nhưng chưa có "Đã thanh toán" -> giữ pending chờ Shopee đối soát
   const oldCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng
 241010SHP99999,2026-10-10 14:22,dh61f113c93212470f80bb111222333444,Áo Polo Nam,240000,24000,Hoàn thành`;
 
@@ -44,7 +44,7 @@ test('Shopee CSV Import: Orders older than 15 days stay pending until Admin sett
   assert.equal(report.validOrders.length, 1);
   const ord = report.validOrders[0];
   assert.equal(ord.status, 'pending', 'Không tự động duyệt completed theo T+15 khi Shopee chưa báo Đã thanh toán');
-  assert.match(ord.note, /Chờ Admin duyệt giải ngân/);
+  assert.match(ord.note, /Chờ Shopee đối soát/);
 
   // Case 2B: Đơn có cột Trạng thái hoa hồng = "Đã thanh toán" -> được phép completed
   const paidCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng,Trạng thái hoa hồng
