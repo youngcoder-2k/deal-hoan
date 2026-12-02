@@ -6,6 +6,10 @@ import {
   isTikTokUrl,
 } from "@/lib/deals/affiliate";
 import { recordCashbackOrder, type RecordCashbackOrderParams } from "@/lib/deals/cashback";
+import {
+  isAddLiveTagConfigured,
+  lookupAddLiveTagTikTokProduct,
+} from "@/lib/deals/providers/addlivetag";
 
 export { isTikTokUrl, cleanTikTokUrl, extractTikTokProductId };
 
@@ -203,6 +207,56 @@ type RawRioHubLinkResponse = {
   };
 };
 
+export const TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE =
+  "Hiện tại shop bạn mua chưa hỗ trợ hoàn tiền.";
+
+/**
+ * Normalizes verbose upstream RioHub / TikTok Shop error messages into a short,
+ * user-friendly Vietnamese message when a product or shop is ineligible for cashback.
+ */
+export function formatRioHubLinkErrorMessage(
+  errorCode?: string,
+  rawMessage?: string
+): string {
+  const code = String(errorCode || "").trim().toLowerCase();
+  const msg = String(rawMessage || "").trim();
+  const lower = msg.toLowerCase();
+
+  if (code === "riohub_not_configured") {
+    return msg || "TikTok Shop (RioHub) chưa được cấu hình trên máy chủ.";
+  }
+
+  const isTransientOrAuthError =
+    code === "network_error" ||
+    code === "unauthorized" ||
+    code === "invalid_api_key" ||
+    code === "http_401" ||
+    code === "rate_limited" ||
+    code === "too_many_requests" ||
+    code === "http_429" ||
+    /^http_5\d\d$/.test(code);
+  if (isTransientOrAuthError) {
+    return "Hệ thống đang bận, vui lòng thử lại sau.";
+  }
+
+  const isInvalidLinkError =
+    code === "invalid_url" ||
+    code === "invalid_product_url" ||
+    code === "product_not_found" ||
+    /link không hợp lệ|url không hợp lệ|không tìm thấy sản phẩm|invalid[_\s-]?url|not a product/i.test(
+      lower
+    );
+  const mentionsRestriction =
+    /hạn chế|phản hồi tiêu cực|vi phạm|không thể tạo link|không hỗ trợ|chưa hỗ trợ|không tham gia|hoa hồng|not promotable|restricted|ineligible/i.test(
+      lower
+    );
+  if (isInvalidLinkError && !mentionsRestriction) {
+    return msg || "Link sản phẩm TikTok Shop chưa hợp lệ. Hãy sao chép lại link sản phẩm.";
+  }
+
+  return TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE;
+}
+
 /**
  * Generates an official TikTok Shop affiliate link via RioHub Partner API with per-user `sub_id`.
  * Supports full product URLs, `vt.tiktok.com` / `tiktok.com/t/...` shortlinks, or numeric `productId`.
@@ -250,7 +304,7 @@ export async function generateRioHubTikTokLink(
       success: false,
       affiliateUrl: cleanUrl,
       errorCode: res.errorCode,
-      message: res.message || "Không thể tạo link hoàn tiền TikTok Shop cho sản phẩm này.",
+      message: formatRioHubLinkErrorMessage(res.errorCode, res.message),
     };
   }
 
@@ -272,7 +326,7 @@ export async function generateRioHubTikTokLink(
       affiliateUrl: cleanUrl,
       productId,
       errorCode: "empty_affiliate_link",
-      message: "RioHub không trả về link affiliate hợp lệ cho sản phẩm này.",
+      message: TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
     };
   }
 
@@ -459,16 +513,37 @@ export async function resolveRioHubTikTokProduct(
     return {
       ok: false,
       errorCode: linkRes.errorCode || "product_unresolved",
-      message:
-        linkRes.message ||
-        "Sản phẩm TikTok Shop này chưa hỗ trợ hoàn tiền hoặc link không hợp lệ. Vui lòng thử sản phẩm khác.",
+      message: linkRes.message || TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
     };
   }
 
   const productId = linkRes.productId || extractTikTokProductId(rawUrl) || undefined;
-  const prod = productId
+  let prod = productId
     ? await lookupRioHubProduct(productId, { config, fetcher: options?.fetcher })
     : null;
+
+  // Fallback to AddLiveTag TikTok metadata lookup ONLY when RioHub's /products lacks price/details
+  if ((!prod || prod.price <= 0) && !options?.fetcher && isAddLiveTagConfigured()) {
+    const alt = await lookupAddLiveTagTikTokProduct(rawUrl).catch(() => null);
+    if (alt && (alt.price > 0 || alt.name)) {
+      prod = {
+        productId: prod?.productId || alt.productId || productId || "",
+        name: prod?.name || alt.name,
+        price: prod && prod.price > 0 ? prod.price : alt.price,
+        originalPrice: prod && prod.originalPrice > 0 ? prod.originalPrice : alt.price,
+        seller: prod?.seller && prod.seller !== "TikTok Shop" ? prod.seller : alt.seller,
+        imageUrl: prod?.imageUrl || alt.imageUrl,
+        commissionRatePercent:
+          prod && prod.commissionRatePercent > 0
+            ? prod.commissionRatePercent
+            : alt.commissionRatePercent,
+        grossCommission:
+          prod && prod.grossCommission > 0 ? prod.grossCommission : alt.grossCommission,
+        hasInventory: prod?.hasInventory ?? true,
+        detailLink: prod?.detailLink || alt.detailLink,
+      };
+    }
+  }
 
   const price = prod?.price ?? 0;
   const originalPrice = prod?.originalPrice ?? price;

@@ -19,7 +19,11 @@ import {
   DEFAULT_SHOPEE_AFFILIATE_ID,
 } from "@/lib/deals/affiliate";
 import { generateLazadaAffiliateLink } from "@/lib/deals/lazada-affiliate";
-import { generateRioHubTikTokLink, isRioHubConfigured } from "@/lib/deals/riohub-affiliate";
+import {
+  generateRioHubTikTokLink,
+  isRioHubConfigured,
+  TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
+} from "@/lib/deals/riohub-affiliate";
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 
 export const dynamic = "force-dynamic";
@@ -136,7 +140,7 @@ export async function POST(request: NextRequest) {
           hasCommission: rioRes.success,
           message: rioRes.success
             ? "Đã gắn mã hoàn tiền TikTok Shop qua RioHub"
-            : (rioRes.message || "Sản phẩm chưa hỗ trợ tạo link hoàn tiền"),
+            : (rioRes.message || TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE),
         });
       }
 

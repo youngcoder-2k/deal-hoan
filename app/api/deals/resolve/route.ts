@@ -20,7 +20,10 @@ import {
   formatSubIdForUser,
 } from "@/lib/deals/affiliate";
 import { resolveLazadaProduct } from "@/lib/deals/lazada-affiliate";
-import { resolveRioHubTikTokProduct } from "@/lib/deals/riohub-affiliate";
+import {
+  resolveRioHubTikTokProduct,
+  TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
+} from "@/lib/deals/riohub-affiliate";
 import { cashbackFor } from "@/lib/deals/score";
 import type { Platform } from "@/lib/deals/types";
 import { resolveProductLocally, type CalculatedProduct } from "@/lib/deals/resolve";
@@ -261,9 +264,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           {
             error: rioResult.errorCode || "product_unresolved",
-            message:
-              rioResult.message ||
-              "Sản phẩm TikTok Shop này chưa hỗ trợ hoàn tiền hoặc link không hợp lệ.",
+            message: rioResult.message || TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
           },
           { status: rioResult.errorCode === "riohub_not_configured" ? 503 : 422 }
         );
@@ -632,11 +633,18 @@ export async function POST(request: NextRequest) {
            ? baseProduct.originalPrice
            : Math.round((finalPrice * 1.28) / 1000) * 1000));
 
-     // Tính toán hoa hồng Shopee toàn phần sát thực tế theo ngành hàng & người bán:
-    // Shopee Affiliate trả = Hoa hồng người bán (sellerCommission) + Hoa hồng cơ bản ngành hàng (uncapped).
-    if (isCurrentShopee && hoanNgayProduct && finalPrice > 0) {
+    // Chỉ dùng bảng ước lượng theo ngành hàng cho nguồn cũ (hoanngay/longhouse) khi chưa có hoa hồng thực tế từ AddLiveTag.
+    // Khi nguồn là AddLiveTag, giữ nguyên hoa hồng thật từ Shopee (sellerComFinal + shopeeComFinal) để tránh báo lệch/lỗ.
+    if (
+      isCurrentShopee &&
+      hoanNgayProduct &&
+      finalPrice > 0 &&
+      !(hoanNgayProduct.source === "addlivetag" && typeof hoanNgayProduct.commission === "number")
+    ) {
       const breadcrumbCat = metaResult?.html ? extractShopeeBreadcrumbCategory(metaResult.html) : null;
-      const categoryText = [breadcrumbCat, finalName].filter(Boolean).join(" ");
+      const categoryText = [breadcrumbCat, hoanNgayProduct.categoryText, finalName]
+        .filter(Boolean)
+        .join(" ");
       const catRate = typeof getShopeeCategoryRate === "function" ? getShopeeCategoryRate(categoryText) : 0.0368;
       const uncappedShopeeCom = Math.round(finalPrice * catRate);
       const sellerCom = hoanNgayProduct.sellerCommission || 0;

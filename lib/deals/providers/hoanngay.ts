@@ -1,4 +1,8 @@
 import { isShopeeUrl, isTikTokUrl, cleanTikTokUrl, extractUrlFromText } from "../affiliate";
+import {
+  isAddLiveTagConfigured,
+  lookupAddLiveTagShopeeProduct,
+} from "./addlivetag";
 
 export type HoanNgayProduct = {
   name: string;
@@ -16,7 +20,8 @@ export type HoanNgayProduct = {
   itemId?: string;
   platform?: string;
   rating?: string;
-  source?: "hoanngay" | "longhouse";
+  categoryText?: string;
+  source?: "addlivetag" | "hoanngay" | "longhouse";
 };
 
 export type FastShopeeProduct = HoanNgayProduct;
@@ -340,7 +345,14 @@ export function getShopeeCategoryRate(text: string): number {
     return 0.0158;
   }
 
-  // 4. Máy tính, Laptop, Thiết bị điện tử
+  // 4. Máy tính, Laptop, Thiết bị điện tử, Âm thanh
+  if (
+    s.includes("tai nghe") ||
+    s.includes("thiết bị âm thanh") ||
+    s.includes("loa bluetooth")
+  ) {
+    return 0.0250;
+  }
   if (
     s.includes("máy tính") ||
     s.includes("laptop") ||
@@ -646,25 +658,72 @@ export async function lookupHoanNgayProduct(
     }
   };
 
+  const runAddLiveTag = async (): Promise<HoanNgayProduct | null> => {
+    if (!isShopee || !isAddLiveTagConfigured()) return null;
+    try {
+      const alt = await lookupAddLiveTagShopeeProduct(cleanLink, {
+        discountPercentHint,
+      });
+      if (!alt || alt.price <= 0 || !alt.name) return null;
+
+      // Giữ nguyên tổng hoa hồng thực tế từ Shopee API (sellerComFinal + shopeeComFinal, đã áp đúng trần 40k nếu có)
+      // để tránh báo tiền hoàn cao hơn thực nhận sau khi trừ 11% thuế & phí.
+      const commission = alt.commission;
+
+      return {
+        name: alt.name,
+        price: alt.price,
+        originalPrice: alt.originalPrice,
+        imageUrl: alt.imageUrl,
+        seller: alt.seller,
+        isVerifiedPrice: true,
+        commission,
+        sellerCommission: alt.sellerCommission,
+        cashbackRate: alt.cashbackRate,
+        cap: undefined,
+        productLink: alt.productLink,
+        shopId: alt.shopId,
+        itemId: alt.itemId,
+        rating: alt.rating,
+        categoryText: alt.categoryText,
+        platform: "Shopee",
+        source: "addlivetag",
+      };
+    } catch {
+      return null;
+    }
+  };
+
   let result: HoanNgayProduct | null = null;
   if (isShopee) {
-    // Chạy song song cả Longhouse và HoanNgay:
-    // Longhouse kết nối trực tiếp Shopee Open API cho ra số tiền hoa hồng thực tế kèm trần (Cap).
-    // HoanNgay bổ sung thông tin seller, rating và hình ảnh.
-    const [lhRes, hnRes] = await Promise.all([
-      runLonghouse().catch(() => null),
-      runHoanNgay().catch(() => null),
-    ]);
+    // Ưu tiên AddLiveTag (có API Key chính chủ, trả đầy đủ giá, ảnh, ngành hàng và hoa hồng Xtra);
+    // tự động fallback sang Longhouse + HoanNgay nếu AddLiveTag chưa cấu hình, lỗi, hoặc thiếu ảnh.
+    const altRes = await runAddLiveTag().catch(() => null);
+    if (altRes && altRes.price > 0 && altRes.name && altRes.imageUrl) {
+      result = altRes;
+    } else {
+      const [lhRes, hnRes] = await Promise.all([
+        runLonghouse().catch(() => null),
+        runHoanNgay().catch(() => null),
+      ]);
 
-    if (lhRes && lhRes.price > 0 && lhRes.name) {
-      result = {
-        ...lhRes,
-        imageUrl: lhRes.imageUrl || hnRes?.imageUrl || null,
-        seller: lhRes.seller || hnRes?.seller,
-        rating: hnRes?.rating || lhRes.rating,
-      };
-    } else if (hnRes && hnRes.price > 0 && hnRes.name) {
-      result = hnRes;
+      if (altRes && altRes.price > 0 && altRes.name) {
+        result = {
+          ...altRes,
+          imageUrl: altRes.imageUrl || lhRes?.imageUrl || hnRes?.imageUrl || null,
+          seller: altRes.seller || lhRes?.seller || hnRes?.seller,
+          rating: altRes.rating || hnRes?.rating || lhRes?.rating,
+        };
+      } else if (lhRes && lhRes.price > 0 && lhRes.name) {
+        result = {
+          ...lhRes,
+          imageUrl: lhRes.imageUrl || hnRes?.imageUrl || null,
+          seller: lhRes.seller || hnRes?.seller,
+          rating: hnRes?.rating || lhRes.rating,
+        };
+      } else if (hnRes && hnRes.price > 0 && hnRes.name) {
+        result = hnRes;
+      }
     }
   } else {
     result = await runHoanNgay();

@@ -292,3 +292,39 @@ test("syncRioHubOrders parses exact live RioHub schema (est_commission, commissi
   assert.equal(riohub.parseRioHubOrderStatus({ settlement_status: "To-SETTLE", fully_refunded: 0 }), "pending");
   assert.equal(riohub.parseRioHubOrderStatus({ status: 1, settlement_status: "AWAITING PAYMENT", fully_refunded: 1 }), "rejected");
 });
+
+test("resolveRioHubTikTokProduct simplifies restricted/ineligible TikTok error messages", async () => {
+  const config = {
+    apiKey: "rhk_test_key",
+    creatorUsername: "quannt1410",
+    apiBases: ["https://riohub.vn/api/v1"],
+  };
+
+  const restrictedRes = await riohub.resolveRioHubTikTokProduct("https://vt.tiktok.com/ZS95eFPC/", {
+    subId: "1f162a51-8baa-404e-b16a-ca4e2d2c4b8d",
+    config,
+    fetcher: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: "product_not_promotable",
+            message:
+              "TikTok đang hạn chế sản phẩm này (do phản hồi tiêu cực hoặc vi phạm chính sách), không thể tạo link. Vui lòng chọn sản phẩm khác.",
+          },
+        }),
+        { status: 422 }
+      ),
+  });
+
+  assert.equal(restrictedRes.ok, false);
+  assert.equal(restrictedRes.message, "Hiện tại shop bạn mua chưa hỗ trợ hoàn tiền.");
+
+  assert.equal(
+    riohub.formatRioHubLinkErrorMessage("invalid_url", "Link không hợp lệ"),
+    "Link không hợp lệ"
+  );
+  assert.equal(
+    riohub.formatRioHubLinkErrorMessage("http_502", "Bad Gateway"),
+    "Hệ thống đang bận, vui lòng thử lại sau."
+  );
+});

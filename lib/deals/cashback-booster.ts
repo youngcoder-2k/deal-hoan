@@ -238,35 +238,41 @@ export function boostCashbackRate(
     : (100 - (settings.safetyMarginPercent ?? 12.0));
   const baseUserShare = Math.max(0.5, Math.min(0.98, userSharePercent / 100));
 
+  // 1. Nếu có số tiền hoa hồng thực tế từ sàn (rawCashbackAmount):
+  // rawCashbackAmount (từ Shopee/AddLiveTag/RioHub/Lazada) là tổng hoa hồng gốc sàn trả cho DealHoàn.
+  // Khấu trừ 10% thuế TNCN + 1% phí dịch vụ sàn (còn 89% thực nhận).
+  // Người dùng nhận chính xác tỷ lệ % DealHoàn cấu hình (userCashbackPercent, mặc định 88%) trên số thực nhận.
+  if (typeof rawCashbackAmount === "number" && rawCashbackAmount > 0) {
+    const netCommission = Math.round(rawCashbackAmount * 0.89);
+    const netCashback = Math.round(netCommission * baseUserShare);
+    const computedBaseRate =
+      Number.isFinite(baseRate) && baseRate > 0
+        ? baseRate
+        : productPrice > 0
+          ? Number(((rawCashbackAmount / productPrice) * 100).toFixed(2))
+          : 0;
+    const finalRate = productPrice > 0
+      ? Number(((netCashback / productPrice) * 100).toFixed(1))
+      : Number((computedBaseRate * 0.89 * baseUserShare).toFixed(1));
+
+    return {
+      baseRate: computedBaseRate,
+      bonusRate: 0,
+      finalRate: Math.max(0.1, finalRate),
+      cashbackAmount: netCashback,
+      isBoosted: false,
+    };
+  }
+
   if (!Number.isFinite(baseRate) || baseRate <= 0) {
     const defaultGrossRate = 5.0;
-    const defaultUserRate = Number((defaultGrossRate * baseUserShare).toFixed(1));
+    const defaultUserRate = Number((defaultGrossRate * 0.89 * baseUserShare).toFixed(1));
     const amount = productPrice > 0 ? Math.round(productPrice * (defaultUserRate / 100)) : 0;
     return {
       baseRate: defaultGrossRate,
       bonusRate: 0,
       finalRate: defaultUserRate,
       cashbackAmount: amount,
-      isBoosted: false,
-    };
-  }
-
-  // 1. Nếu có số tiền hoa hồng thực tế từ sàn (rawCashbackAmount):
-  // rawCashbackAmount (từ Shopee/Longhouse) là tổng hoa hồng Shopee trả về cho DealHoàn.
-  // Shopee khấu trừ 10% TNCN + 1% phí dịch vụ sàn (còn 89% thực nhận).
-  // Người dùng nhận chính xác tỷ lệ % DealHoàn chia trên số thực nhận (mặc định 88%).
-  if (typeof rawCashbackAmount === "number" && rawCashbackAmount > 0) {
-    const netCommission = Math.round(rawCashbackAmount * 0.89);
-    const netCashback = Math.round(netCommission * baseUserShare);
-    const finalRate = productPrice > 0
-      ? Number(((netCashback / productPrice) * 100).toFixed(1))
-      : Number((baseRate * baseUserShare).toFixed(1));
-
-    return {
-      baseRate,
-      bonusRate: 0,
-      finalRate: Math.max(0.1, finalRate),
-      cashbackAmount: netCashback,
       isBoosted: false,
     };
   }
@@ -280,7 +286,7 @@ export function boostCashbackRate(
   let netCashback = Math.round(netCommission * baseUserShare);
 
   if (typeof cap === "number" && cap > 0) {
-    const netCap = Math.round(cap * baseUserShare);
+    const netCap = Math.round(cap * 0.89 * baseUserShare);
     if (netCashback > netCap) {
       netCashback = netCap;
     }
@@ -288,7 +294,7 @@ export function boostCashbackRate(
 
   const finalRate = productPrice > 0
     ? Number(((netCashback / productPrice) * 100).toFixed(1))
-    : Number((baseRate * baseUserShare).toFixed(1));
+    : Number((baseRate * 0.89 * baseUserShare).toFixed(1));
 
   return {
     baseRate,
