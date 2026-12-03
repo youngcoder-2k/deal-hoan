@@ -3774,23 +3774,13 @@ export default function AdminUsersClient({
                                     : "border-stone-200"
                               }`}
                             >
-                              {/* Hàng 1: Sàn + Mã đơn (trái) · Trạng thái (phải) */}
+                              {/* Hàng 1: Sàn (trái) · Trạng thái (phải) */}
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span
-                                    className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-bold rounded-md whitespace-nowrap shrink-0 ${platformClass}`}
-                                  >
-                                    {ord.platform}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => copyToClipboard(ord.order_id, "Mã đơn hàng")}
-                                    title={`Bấm để sao chép: #${ord.order_id}`}
-                                    className="truncate text-[11px] font-mono text-stone-400 hover:text-stone-700 bg-transparent border-0 p-0 cursor-pointer text-left"
-                                  >
-                                    #{ord.order_id}
-                                  </button>
-                                </div>
+                                <span
+                                  className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-bold rounded-md whitespace-nowrap shrink-0 ${platformClass}`}
+                                >
+                                  {ord.platform}
+                                </span>
                                 <div className="shrink-0">
                                   {isCompleted && (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-200">
