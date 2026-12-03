@@ -63,15 +63,9 @@ function formatVnd(amount: number) {
 }
 
 function formatAdminOrderNote(note?: string | null, status?: string): string | null {
+  if (status !== "rejected") return null;
   const raw = String(note || "").trim();
-  if (!raw) return null;
-  if (/^đồng bộ từ (riohub|báo cáo)/i.test(raw)) return null;
-  if (
-    status !== "completed" &&
-    /(?:shopee\s*ht|chờ đối soát|t\+15|chờ admin duyệt giải ngân|shopee đang đối soát|chờ shopee đối soát)/i.test(raw)
-  ) {
-    return "Chờ Shopee đối soát";
-  }
+  if (!raw || /^đồng bộ từ (riohub|báo cáo)/i.test(raw)) return null;
   return raw;
 }
 
