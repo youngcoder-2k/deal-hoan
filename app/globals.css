@@ -6272,7 +6272,7 @@ select.account-input.select-bank-field:focus {
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(4px);
-  z-index: 100;
+  z-index: 1000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -6785,6 +6785,27 @@ select.account-input.select-bank-field:focus {
   .pagination-controls {
     flex-wrap: wrap;
     justify-content: center;
+  }
+  .admin-modal-backdrop {
+    padding: 10px;
+  }
+  .admin-modal-card {
+    max-height: 92dvh;
+    border-radius: 16px;
+  }
+  .admin-modal-header {
+    padding: 14px 16px;
+  }
+  .admin-modal-body {
+    padding: 14px;
+    gap: 14px;
+  }
+  .modal-card-block {
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .admin-modal-footer {
+    padding: 12px 16px;
   }
 }
 

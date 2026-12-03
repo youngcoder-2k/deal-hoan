@@ -1375,6 +1375,7 @@ export default function AdminUsersClient({
   const [adjustNote, setAdjustNote] = useState("");
   const [isUpdatingUser, setIsUpdatingUser] = useState(false);
   const [showOrdersDropdown, setShowOrdersDropdown] = useState(false);
+  const [modalOrderFilter, setModalOrderFilter] = useState<"all" | "pending" | "completed" | "rejected">("all");
   const [showWithdrawalsDropdown, setShowWithdrawalsDropdown] = useState(false);
 
   // Copied state indicator
@@ -1434,6 +1435,7 @@ export default function AdminUsersClient({
     setAdjustNote("");
     setAdjustBalanceMode(false);
     setShowOrdersDropdown(false);
+    setModalOrderFilter("all");
     setShowWithdrawalsDropdown(false);
     setLoadingWithdrawals(true);
     setLoadingOrders(true);
@@ -3677,15 +3679,15 @@ export default function AdminUsersClient({
                   className={`block-title-row cursor-pointer select-none ${showOrdersDropdown ? "" : "mb-0"}`}
                   onClick={() => setShowOrdersDropdown(!showOrdersDropdown)}
                 >
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag size={20} weight="bold" className="text-orange-600" />
-                    <h4 className="block-title">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ShoppingBag size={19} weight="bold" className="text-orange-600 shrink-0" />
+                    <h4 className="block-title truncate">
                       Đơn Hàng Hoàn Tiền ({filteredUserOrders.length})
                     </h4>
                   </div>
                   <button
                     type="button"
-                    className="text-stone-400 hover:text-stone-700 transition-transform duration-200"
+                    className="text-stone-400 hover:text-stone-700 transition-transform duration-200 shrink-0"
                     style={{ transform: showOrdersDropdown ? "rotate(180deg)" : "rotate(0deg)" }}
                     aria-label={showOrdersDropdown ? "Đóng dropdown" : "Mở dropdown"}
                   >
@@ -3693,84 +3695,197 @@ export default function AdminUsersClient({
                   </button>
                 </div>
 
-                {showOrdersDropdown && (
-                  loadingOrders ? (
-                    <div className="p-4 text-center text-stone-500 text-sm">Đang tải danh sách đơn hàng...</div>
-                  ) : filteredUserOrders.length === 0 ? (
-                    <div className="p-4 text-center text-stone-500 text-sm">
-                      Không có thông tin
-                    </div>
-                  ) : (
-                    <div className="modal-withdrawals-list">
-                      {filteredUserOrders.map((ord) => (
-                        <div key={ord.id || ord.order_id} className="modal-w-item">
-                          <div className="w-item-left">
-                            <div className="flex items-center gap-2">
-                              <span className={`inline-block px-1.5 py-0.5 text-[11px] font-bold rounded ${
-                                ord.platform?.toLowerCase().includes("tiktok")
-                                  ? "bg-black text-white"
-                                  : "bg-orange-500 text-white"
-                              }`}>
-                                {ord.platform}
-                              </span>
-                              <span className="text-xs font-mono font-medium text-stone-500">
-                                #{ord.order_id}
-                              </span>
-                            </div>
-                            <div className="text-sm font-semibold text-stone-800 mt-1">
-                              {ord.product_name || "Sản phẩm hoàn tiền"}
-                            </div>
-                            <div className="text-xs text-stone-500 mt-0.5 flex items-center gap-3">
-                              <span>Giá trị đơn: <b>{formatVnd(ord.order_value || 0)}</b></span>
-                              <span>Hoàn tiền: <b className="text-emerald-600">+{formatVnd(ord.cashback_amount)}</b></span>
-                            </div>
-                            <div className="w-item-date mt-1">{formatDate(ord.created_at || ord.ordered_at || "")}</div>
-                            {(() => {
-                              const displayNote = formatAdminOrderNote(ord.note, ord.status);
-                              return displayNote ? <div className="w-item-note">{displayNote}</div> : null;
-                            })()}
-                          </div>
-                          <div className="w-item-right">
-                            {ord.status === "completed" && (
-                              <span className="w-badge w-completed inline-flex items-center gap-1">
-                                <CheckCircle size={11} weight="fill" />
-                                <span>Đã hoàn ví</span>
-                              </span>
-                            )}
-                            {ord.status === "rejected" && (
-                              <span className="w-badge w-rejected inline-flex items-center gap-1">
-                                <XCircle size={11} weight="fill" />
-                                <span>Bị hủy</span>
-                              </span>
-                            )}
-                            {ord.status === "pending" && (
-                              <div className="pending-actions-wrap">
-                                <span className="w-badge w-pending inline-flex items-center gap-1">
-                                  <Clock size={11} weight="bold" />
-                                  <span>Chờ duyệt</span>
+                {showOrdersDropdown && (() => {
+                  if (loadingOrders) {
+                    return <div className="p-4 text-center text-stone-500 text-sm">Đang tải danh sách đơn hàng...</div>;
+                  }
+                  if (filteredUserOrders.length === 0) {
+                    return <div className="p-4 text-center text-stone-500 text-sm">Không có thông tin</div>;
+                  }
+
+                  const pendingCount = filteredUserOrders.filter((o) => o.status === "pending").length;
+                  const completedCount = filteredUserOrders.filter((o) => o.status === "completed").length;
+                  const rejectedCount = filteredUserOrders.filter((o) => o.status === "rejected").length;
+                  const visibleOrders =
+                    modalOrderFilter === "all"
+                      ? filteredUserOrders
+                      : filteredUserOrders.filter((o) => o.status === modalOrderFilter);
+
+                  const filterOptions: Array<{
+                    key: "all" | "pending" | "completed" | "rejected";
+                    label: string;
+                    count: number;
+                  }> = [
+                    { key: "all", label: "Tất cả", count: filteredUserOrders.length },
+                    ...(pendingCount > 0 ? [{ key: "pending" as const, label: "Chờ duyệt", count: pendingCount }] : []),
+                    ...(completedCount > 0 ? [{ key: "completed" as const, label: "Đã hoàn", count: completedCount }] : []),
+                    ...(rejectedCount > 0 ? [{ key: "rejected" as const, label: "Bị hủy", count: rejectedCount }] : []),
+                  ];
+
+                  return (
+                    <div className="space-y-2.5">
+                      {filterOptions.length > 2 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5">
+                          {filterOptions.map((opt) => {
+                            const active = modalOrderFilter === opt.key;
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => setModalOrderFilter(opt.key)}
+                                className={`shrink-0 px-2.5 py-1 rounded-full text-[11.5px] font-semibold border transition-colors cursor-pointer ${
+                                  active
+                                    ? "bg-[#17212f] text-white border-[#17212f]"
+                                    : "bg-white text-stone-600 border-stone-200 hover:border-stone-300"
+                                }`}
+                              >
+                                {opt.label} ({opt.count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex flex-col gap-2.5">
+                        {visibleOrders.map((ord) => {
+                          const isRejected = ord.status === "rejected";
+                          const isPending = ord.status === "pending";
+                          const isCompleted = ord.status === "completed";
+                          const platformLower = (ord.platform || "").toLowerCase();
+                          const platformClass = platformLower.includes("tiktok")
+                            ? "bg-zinc-900 text-white"
+                            : platformLower.includes("lazada")
+                              ? "bg-indigo-600 text-white"
+                              : platformLower.includes("food")
+                                ? "bg-rose-600 text-white"
+                                : "bg-[#ee4d2d] text-white";
+                          const displayNote = formatAdminOrderNote(ord.note, ord.status);
+                          const cashbackVal = Number(ord.cashback_amount || 0);
+                          const canApprove = isPending && cashbackVal > 0;
+
+                          return (
+                            <article
+                              key={ord.id || ord.order_id}
+                              className={`rounded-xl border bg-white p-3.5 transition-colors ${
+                                isPending
+                                  ? "border-amber-200/90 shadow-[0_1px_2px_rgba(245,158,11,0.06)]"
+                                  : isRejected
+                                    ? "border-stone-200/80 bg-stone-50/40"
+                                    : "border-stone-200"
+                              }`}
+                            >
+                              {/* Hàng 1: Sàn + Mã đơn (trái) · Trạng thái (phải) */}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-bold rounded-md whitespace-nowrap shrink-0 ${platformClass}`}
+                                  >
+                                    {ord.platform}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyToClipboard(ord.order_id, "Mã đơn hàng")}
+                                    title={`Bấm để sao chép: #${ord.order_id}`}
+                                    className="truncate text-[11px] font-mono text-stone-400 hover:text-stone-700 bg-transparent border-0 p-0 cursor-pointer text-left"
+                                  >
+                                    #{ord.order_id}
+                                  </button>
+                                </div>
+                                <div className="shrink-0">
+                                  {isCompleted && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      <CheckCircle size={11} weight="fill" />
+                                      <span>Đã hoàn ví</span>
+                                    </span>
+                                  )}
+                                  {isRejected && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-700 border border-rose-200">
+                                      <XCircle size={11} weight="fill" />
+                                      <span>Bị hủy</span>
+                                    </span>
+                                  )}
+                                  {isPending && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-50 text-amber-700 border border-amber-200">
+                                      <Clock size={11} weight="bold" />
+                                      <span>Chờ duyệt</span>
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Hàng 2: Tên sản phẩm full chiều ngang, gọn tối đa 2 dòng */}
+                              <div
+                                title={ord.product_name || "Sản phẩm hoàn tiền"}
+                                className={`text-[13px] font-semibold leading-snug line-clamp-2 mt-2 ${
+                                  isRejected ? "text-stone-500" : "text-stone-900"
+                                }`}
+                              >
+                                {ord.product_name || "Sản phẩm hoàn tiền"}
+                              </div>
+
+                              {/* Hàng 3: Giá trị đơn + Thời gian (trái) · Tiền hoàn (phải) */}
+                              <div className="flex items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-stone-100">
+                                <div className="flex items-center gap-1.5 text-[11.5px] text-stone-500 min-w-0 flex-wrap tabular-nums">
+                                  <span>
+                                    Đơn <strong className="font-semibold text-stone-700">{formatVnd(ord.order_value || 0)}</strong>
+                                  </span>
+                                  <span className="text-stone-300">·</span>
+                                  <span className="text-stone-400">{formatDate(ord.created_at || ord.ordered_at || "")}</span>
+                                </div>
+                                <span
+                                  className={`shrink-0 tabular-nums whitespace-nowrap ${
+                                    isRejected || cashbackVal <= 0
+                                      ? "text-xs font-semibold text-stone-400"
+                                      : "text-[14px] font-extrabold text-emerald-600"
+                                  }`}
+                                >
+                                  {isRejected || cashbackVal <= 0 ? "0đ" : `+${formatVnd(cashbackVal)}`}
                                 </span>
-                                {Number(ord.cashback_amount) > 0 && (
-                                  <div className="flex gap-1 mt-2">
+                              </div>
+
+                              {/* Hàng 4 (nếu có): Ghi chú + Nút duyệt gọn gàng 1 dòng */}
+                              {(displayNote || canApprove) && (
+                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-2 pt-2 border-t border-dashed border-stone-100">
+                                  {displayNote ? (
+                                    <span
+                                      className={`text-[11px] leading-relaxed ${
+                                        isRejected
+                                          ? "text-rose-600/80"
+                                          : isPending
+                                            ? "text-amber-700"
+                                            : "text-stone-500"
+                                      }`}
+                                    >
+                                      {displayNote}
+                                    </span>
+                                  ) : (
+                                    <span />
+                                  )}
+                                  {canApprove && (
                                     <button
                                       type="button"
                                       disabled={updatingOrderId === ord.order_id}
-                                      onClick={() => handleUpdateOrderStatus(ord.order_id, ord.platform || "Shopee", "completed")}
-                                      className="btn-approve-mini flex items-center gap-1 disabled:opacity-50"
+                                      onClick={() =>
+                                        handleUpdateOrderStatus(ord.order_id, ord.platform || "Shopee", "completed")
+                                      }
+                                      className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap w-full sm:w-auto shrink-0 border-0 cursor-pointer transition-colors disabled:opacity-50"
                                       title="Duyệt cộng tiền khả dụng cho đơn này"
                                     >
-                                      <Check size={12} weight="bold" />
-                                      <span>{updatingOrderId === ord.order_id ? "Đang duyệt..." : "Duyệt khả dụng"}</span>
+                                      <Check size={13} weight="bold" />
+                                      <span>
+                                        {updatingOrderId === ord.order_id ? "Đang duyệt..." : "Duyệt khả dụng"}
+                                      </span>
                                     </button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                                  )}
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )
-                )}
+                  );
+                })()}
               </div>
 
               {/* Section 5: Lịch sử các lệnh rút tiền */}
@@ -3779,15 +3894,15 @@ export default function AdminUsersClient({
                   className={`block-title-row cursor-pointer select-none ${showWithdrawalsDropdown ? "" : "mb-0"}`}
                   onClick={() => setShowWithdrawalsDropdown(!showWithdrawalsDropdown)}
                 >
-                  <div className="flex items-center gap-2">
-                    <Receipt size={20} weight="bold" className="text-orange-600" />
-                    <h4 className="block-title">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Receipt size={19} weight="bold" className="text-orange-600 shrink-0" />
+                    <h4 className="block-title truncate">
                       Lịch Sử Yêu Cầu Rút Tiền ({userWithdrawals.length})
                     </h4>
                   </div>
                   <button
                     type="button"
-                    className="text-stone-400 hover:text-stone-700 transition-transform duration-200"
+                    className="text-stone-400 hover:text-stone-700 transition-transform duration-200 shrink-0"
                     style={{ transform: showWithdrawalsDropdown ? "rotate(180deg)" : "rotate(0deg)" }}
                     aria-label={showWithdrawalsDropdown ? "Đóng dropdown" : "Mở dropdown"}
                   >
@@ -3797,74 +3912,83 @@ export default function AdminUsersClient({
 
                 {showWithdrawalsDropdown && (
                   loadingWithdrawals ? (
-                    <div className="p-4 text-center text-stone-500">Đang tải lịch sử rút tiền...</div>
+                    <div className="p-4 text-center text-stone-500 text-sm">Đang tải lịch sử rút tiền...</div>
                   ) : userWithdrawals.length === 0 ? (
                     <div className="p-4 text-center text-stone-500 text-sm">
                       Không có thông tin
                     </div>
                   ) : (
-                    <div className="modal-withdrawals-list">
+                    <div className="flex flex-col gap-2.5">
                       {userWithdrawals.map((w) => (
-                        <div key={w.id} className="modal-w-item">
-                          <div className="w-item-left">
-                            <div className="w-item-amount">−{formatVnd(w.amount)}</div>
-                            <div className="w-item-bank">
-                              {w.bank_name} · <b>{w.bank_account_no}</b> ({w.bank_account_name})
-                            </div>
-                            <div className="w-item-date">{formatDate(w.created_at)}</div>
-                            {w.note && !/napas/i.test(w.note) && (
-                              <div className="w-item-note">Ghi chú: {w.note}</div>
-                            )}
-                            {w.bank_account_no && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setQrWithdrawal({
-                                    id: w.id,
-                                    amount: w.amount,
-                                    bankName: w.bank_name,
-                                    bankAccountNo: w.bank_account_no,
-                                    bankAccountName: w.bank_account_name,
-                                    refCode: selectedUser?.refCode || w.id.slice(0, 8),
-                                  })
-                                }
-                                className="btn-qr-mini mt-1.5"
-                                title="Tạo mã VietQR kèm số tiền rút"
-                              >
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                  <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                                </svg>
-                                <span>Mã VietQR ({formatVnd(w.amount)})</span>
-                              </button>
-                            )}
-                          </div>
-                          <div className="w-item-right">
+                        <article key={w.id} className="rounded-xl border border-stone-200 bg-white p-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[15px] font-extrabold text-rose-600 tabular-nums">
+                              −{formatVnd(w.amount)}
+                            </span>
                             {w.status === "completed" && (
-                              <span className="w-badge w-completed inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700 border border-emerald-200">
                                 <CheckCircle size={11} weight="fill" />
                                 <span>Đã chuyển</span>
                               </span>
                             )}
                             {w.status === "rejected" && (
-                              <span className="w-badge w-rejected inline-flex items-center gap-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-rose-50 text-rose-700 border border-rose-200">
                                 <XCircle size={11} weight="fill" />
                                 <span>Bị từ chối</span>
                               </span>
                             )}
                             {w.status === "pending" && (
-                              <div className="pending-actions-wrap">
-                                <span className="w-badge w-pending inline-flex items-center gap-1">
-                                  <Clock size={11} weight="bold" />
-                                  <span>Chờ xử lý</span>
-                                </span>
-                                <div className="flex gap-1 mt-2">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-amber-50 text-amber-700 border border-amber-200">
+                                <Clock size={11} weight="bold" />
+                                <span>Chờ xử lý</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-xs text-stone-600 mt-1.5 leading-relaxed">
+                            {w.bank_name} · <strong className="font-mono text-stone-800">{w.bank_account_no}</strong>{" "}
+                            <span className="text-stone-500">({w.bank_account_name})</span>
+                          </div>
+                          <div className="text-[11px] text-stone-400 mt-1">{formatDate(w.created_at)}</div>
+                          {w.note && !/napas/i.test(w.note) && (
+                            <div className="text-[11px] text-stone-500 mt-1">Ghi chú: {w.note}</div>
+                          )}
+
+                          {(w.bank_account_no || w.status === "pending") && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-stone-100">
+                              {w.bank_account_no ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setQrWithdrawal({
+                                      id: w.id,
+                                      amount: w.amount,
+                                      bankName: w.bank_name,
+                                      bankAccountNo: w.bank_account_no,
+                                      bankAccountName: w.bank_account_name,
+                                      refCode: selectedUser?.refCode || w.id.slice(0, 8),
+                                    })
+                                  }
+                                  className="btn-qr-mini"
+                                  title="Tạo mã VietQR kèm số tiền rút"
+                                >
+                                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                                    <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                                    <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                                  </svg>
+                                  <span>Mã VietQR</span>
+                                </button>
+                              ) : (
+                                <span />
+                              )}
+                              {w.status === "pending" && (
+                                <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateWithdrawalStatus(w.id, "completed")}
-                                    className="btn-approve-mini flex items-center gap-1"
+                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold border-0 cursor-pointer"
                                     title="Xác nhận đã chuyển tiền thành công"
                                   >
                                     <Check size={12} weight="bold" />
@@ -3873,17 +3997,17 @@ export default function AdminUsersClient({
                                   <button
                                     type="button"
                                     onClick={() => handleUpdateWithdrawalStatus(w.id, "rejected")}
-                                    className="btn-reject-mini flex items-center gap-1"
+                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold border-0 cursor-pointer"
                                     title="Từ chối lệnh rút tiền này"
                                   >
                                     <X size={12} weight="bold" />
                                     <span>Từ chối</span>
                                   </button>
                                 </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
+                              )}
+                            </div>
+                          )}
+                        </article>
                       ))}
                     </div>
                   )
