@@ -444,10 +444,13 @@ export async function POST(request: NextRequest) {
     ]);
 
     if (metaResult) {
+      const alreadyTrackableFood = isFoodResolved && isTrackableShopeeFoodUrl(canonicalUrl);
       if (
         metaResult.finalFetchedUrl &&
         !isShopeeErrorOrGateUrl(metaResult.finalFetchedUrl) &&
-        (!isFoodResolved || isShopeeFoodUrl(metaResult.finalFetchedUrl))
+        (!isFoodResolved ||
+          (isShopeeFoodUrl(metaResult.finalFetchedUrl) &&
+            (!alreadyTrackableFood || isTrackableShopeeFoodUrl(metaResult.finalFetchedUrl))))
       ) {
         canonicalUrl = metaResult.finalFetchedUrl;
       }
@@ -506,7 +509,12 @@ export async function POST(request: NextRequest) {
       }
 
       // If shortlink unpacked into a direct product/food URL, use it as canonicalUrl
-      if (unpackedUrl && isShopeeUrl(unpackedUrl) && !isShopeeErrorOrGateUrl(unpackedUrl)) {
+      if (
+        unpackedUrl &&
+        isShopeeUrl(unpackedUrl) &&
+        !isShopeeErrorOrGateUrl(unpackedUrl) &&
+        (!isTrackableShopeeFoodUrl(canonicalUrl) || isTrackableShopeeFoodUrl(unpackedUrl))
+      ) {
         canonicalUrl = unpackedUrl;
       }
 
@@ -598,7 +606,7 @@ export async function POST(request: NextRequest) {
 
     // A short-link slug is not a product identity. Never fabricate a receipt
     // from category defaults when product providers cannot resolve the link.
-    // Note: ShopeeFood requires an app-shared /now-food/ URL so spf.shopee.vn/an_redir injects utm_medium=affiliate_food.
+    // Note: ShopeeFood requires an app-shared /now-food/ URL so s.shopee.vn/an_redir injects utm_medium=affiliate_food.
     const providerProduct = hoanNgayProduct || atProduct;
     if (isCurrentShopeeFood) {
       if (!isTrackableShopeeFoodUrl(canonicalUrl)) {

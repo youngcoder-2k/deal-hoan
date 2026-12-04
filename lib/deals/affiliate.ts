@@ -425,10 +425,12 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
       return DEFAULT_SHOPEEFOOD_URL;
     }
 
-    // `/now-food/...` MUST use `shopeefood.shopee.vn/now-food/...` so `spf.shopee.vn/an_redir`
-    // injects `utm_medium=affiliate_food` and opens the ShopeeFood app (`deliverynow://`).
-    // Using `shopee.vn/universal-link/now-food/...` only sets `utm_medium=affiliates` (e-commerce)
-    // and records 0 clicks / 0 orders on ShopeeFood Affiliate.
+    // `/now-food/...` MUST use `shopeefood.shopee.vn/now-food/...` so `s.shopee.vn/an_redir`
+    // injects `utm_medium=affiliate_food` AND evokes `shopeevn://reactPath?...&path=shopee%2FTRANSFER_PAGE`
+    // with top-level `utm_source`, `utm_medium=affiliate_food`, `utm_content`, `uls_trackid`.
+    // Using `shopee.vn/universal-link/now-food/...` only sets `utm_medium=affiliates` (e-commerce),
+    // while `spf.shopee.vn/an_redir` only evokes `deliverynow://` (standalone ShopeeFood app) and falls
+    // back via `shopeefood.shopee.vn` JS to `shopeevn://main?apprl=...` without top-level affiliate params.
     if (cleanPath === "now-food" || cleanPath.startsWith("now-food/")) {
       return `https://shopeefood.shopee.vn/${cleanPath}${searchStr ? `?${searchStr}` : ""}`;
     }
@@ -442,7 +444,7 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
 
 /**
  * Returns true only when a ShopeeFood URL resolves to a canonical `shopeefood.shopee.vn/now-food/...`
- * target accepted by `https://spf.shopee.vn/an_redir` with `utm_medium=affiliate_food`.
+ * target accepted by `https://s.shopee.vn/an_redir` with `utm_medium=affiliate_food`.
  * Raw web restaurant slugs (`shopeefood.vn/<city>/<slug>`) are rejected by `an_redir` and cannot track orders.
  */
 export function isTrackableShopeeFoodUrl(rawUrl?: string): boolean {
@@ -462,8 +464,9 @@ export function isTrackableShopeeFoodUrl(rawUrl?: string): boolean {
 /**
  * Generates an official ShopeeFood affiliate tracking link:
  * - For `shopeefood.shopee.vn/now-food/...` (all app-shared ShopeeFood restaurant, landing-page & presale deal links),
- *   wraps through official `https://spf.shopee.vn/an_redir` so Shopee injects real `mmp_pid`,
- *   `utm_medium=affiliate_food`, `utm_content=<sub_id>`, and mobile `deliverynow://` ULS deep link.
+ *   wraps through official `https://s.shopee.vn/an_redir` so Shopee injects real `mmp_pid`,
+ *   `utm_medium=affiliate_food`, `utm_content=<sub_id>`, and mobile `shopeevn://reactPath` ULS deep link
+ *   with top-level affiliate attribution parameters intact inside the Shopee app.
  * - For non-trackable `shopeefood.vn/<city>/<slug>` web URLs (which `an_redir` rejects with `error_page`),
  *   returns the clean `shopeefood.vn` restaurant URL without falsely wrapping.
  */
@@ -486,7 +489,7 @@ export function buildShopeeFoodAffiliateUrl(
       (parsed.pathname === "/now-food" || parsed.pathname.startsWith("/now-food/"));
 
     if (isNowFoodOrigin) {
-      const redir = new URL("https://spf.shopee.vn/an_redir");
+      const redir = new URL("https://s.shopee.vn/an_redir");
       redir.searchParams.set("origin_link", targetUrl);
       if (affiliateId) {
         redir.searchParams.set("affiliate_id", affiliateId);

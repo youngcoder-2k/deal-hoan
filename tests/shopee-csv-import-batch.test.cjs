@@ -98,4 +98,35 @@ test("Shopee CSV upload batches compact parsed orders on client and avoids N+1 /
   assert.match(routeCode, /loadAllAuthUserIds/, "Server must preload auth users once per batch");
   assert.match(routeCode, /EXISTING_CHUNK\s*=\s*100/, "Server must chunk existing order lookups");
   assert.match(routeCode, /CONCURRENCY\s*=\s*5/, "Server must process orders with bounded concurrency");
+  assert.match(clientCode, /platform:\s*o\.platform\s*\|\|\s*"Shopee"/, "Client must forward ShopeeFood platform in batch payload");
+  assert.match(routeCode, /\.in\("platform",\s*\["Shopee",\s*"ShopeeFood"\]\)/, "Server must query existing Shopee and ShopeeFood orders");
+});
+
+test("parseShopeeConversionReport detects ShopeeFood rows and restaurant names without breaking Shopee e-commerce rows", () => {
+  const { parseShopeeConversionReport } = loadTs({})("lib/deals/shopee-import.ts");
+
+  // 1. Mixed Shopee + ShopeeFood Conversion Report CSV
+  const mixedCsv = `Mã đơn hàng,Loại đơn hàng,Thời gian đặt hàng,Sub_id1,Tên sản phẩm,Tên quán,Giá trị đơn hàng,Tổng hoa hồng đơn hàng,Trạng thái đơn hàng
+261201EC0001,Shopee,2026-12-01 10:00,dh11111111111141118111111111111111,Tai nghe Bluetooth,Shop Công Nghệ,350000,35000,Hoàn thành
+261201SF0002,ShopeeFood,2026-12-01 12:15,dh11111111111141118111111111111111,,Trà Sữa Mixue Nguyễn Trãi,120000,9600,Hoàn thành`;
+
+  const mixed = parseShopeeConversionReport(mixedCsv, { userCashbackPercent: 88 });
+  assert.equal(mixed.validOrders.length, 2);
+  const ec = mixed.validOrders.find((o) => o.orderId === "261201EC0001");
+  const food = mixed.validOrders.find((o) => o.orderId === "261201SF0002");
+  assert.equal(ec.platform, "Shopee");
+  assert.equal(ec.productName, "Tai nghe Bluetooth");
+  assert.equal(food.platform, "ShopeeFood");
+  assert.equal(food.productName, "Trà Sữa Mixue Nguyễn Trãi");
+  assert.equal(food.commissionAmount, 9600);
+
+  // 2. Dedicated ShopeeFood CSV (only Merchant / Restaurant Name, no Product Name column)
+  const foodOnlyCsv = `ID đơn ShopeeFood,Thời gian đặt hàng,Sub_ID,Tên nhà hàng,Giá trị đơn hàng,Hoa hồng ước tính,Trạng thái đơn hàng
+SF99887766,2026-12-02 18:30,dh22222222222242228222222222222222,Phở Thìn 13 Lò Đúc,150000,12000,Đang xử lý`;
+
+  const foodOnly = parseShopeeConversionReport(foodOnlyCsv, { userCashbackPercent: 88 });
+  assert.equal(foodOnly.validOrders.length, 1);
+  assert.equal(foodOnly.validOrders[0].platform, "ShopeeFood");
+  assert.equal(foodOnly.validOrders[0].productName, "Phở Thìn 13 Lò Đúc");
+  assert.equal(foodOnly.validOrders[0].userId, uidB);
 });

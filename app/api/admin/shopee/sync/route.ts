@@ -121,6 +121,7 @@ export async function POST(request: NextRequest) {
 
       interface NormalizedImportOrder {
         orderId: string;
+        platform: "Shopee" | "ShopeeFood";
         subId: string;
         userId?: string | null;
         productName: string;
@@ -149,7 +150,10 @@ export async function POST(request: NextRequest) {
         const report = parseShopeeConversionReport(body.csvContent, {
           userCashbackPercent: boosterSettings.userCashbackPercent,
         });
-        validOrders = report.validOrders;
+        validOrders = report.validOrders.map((o) => ({
+          ...o,
+          platform: o.platform === "ShopeeFood" ? "ShopeeFood" : "Shopee",
+        }));
         unmatchedOrders = report.unmatchedOrders.map((u) => ({
           orderId: u.orderId,
           subId: u.subId || "(trống)",
@@ -177,11 +181,16 @@ export async function POST(request: NextRequest) {
           const netCommission = Math.round(commissionAmount * 0.89);
           const cashbackAmount = status === "rejected" ? 0 : Math.round(netCommission * safeMultiplier);
           const parsedUid = parseUserIdFromSubId(subId);
+          const itemPlatform: "Shopee" | "ShopeeFood" =
+            item?.platform === "ShopeeFood" ? "ShopeeFood" : "Shopee";
           validOrders.push({
             orderId,
+            platform: itemPlatform,
             subId,
             userId: parsedUid || (typeof item?.userId === "string" ? item.userId.trim() : null),
-            productName: String(item?.productName || "Sản phẩm Shopee").trim() || "Sản phẩm Shopee",
+            productName:
+              String(item?.productName || (itemPlatform === "ShopeeFood" ? "Đơn ShopeeFood" : "Sản phẩm Shopee")).trim() ||
+              (itemPlatform === "ShopeeFood" ? "Đơn ShopeeFood" : "Sản phẩm Shopee"),
             orderValue,
             commissionAmount,
             cashbackAmount,
@@ -193,7 +202,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const existingMap = new Map<string, { status: string; note?: string | null }>();
+      const existingMap = new Map<string, { platform: "Shopee" | "ShopeeFood"; status: string; note?: string | null }>();
       const supabaseAdmin = getSupabaseAdminClient();
       const importOrderIds = Array.from(new Set(validOrders.map((o) => o.orderId).filter(Boolean)));
       // Truy vấn theo từng lô 100 mã đơn để tránh vượt giới hạn độ dài URL của PostgREST (.in)
@@ -203,11 +212,14 @@ export async function POST(request: NextRequest) {
           const idChunk = importOrderIds.slice(i, i + EXISTING_CHUNK);
           const { data: existingRows } = await supabaseAdmin
             .from("cashback_orders")
-            .select("order_id,status,note")
-            .eq("platform", "Shopee")
+            .select("order_id,platform,status,note")
+            .in("platform", ["Shopee", "ShopeeFood"])
             .in("order_id", idChunk);
           for (const row of existingRows || []) {
-            existingMap.set(String(row.order_id || "").trim().toUpperCase(), {
+            const rowPlat: "Shopee" | "ShopeeFood" = row.platform === "ShopeeFood" ? "ShopeeFood" : "Shopee";
+            const normId = String(row.order_id || "").trim().toUpperCase();
+            existingMap.set(`${rowPlat}:${normId}`, {
+              platform: rowPlat,
               status: String(row.status || ""),
               note: row.note,
             });
@@ -230,7 +242,13 @@ export async function POST(request: NextRequest) {
       const recordSingleOrder = async (ord: NormalizedImportOrder) => {
         if (!ord.orderId || !ord.subId) return;
         const explicitUuid = ord.userId && FULL_UUID_RE.test(ord.userId) ? ord.userId : undefined;
-        const prev = existingMap.get(ord.orderId.trim().toUpperCase());
+        const normOrderId = ord.orderId.trim().toUpperCase();
+        // Nếu đơn đã được lưu trước đây dưới platform "Shopee", cập nhật đúng bản ghi đó thay vì tạo thêm bản ghi "ShopeeFood" bị trùng
+        const exactPrev = existingMap.get(`${ord.platform}:${normOrderId}`);
+        const fallbackShopeePrev =
+          !exactPrev && ord.platform === "ShopeeFood" ? existingMap.get(`Shopee:${normOrderId}`) : undefined;
+        const prev = exactPrev || fallbackShopeePrev;
+        const effectivePlatform: "Shopee" | "ShopeeFood" = fallbackShopeePrev ? "Shopee" : ord.platform;
         const keepAdminSettled =
           prev &&
           prev.status === "completed" &&
@@ -245,7 +263,7 @@ export async function POST(request: NextRequest) {
           orderId: ord.orderId,
           subId: ord.subId,
           userId: explicitUuid,
-          platform: "Shopee",
+          platform: effectivePlatform,
           productName: ord.productName,
           orderValue: ord.orderValue,
           commissionAmount: ord.commissionAmount,
@@ -261,6 +279,7 @@ export async function POST(request: NextRequest) {
           importedCount++;
           syncedOrders.push({
             orderId: ord.orderId,
+            platform: effectivePlatform,
             subId: ord.subId,
             userId: rec.order?.user_id || ord.userId || "",
             productName: ord.productName,

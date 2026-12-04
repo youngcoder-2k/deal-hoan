@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const loadTs = require('./helpers/load-ts.cjs');
 
-test('ShopeeFood universal URL maps /now-food/ to shopeefood.shopee.vn and wraps via spf.shopee.vn/an_redir', () => {
+test('ShopeeFood universal URL maps /now-food/ to shopeefood.shopee.vn and wraps via s.shopee.vn/an_redir', () => {
   const load = loadTs({});
   const {
     toShopeeFoodUniversalUrl,
@@ -40,23 +40,28 @@ test('ShopeeFood universal URL maps /now-food/ to shopeefood.shopee.vn and wraps
   assert.equal(cleanCity, 'https://shopeefood.vn/ho-chi-minh/tra-sua-mixue-nguyen-trai', 'Must preserve city restaurant path');
   assert.equal(isTrackableShopeeFoodUrl(cleanCity), false, 'Raw web shopeefood.vn/<city>/<slug> is not trackable via an_redir');
 
-  // 5. Affiliate URL wraps shopeefood.shopee.vn/now-food/... via official spf.shopee.vn/an_redir with sub_id + affiliate_id
+  // 5. Affiliate URL wraps shopeefood.shopee.vn/now-food/... via official s.shopee.vn/an_redir with sub_id + affiliate_id
+  //    (s.shopee.vn keeps utm_medium=affiliate_food AND invokes shopeevn://reactPath with top-level tracking params)
   const affiliateUrl = buildShopeeFoodAffiliateUrl(rawDeal, { subId: '12345', affiliateId: '17333200656' });
   const parsedAff = new URL(affiliateUrl);
-  assert.equal(parsedAff.origin + parsedAff.pathname, 'https://spf.shopee.vn/an_redir');
+  assert.equal(parsedAff.origin + parsedAff.pathname, 'https://s.shopee.vn/an_redir');
   assert.equal(parsedAff.searchParams.get('sub_id'), 'dh12345');
   assert.equal(parsedAff.searchParams.get('affiliate_id'), '17333200656');
-  assert.equal(isShopeeShortlinkUrl(affiliateUrl), false, 'spf.shopee.vn/an_redir must not be treated as shortlink');
+  assert.equal(isShopeeShortlinkUrl(affiliateUrl), false, 's.shopee.vn/an_redir must not be treated as shortlink');
   const originLink = parsedAff.searchParams.get('origin_link') || '';
   assert.ok(originLink.startsWith('https://shopeefood.shopee.vn/now-food/presale-deals-detail/3304425207541760'));
   assert.ok(originLink.includes('restaurantId=1170300'));
 
-  // Re-wrapping an already-wrapped an_redir URL must not double-wrap
+  // Re-wrapping an already-wrapped an_redir URL (including legacy spf.shopee.vn/an_redir) must not double-wrap
   const rewrapped = buildShopeeFoodAffiliateUrl(affiliateUrl, { subId: '99999', affiliateId: '17333200656' });
   const parsedRewrapped = new URL(rewrapped);
-  assert.equal(parsedRewrapped.origin + parsedRewrapped.pathname, 'https://spf.shopee.vn/an_redir');
+  assert.equal(parsedRewrapped.origin + parsedRewrapped.pathname, 'https://s.shopee.vn/an_redir');
   assert.equal(parsedRewrapped.searchParams.get('sub_id'), 'dh99999');
   assert.equal(parsedRewrapped.searchParams.get('origin_link'), originLink);
+
+  const legacySpfWrapped = affiliateUrl.replace('https://s.shopee.vn/an_redir', 'https://spf.shopee.vn/an_redir');
+  const upgraded = buildShopeeFoodAffiliateUrl(legacySpfWrapped, { subId: '99999', affiliateId: '17333200656' });
+  assert.equal(upgraded, rewrapped);
 });
 
 test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affiliate restaurants', () => {
@@ -95,7 +100,7 @@ test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affilia
     cashback: 0,
     cashbackRate: 7.0,
     platform: 'ShopeeFood',
-    trackedLink: 'https://spf.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopeefood.shopee.vn%2Fnow-food%2Fshop%2F1170300&affiliate_id=17333200656&sub_id=dh123',
+    trackedLink: 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopeefood.shopee.vn%2Fnow-food%2Fshop%2F1170300&affiliate_id=17333200656&sub_id=dh123',
   };
 
   const vnode = CashbackReceipt({
@@ -186,9 +191,9 @@ test('ShopeeFood shortlinks (vn.shp.ee, s.shopee.vn, spf.shopee.vn, shopeefood.v
   assert.equal(resolvedUls, 'https://shopeefood.vn/now-food/shop/998877');
   assert.equal(isShopeeFoodUrl(resolvedUls), true);
 
-  // 5. buildShopeeFoodAffiliateUrl wraps /now-food/shop/998877 through spf.shopee.vn/an_redir with default affiliate_id
+  // 5. buildShopeeFoodAffiliateUrl wraps /now-food/shop/998877 through s.shopee.vn/an_redir with default affiliate_id
   const aff = buildShopeeFoodAffiliateUrl(resolvedUls, { subId: '1f162a51-8baa-404e-b16a-ca4e2d2c4b8d' });
-  assert.ok(aff.startsWith('https://spf.shopee.vn/an_redir?'));
+  assert.ok(aff.startsWith('https://s.shopee.vn/an_redir?'));
   assert.ok(aff.includes('origin_link=https%3A%2F%2Fshopeefood.shopee.vn%2Fnow-food%2Fshop%2F998877'));
   assert.ok(aff.includes('affiliate_id=17333200656'));
   assert.ok(aff.includes('sub_id=dh1f162a518baa404eb16aca4e2d2c4b8d'));

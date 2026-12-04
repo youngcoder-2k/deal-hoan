@@ -4,6 +4,7 @@ import { formatVnDateShort } from "./shopee-payout";
 
 export interface ParsedShopeeOrder {
   orderId: string;
+  platform?: "Shopee" | "ShopeeFood";
   subId: string;
   userId?: string | null;
   productName: string;
@@ -238,6 +239,17 @@ export function parseShopeeConversionReport(
   const headerMap: Record<string, number> = {};
   const subIdColumns: number[] = [];
   const fallbackUserColumns: number[] = [];
+  const orderTypeColumns: number[] = [];
+
+  const isDedicatedFoodReport =
+    headers.some((h) => /shopeefood|nowfood|affiliate_food/i.test(h)) ||
+    (headers.some((h) =>
+      h.includes("tên quán") ||
+      h.includes("tên nhà hàng") ||
+      h.includes("restaurant name") ||
+      h.includes("merchant name")
+    ) &&
+      !headers.some((h) => h.includes("tên sản phẩm") || h.includes("item name") || h.includes("product name")));
 
   headers.forEach((h, idx) => {
     // Order ID
@@ -245,12 +257,33 @@ export function parseShopeeConversionReport(
       h.includes("order id") ||
       h.includes("mã đơn") ||
       h.includes("id đơn hàng") ||
+      h.includes("id đơn shopeefood") ||
       h.includes("order_sn") ||
       h.includes("order sn") ||
       h.includes("ordersn") ||
       h.includes("mã giao dịch")
     ) {
       if (!("orderId" in headerMap)) headerMap.orderId = idx;
+    }
+
+    // Order Type / Service / Channel (để nhận diện đơn ShopeeFood trong báo cáo chuyển đổi chung)
+    if (
+      h.includes("loại đơn") ||
+      h.includes("order type") ||
+      h.includes("dịch vụ") ||
+      h.includes("service") ||
+      h.includes("kênh") ||
+      h.includes("channel") ||
+      h.includes("loại chuyển đổi") ||
+      h.includes("conversion type") ||
+      h.includes("utm_medium") ||
+      h.includes("nền tảng") ||
+      h === "platform" ||
+      h === "source" ||
+      h === "nguồn"
+    ) {
+      orderTypeColumns.push(idx);
+      if (!("orderType" in headerMap)) headerMap.orderType = idx;
     }
 
     // Sub ID (thu thập tất cả cột Sub_id1..5 / id phụ; tránh lấy nhầm cột User Type / New User)
@@ -293,6 +326,19 @@ export function parseShopeeConversionReport(
       h.includes("mặt hàng")
     ) {
       if (!("productName" in headerMap)) headerMap.productName = idx;
+    }
+
+    // Merchant / Restaurant / Shop name fallback (dùng cho đơn ShopeeFood khi không có cột Tên sản phẩm)
+    if (
+      h.includes("tên quán") ||
+      h.includes("tên nhà hàng") ||
+      h.includes("restaurant name") ||
+      h.includes("merchant name") ||
+      h.includes("tên cửa hàng") ||
+      h.includes("tên shop") ||
+      h.includes("shop name")
+    ) {
+      if (!("merchantName" in headerMap)) headerMap.merchantName = idx;
     }
 
     // Order Value / GMV
@@ -429,6 +475,7 @@ export function parseShopeeConversionReport(
 
   interface RawOrderRow {
     orderId: string;
+    platform: "Shopee" | "ShopeeFood";
     subId: string;
     userId: string | null;
     productCode: string;
@@ -457,7 +504,18 @@ export function parseShopeeConversionReport(
     const rawOrderId = headerMap.orderId !== undefined ? row[headerMap.orderId] : row[0];
     const rawSubId = headerMap.subId !== undefined ? row[headerMap.subId] : "";
     const rawProductCode = headerMap.productCode !== undefined ? String(row[headerMap.productCode] || "").trim() : "";
-    const rawProductName = headerMap.productName !== undefined ? row[headerMap.productName] : "Sản phẩm Shopee";
+    const isFoodRow =
+      isDedicatedFoodReport ||
+      orderTypeColumns.some((colIdx) =>
+        /shopeefood|affiliate_food|now[-_\s]?food|\bfood\b|đồ ăn/i.test(String(row[colIdx] || ""))
+      );
+    const rowPlatform: "Shopee" | "ShopeeFood" = isFoodRow ? "ShopeeFood" : "Shopee";
+    const primaryNameVal = headerMap.productName !== undefined ? String(row[headerMap.productName] || "").trim() : "";
+    const merchantNameVal = headerMap.merchantName !== undefined ? String(row[headerMap.merchantName] || "").trim() : "";
+    const rawProductName =
+      primaryNameVal ||
+      merchantNameVal ||
+      (rowPlatform === "ShopeeFood" ? "Đơn ShopeeFood" : "Sản phẩm Shopee");
     const rawOrderValue = headerMap.orderValue !== undefined ? row[headerMap.orderValue] : 0;
     const rawStatus = headerMap.status !== undefined ? row[headerMap.status] : "pending";
     const rawCommissionStatus = headerMap.commissionStatus !== undefined ? row[headerMap.commissionStatus] : "";
@@ -547,10 +605,11 @@ export function parseShopeeConversionReport(
 
     const itemRow: RawOrderRow = {
       orderId,
+      platform: rowPlatform,
       subId,
       userId: parsedUserId,
       productCode: rawProductCode,
-      productName: String(rawProductName || "Sản phẩm Shopee").trim() || "Sản phẩm Shopee",
+      productName: String(rawProductName || (rowPlatform === "ShopeeFood" ? "Đơn ShopeeFood" : "Sản phẩm Shopee")).trim() || (rowPlatform === "ShopeeFood" ? "Đơn ShopeeFood" : "Sản phẩm Shopee"),
       orderValue,
       orderTotalComm,
       itemComm,
@@ -595,6 +654,10 @@ export function parseShopeeConversionReport(
         uniqueItems.push(item);
       }
     }
+
+    const orderPlatform: "Shopee" | "ShopeeFood" = uniqueItems.some((i) => i.platform === "ShopeeFood")
+      ? "ShopeeFood"
+      : "Shopee";
 
     const bestUserItem = uniqueItems.find((i) => i.userId) || uniqueItems.find((i) => i.subId) || uniqueItems[0];
     const subId = bestUserItem.subId;
@@ -673,6 +736,7 @@ export function parseShopeeConversionReport(
 
     const parsedOrder: ParsedShopeeOrder = {
       orderId,
+      platform: orderPlatform,
       subId,
       userId: parsedUserId,
       productName,

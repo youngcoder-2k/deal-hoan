@@ -621,6 +621,7 @@ export default function AdminUsersClient({
 
         const compactOrders = chunk.map((o) => ({
           orderId: o.orderId,
+          platform: o.platform || "Shopee",
           subId: o.subId,
           userId: o.userId || undefined,
           productName: o.productName,
