@@ -3382,7 +3382,11 @@ export default function AdminUsersClient({
                               <span className="text-[11px] text-stone-500 font-medium ml-1.5">({formatVnd(netComm)})</span>
                             </td>
                             <td className="text-right text-xs font-black text-emerald-700 bg-emerald-50/50">
-                              +{formatVnd(customerCashback)}
+                              {ord.status === "rejected" ? (
+                                <span className="font-semibold text-stone-400">—</span>
+                              ) : (
+                                `+${formatVnd(customerCashback)}`
+                              )}
                             </td>
                             <td className="text-center text-xs text-stone-600 whitespace-nowrap">
                               {completedLabel || "—"}
@@ -3817,15 +3821,17 @@ export default function AdminUsersClient({
                                   <span className="text-stone-300">·</span>
                                   <span className="text-stone-400">{formatDate(ord.created_at || ord.ordered_at || "")}</span>
                                 </div>
-                                <span
-                                  className={`shrink-0 tabular-nums whitespace-nowrap ${
-                                    isRejected || cashbackVal <= 0
-                                      ? "text-xs font-semibold text-stone-400"
-                                      : "text-[14px] font-extrabold text-emerald-600"
-                                  }`}
-                                >
-                                  {isRejected || cashbackVal <= 0 ? "0đ" : `+${formatVnd(cashbackVal)}`}
-                                </span>
+                                {!isRejected && (
+                                  <span
+                                    className={`shrink-0 tabular-nums whitespace-nowrap ${
+                                      cashbackVal <= 0
+                                        ? "text-xs font-semibold text-stone-400"
+                                        : "text-[14px] font-extrabold text-emerald-600"
+                                    }`}
+                                  >
+                                    {cashbackVal <= 0 ? "0đ" : `+${formatVnd(cashbackVal)}`}
+                                  </span>
+                                )}
                               </div>
 
                               {/* Hàng 4 (nếu có): Ghi chú + Nút duyệt gọn gàng 1 dòng */}

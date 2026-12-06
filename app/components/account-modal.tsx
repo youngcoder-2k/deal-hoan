@@ -1007,9 +1007,11 @@ export default function AccountModal({
                         </div>
 
                         <div className={s.recordRight}>
-                          <span className={s.cashbackAmount}>
-                            +{formatVnd(order.cashback_amount)}
-                          </span>
+                          {order.status !== "rejected" && (
+                            <span className={s.cashbackAmount}>
+                              +{formatVnd(order.cashback_amount)}
+                            </span>
+                          )}
                           <span className={s.status} data-status={order.status}>
                             {statusLabel(order.status)}
                           </span>
