@@ -7,6 +7,9 @@ import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { GiftIcon } from "@phosphor-icons/react/dist/csr/Gift";
+import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
+import { SITE_CONTACT } from "@/lib/content/contact";
 import HomeDiscovery from "./components/home-discovery";
 import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cashback-hero";
 import TopToast, { type ToastData } from "./components/top-toast";
@@ -843,7 +846,20 @@ export default function HomeClient({
     }
     const calculationId = calculationIdRef.current;
     try {
-      await navigator.clipboard.writeText(currentTrackedLink);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(currentTrackedLink);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = currentTrackedLink;
+        textarea.setAttribute("readonly", "");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(textarea);
+        if (!ok) throw new Error("copy_failed");
+      }
       if (calculationId !== calculationIdRef.current) return;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopiedTracked(true);
@@ -877,8 +893,22 @@ export default function HomeClient({
             <span>Mua sắm thông minh · Hoàn tiền thật · Tiết kiệm mỗi ngày</span>
           </div>
           <div className="utility-right">
-            <a href="#how">Cách hoạt động</a>
-            <a href="#faq">Câu hỏi thường gặp</a>
+            <a href={SITE_CONTACT.hotlineHref} className={styles.utilityContact}>
+              <PhoneCallIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Hotline: {SITE_CONTACT.hotlineDisplay}</span>
+            </a>
+            <a
+              href={SITE_CONTACT.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.utilityContact}
+            >
+              <FacebookLogoIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Facebook</span>
+            </a>
+            <span className={styles.utilityDivider} aria-hidden="true" />
+            <a href="#how" className={styles.utilityNavLink}>Cách hoạt động</a>
+            <a href="#faq" className={styles.utilityNavLink}>Câu hỏi thường gặp</a>
             <a href="#contact">Liên hệ</a>
           </div>
         </div>
