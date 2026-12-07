@@ -22,11 +22,16 @@ test("extractVoucherCodes, extractUsedPercent, and cleanVoucherBody white-label 
   assert.equal(extractUsedPercent(rawBack), 96);
   assert.equal(classifyVoucherPost(rawBack, false), "back");
 
-  // Manual ShopeeFood code IS extractable
+  // Manual ShopeeFood code, shop code, and standalone 1-line code drops ARE extractable
   assert.deepEqual(
     [...extractVoucherCodes("15H: SPFT2KHAOANXE0D giảm tối đa 30K/30K")],
     ["SPFT2KHAOANXE0D"]
   );
+  assert.deepEqual(
+    [...extractVoucherCodes("6 bịch Elene rút chỉ 74k\nÁp mã shop: ELEN13K")],
+    ["ELEN13K"]
+  );
+  assert.deepEqual([...extractVoucherCodes("NHACUAXINH")], ["NHACUAXINH"]);
 
   const cleanedBack = cleanVoucherBody(rawBack);
   assert.equal(

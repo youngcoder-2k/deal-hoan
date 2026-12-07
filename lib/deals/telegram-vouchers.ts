@@ -298,14 +298,25 @@ export function extractVoucherCodes(text: string): string[] {
     /(?:mã\s+lưu\s+tại|lưu\s+mã\s+tại|tại\s+banner)/i.test(text) &&
     !/nhập\s+mã/i.test(text);
 
-  // Pattern 1: Explicit manual-entry codes ("Nhập mã CODE", "Dùng mã CODE", "Code: CODE")
-  const manualRegex = /(?:nhập\s+mã|dùng\s+mã|code)\s*:?\s*([A-Z0-9]{5,24})\b/gi;
+  // Pattern 1: Explicit manual-entry codes ("Nhập mã CODE", "Dùng mã CODE", "Áp mã shop: CODE", "Code: CODE")
+  const manualRegex =
+    /(?:nhập\s+mã|dùng\s+mã|áp\s+mã\s+shop|mã\s+shop|code)\s*:?\s*([A-Z0-9]{5,24})\b/gi;
   let match: RegExpExecArray | null;
   while ((match = manualRegex.exec(text)) !== null) {
     const raw = match[1];
     if (raw === raw.toUpperCase() && !CODE_STOPWORDS.has(raw) && /[A-Z]/.test(raw)) {
       found.add(raw);
     }
+  }
+
+  // Pattern 1b: Pure standalone 1-line code drop (e.g. "NHACUAXINH" posted at 17:00:41 right before the full post)
+  const trimmed = text.trim();
+  if (
+    /^[A-Z0-9]{5,24}$/.test(trimmed) &&
+    /[A-Z]/.test(trimmed) &&
+    !CODE_STOPWORDS.has(trimmed)
+  ) {
+    found.add(trimmed);
   }
 
   // Pattern 2: ShopeeFood manual codes (e.g. SPFT2KHAOANXE0D) are always manual-entry
@@ -560,8 +571,16 @@ export async function normalizeTelegramMessage(
   }
 
   const usedPercent = extractUsedPercent(raw.rawText);
-  const category = classifyVoucherPost(raw.rawText, codes.length > 0 && /back/i.test(raw.rawText));
-  const { title, body } = cleanVoucherBody(raw.rawText);
+  const isStandaloneCodeDrop = /^[A-Z0-9]{5,24}$/.test(raw.rawText.trim());
+  const category = classifyVoucherPost(
+    raw.rawText,
+    isStandaloneCodeDrop || (codes.length > 0 && /back/i.test(raw.rawText))
+  );
+  const cleaned = cleanVoucherBody(raw.rawText);
+  const title = isStandaloneCodeDrop
+    ? `Mã nhập tay mới: ${codes[0]}`
+    : cleaned.title;
+  const body = isStandaloneCodeDrop ? "" : cleaned.body;
 
   return {
     id: raw.id,
