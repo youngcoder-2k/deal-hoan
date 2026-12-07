@@ -205,7 +205,7 @@ export function CashbackReceipt({
           // Marketplace images stay direct: some CDNs reject image-optimizer requests.
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            className={`${styles.productImage} ${isFood ? styles.foodProductImage : ""}`}
+            className={`${styles.productImage} ${isFood && displayImageUrl === "/brand/shopeefood-icon.png" ? styles.foodProductImage : ""}`}
             src={displayImageUrl}
             alt={product.name}
             width={64}

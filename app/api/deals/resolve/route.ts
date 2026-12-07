@@ -399,37 +399,48 @@ export async function POST(request: NextRequest) {
       : Promise.resolve(null);
 
     // 2. Concurrently expand shortlink or fetch OpenGraph metadata with quick 2500ms timeout
+    //    Note: `shopeefood.vn/u/<code>` serves real restaurant og:title & og:image ONLY with a mobile UA,
+    //    whereas expanded `shopeefood.vn/now-food/shop/<id>` is an empty CSR SPA shell.
+    const shouldFetchFoodShortlinkMeta = isFoodResolved && isShopeeShortlinkUrl(rawUrl);
+    const metadataTargetUrl = shouldFetchFoodShortlinkMeta ? rawUrl : canonicalUrl;
     const metadataPromise = (async () => {
       try {
-        const fetchHeaders: HeadersInit = isFoodResolved
+        const fetchHeaders: HeadersInit = shouldFetchFoodShortlinkMeta
           ? {
               "User-Agent":
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
               Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
               "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
             }
-          : isShopee
+          : isFoodResolved
             ? {
                 "User-Agent":
-                  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
                 Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
               }
-            : {
-                "User-Agent":
-                  "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
-                Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-                "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-              };
+            : isShopee
+              ? {
+                  "User-Agent":
+                    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                  "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+                }
+              : {
+                  "User-Agent":
+                    "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+                  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+                  "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
+                };
 
-        const res = await fetch(canonicalUrl, {
+        const res = await fetch(metadataTargetUrl, {
           headers: fetchHeaders,
           redirect: "follow",
           signal: AbortSignal.timeout(2500),
         });
 
         if (res.ok) {
-          const finalFetchedUrl = res.url || canonicalUrl;
+          const finalFetchedUrl = res.url || metadataTargetUrl;
           const html = await res.text();
           return { finalFetchedUrl, html };
         }
@@ -448,6 +459,7 @@ export async function POST(request: NextRequest) {
       if (
         metaResult.finalFetchedUrl &&
         !isShopeeErrorOrGateUrl(metaResult.finalFetchedUrl) &&
+        !isShopeeShortlinkUrl(metaResult.finalFetchedUrl) &&
         (!isFoodResolved ||
           (isShopeeFoodUrl(metaResult.finalFetchedUrl) &&
             (!alreadyTrackableFood || isTrackableShopeeFoodUrl(metaResult.finalFetchedUrl))))
@@ -456,23 +468,45 @@ export async function POST(request: NextRequest) {
       }
       const html = metaResult.html;
 
-      // Extract destination URL if shortlink contains CONFIG.httpUrl
+      // Extract destination URL if shortlink contains CONFIG.httpUrl or CONFIG.deepLinkUrl
       let unpackedUrl = "";
       const configMatch = html.match(/CONFIG\s*=\s*(\{[\s\S]*?\});/);
       if (configMatch) {
         const httpMatch = configMatch[1].match(/httpUrl:\s*"([^"]+)"/);
-        if (httpMatch) {
+        if (httpMatch?.[1]) {
           try {
-            unpackedUrl = httpMatch[1].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+            const candidate = httpMatch[1].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+            if (!candidate.includes("apps.apple.com") && !candidate.includes("play.google.com")) {
+              unpackedUrl = candidate;
+            }
           } catch {}
+        }
+        if (!unpackedUrl) {
+          const deepMatch = configMatch[1].match(/deepLinkUrl:\s*"([^"]+)"/);
+          if (deepMatch?.[1]) {
+            const deepRaw = deepMatch[1].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+            const nestedMatch = deepRaw.match(/[?&](?:url|navigate_url|origin_link)=([^"&'\s]+)/i);
+            if (nestedMatch?.[1]) {
+              try {
+                const decoded = decodeURIComponent(nestedMatch[1]);
+                if (decoded.startsWith("http") && !isShopeeShortlinkUrl(decoded)) {
+                  unpackedUrl = decoded;
+                }
+              } catch {}
+            }
+          }
         }
       }
       if (!unpackedUrl) {
-        const foodEmbed = html.match(
-          /https?:\\?\/\\?\/(?:(?:www\.)?shopeefood\.vn|(?:www\.)?shopee\.vn\\?\/(?:universal-link\\?\/)?now-food)[^"'\\\s<>)]*/i
+        const foodEmbeds = html.matchAll(
+          /https?:\\?\/\\?\/(?:(?:www\.)?shopeefood\.vn|shopeefood\.shopee\.vn|(?:www\.)?shopee\.vn\\?\/(?:universal-link\\?\/)?now-food)[^"'\\\s<>)]*/gi
         );
-        if (foodEmbed?.[0]) {
-          unpackedUrl = foodEmbed[0].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+        for (const m of foodEmbeds) {
+          const candidate = m[0].replace(/\\u0026/g, "&").replace(/\\\//g, "/");
+          if (!isShopeeShortlinkUrl(candidate)) {
+            unpackedUrl = candidate;
+            break;
+          }
         }
       }
 
@@ -518,9 +552,12 @@ export async function POST(request: NextRequest) {
         canonicalUrl = unpackedUrl;
       }
 
-      // Extract image
+      // Extract image (skip generic Shopee ULS homepage placeholder banners for ShopeeFood)
       const img = extractMeta(html, "og:image") || extractMeta(html, "twitter:image");
-      if (img && img.startsWith("http")) {
+      const isGenericShopeeBanner =
+        Boolean(img) &&
+        (img!.includes("/homepagefe/") || img!.includes("shopee-mobilemall-live-sg/homepagefe"));
+      if (img && img.startsWith("http") && !(isFoodResolved && isGenericShopeeBanner)) {
         ogImage = img;
       }
 

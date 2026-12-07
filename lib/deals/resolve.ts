@@ -231,6 +231,10 @@ export function parseSlugFromUrl(rawUrl: string): string | null {
         "now-food",
         "shopeefood",
         "shop",
+        "dish",
+        "affiliate",
+        "landing-page",
+        "collection-detail-page",
         "restaurant",
         "presale-deals-detail",
         "item",
@@ -255,6 +259,10 @@ export function parseSlugFromUrl(rawUrl: string): string | null {
           return s.length > 8 ? "Quán ngon ShopeeFood" : `Quán ăn ShopeeFood #${s}`;
         }
       } else {
+        const restId = u.searchParams.get("restaurantId");
+        if (restId && /^\d+$/.test(restId)) {
+          return restId.length > 8 ? "Quán ngon ShopeeFood" : `Quán ăn ShopeeFood #${restId}`;
+        }
         return "Quán ngon ShopeeFood";
       }
     } else if (s === "product" && parts.length > 2) {
