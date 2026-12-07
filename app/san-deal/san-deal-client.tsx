@@ -431,11 +431,18 @@ export default function SanDealClient({
 
   const isViewingToday = data.activeDate === countdown.todayDate;
 
+  const visibleSlots = useMemo(() => {
+    const active = data.availableSlots.filter(
+      (slotKey) => (data.slotCounts[slotKey] || 0) > 0 || slot === slotKey
+    );
+    return active.length > 0 ? active : data.availableSlots;
+  }, [data.availableSlots, data.slotCounts, slot]);
+
   const tierChips: { key: FlashDealTier; label: string }[] = [
     { key: "all", label: "Tất cả" },
-    { key: "1k", label: "🔥 Deal 1K" },
-    { key: "9k", label: "⚡ 9K" },
-    { key: "29k", label: "🏷️ 29K" },
+    { key: "1k", label: "1K" },
+    { key: "9k", label: "9K" },
+    { key: "29k", label: "29K" },
     { key: "99k", label: "99K" },
     { key: "deep", label: "Giảm ≥ 50%" },
   ];
@@ -504,41 +511,15 @@ export default function SanDealClient({
         {/* Hero Banner */}
         <section className={s.heroBanner} aria-label="Săn deal Flash Sale Shopee theo khung giờ">
           <div className={s.heroLeft}>
-            <div className={s.livePill}>
-              <span className={s.liveDot} aria-hidden="true" />
-              <span>LIVE · {data.totalForDate.toLocaleString("vi-VN")} DEAL</span>
-              <span>·</span>
-              <span>{data.activeDate === "all" ? "Tất cả ngày" : `Ngày ${data.activeDate}`}</span>
-            </div>
-            <h1 className={s.heroTitle}>Săn Deal Flash Sale 1K · 9K · 29K</h1>
-            <p className={s.heroDesc}>
-              Tổng hợp deal Shopee theo từng khung giờ trong ngày. Bấm <strong>Săn ngay</strong> để mở thẳng app Shopee có gắn sẵn hoàn tiền DealHoàn.
-            </p>
-          </div>
-
-          <div className={s.heroRight}>
-            <div className={s.clockBox}>
-              <div className={s.clockLabel}>
-                <small>Giờ VN: {countdown.clock}</small>
-                <strong>Khung {countdown.nextSlot} mở sau</strong>
-              </div>
-              <div className={s.countdownDigits} aria-label="Đếm ngược khung giờ tiếp theo">
-                <span className={s.digitCell}>{countdown.hh}</span>
-                <span className={s.digitColon}>:</span>
-                <span className={s.digitCell}>{countdown.mm}</span>
-                <span className={s.digitColon}>:</span>
-                <span className={s.digitCell}>{countdown.ss}</span>
-              </div>
-            </div>
-
+            <h1 className={s.heroTitle}>Săn Deal 1K · 9K · 29K</h1>
             {user ? (
-              <div className={`${s.cashbackStrip} ${s.cashbackStripLoggedIn}`}>
+              <p className={s.heroStatus}>
                 <CheckIcon size={14} weight="bold" aria-hidden="true" />
-                <span>Đã bật tự động gắn hoàn tiền cho tài khoản của bạn</span>
-              </div>
+                <span>Tự động gắn hoàn tiền khi mua</span>
+              </p>
             ) : (
-              <div className={s.cashbackStrip}>
-                <span>Đăng nhập để tự động cộng tiền hoàn</span>
+              <div className={s.heroStatus}>
+                <span>Đăng nhập để tự động hoàn tiền</span>
                 <button
                   type="button"
                   className={s.cashbackStripBtn}
@@ -549,6 +530,17 @@ export default function SanDealClient({
                 </button>
               </div>
             )}
+          </div>
+
+          <div className={s.clockBox}>
+            <span className={s.clockText}>Khung {countdown.nextSlot}</span>
+            <div className={s.countdownDigits} aria-label="Đếm ngược khung giờ tiếp theo">
+              <span className={s.digitCell}>{countdown.hh}</span>
+              <span className={s.digitColon}>:</span>
+              <span className={s.digitCell}>{countdown.mm}</span>
+              <span className={s.digitColon}>:</span>
+              <span className={s.digitCell}>{countdown.ss}</span>
+            </div>
           </div>
         </section>
 
@@ -568,11 +560,11 @@ export default function SanDealClient({
             >
               <span className={s.slotTime}>Tất cả</span>
               <span className={s.slotMeta}>
-                {data.totalForDate.toLocaleString("vi-VN")} deal
+                {data.totalForDate.toLocaleString("vi-VN")}
               </span>
             </button>
 
-            {data.availableSlots.map((slotKey) => {
+            {visibleSlots.map((slotKey) => {
               const count = data.slotCounts[slotKey] || 0;
               const isSelected = viewMode === "live" && slot === slotKey;
               const isLiveNow = isViewingToday && slotKey === countdown.activeSlot && count > 0;
@@ -595,10 +587,10 @@ export default function SanDealClient({
                   <span className={s.slotTime}>{slotKey}</span>
                   <span className={`${s.slotMeta} ${isLiveNow ? s.slotStatusLive : ""}`}>
                     {isLiveNow
-                      ? `Đang mở · ${count}`
+                      ? "Đang mở"
                       : isUpcoming
-                        ? `Sắp mở · ${count}`
-                        : `${count} deal`}
+                        ? "Sắp mở"
+                        : count.toLocaleString("vi-VN")}
                   </span>
                 </button>
               );
@@ -608,7 +600,7 @@ export default function SanDealClient({
           {/* Search + Date + Sort */}
           <div className={s.filterTopRow}>
             <div className={s.searchWrap}>
-              <MagnifyingGlassIcon size={18} aria-hidden="true" />
+              <MagnifyingGlassIcon size={17} aria-hidden="true" />
               <input
                 type="search"
                 value={searchInput}
@@ -616,7 +608,7 @@ export default function SanDealClient({
                   setViewMode("live");
                   setSearchInput(e.target.value);
                 }}
-                placeholder="Tìm tên sản phẩm (vd: áo thun, tai nghe, cáp sạc...)"
+                placeholder="Tìm sản phẩm..."
                 aria-label="Tìm kiếm deal theo tên sản phẩm"
               />
               {searchInput && (
@@ -646,12 +638,10 @@ export default function SanDealClient({
               >
                 {data.availableDates.map((d) => (
                   <option key={d.date} value={d.date}>
-                    {d.date === data.todayDate ? `Hôm nay (${d.date})` : `Ngày ${d.date}`} ({d.count})
+                    {d.date === data.todayDate ? `Hôm nay · ${d.date}` : `Ngày ${d.date}`}
                   </option>
                 ))}
-                <option value="all">
-                  Tất cả ngày ({data.totalInFeed.toLocaleString("vi-VN")})
-                </option>
+                <option value="all">Tất cả ngày</option>
               </select>
 
               <select
@@ -667,10 +657,10 @@ export default function SanDealClient({
                   }
                 }}
               >
-                <option value="hot">Sắp xếp: Nổi bật</option>
-                <option value="price_asc">Giá rẻ nhất</option>
-                <option value="discount_desc">Giảm sâu nhất</option>
-                <option value="stock_desc">SL nhiều nhất</option>
+                <option value="hot">Nổi bật</option>
+                <option value="price_asc">Giá rẻ</option>
+                <option value="discount_desc">Giảm sâu</option>
+                <option value="stock_desc">SL nhiều</option>
                 <option value="random">Ngẫu nhiên</option>
               </select>
 
@@ -679,15 +669,15 @@ export default function SanDealClient({
                 className={s.refreshBtn}
                 disabled={loading}
                 onClick={() => void fetchDeals({ page: 1, append: false })}
-                title="Tải lại danh sách deal mới nhất"
+                title="Làm mới danh sách"
+                aria-label="Làm mới danh sách"
               >
                 <ArrowClockwiseIcon
-                  size={15}
+                  size={16}
                   weight="bold"
                   className={loading ? s.spin : ""}
                   aria-hidden="true"
                 />
-                <span>Làm mới</span>
               </button>
             </div>
           </div>
@@ -697,18 +687,20 @@ export default function SanDealClient({
             {tierChips.map((chip) => {
               const isActive = viewMode === "live" && tier === chip.key;
               const count = data.tierCounts[chip.key] ?? 0;
+              const isEmpty = chip.key !== "all" && count === 0;
               return (
                 <button
                   key={chip.key}
                   type="button"
-                  className={`${s.chip} ${isActive ? s.chipActive : ""}`}
+                  className={`${s.chip} ${isActive ? s.chipActive : ""} ${
+                    isEmpty && !isActive ? s.chipDim : ""
+                  }`}
                   onClick={() => {
                     setViewMode("live");
                     setTier(chip.key);
                   }}
                 >
                   <span>{chip.label}</span>
-                  <span className={s.chipCount}>{count.toLocaleString("vi-VN")}</span>
                 </button>
               );
             })}
@@ -722,7 +714,7 @@ export default function SanDealClient({
                 setViewMode("live");
                 setMinAmount((prev) => (prev >= 50 ? 0 : 50));
               }}
-              title="Chỉ hiện deal có từ 50 suất trở lên để dễ săn hơn"
+              title="Chỉ hiện deal còn từ 50 suất trở lên"
             >
               <span>SL ≥ 50</span>
             </button>
@@ -731,7 +723,7 @@ export default function SanDealClient({
               type="button"
               className={`${s.chip} ${viewMode === "live" && sort === "random" ? s.chipActive : ""}`}
               onClick={handleRandomShuffle}
-              title="Xáo trộn ngẫu nhiên danh sách deal"
+              title="Xáo trộn ngẫu nhiên"
             >
               <ShuffleIcon size={14} weight="bold" aria-hidden="true" />
               <span>Ngẫu nhiên</span>
@@ -748,7 +740,9 @@ export default function SanDealClient({
                 aria-hidden="true"
               />
               <span>Yêu thích</span>
-              <span className={s.chipCount}>{favorites.length}</span>
+              {favorites.length > 0 && (
+                <span className={s.chipCount}>{favorites.length}</span>
+              )}
             </button>
 
             {hiddenList.length > 0 && (
@@ -769,17 +763,16 @@ export default function SanDealClient({
           <div>
             {viewMode === "favorites" ? (
               <>
-                Đang xem <span className={s.summaryStrong}>{favorites.length} deal yêu thích</span> đã lưu trên thiết bị này
+                <span className={s.summaryStrong}>{favorites.length} deal</span> yêu thích
               </>
             ) : viewMode === "hidden" ? (
               <>
-                Đang xem <span className={s.summaryStrong}>{hiddenList.length} deal đã ẩn</span> (bấm biểu tượng mắt để hiện lại)
+                <span className={s.summaryStrong}>{hiddenList.length} deal</span> đã ẩn
               </>
             ) : (
               <>
-                Tìm thấy <span className={s.summaryStrong}>{data.total.toLocaleString("vi-VN")} deal</span>
-                {slot !== "all" ? ` · Khung ${slot}` : ""}
-                {tier !== "all" ? ` · Mục ${tier.toUpperCase()}` : ""}
+                <span className={s.summaryStrong}>{data.total.toLocaleString("vi-VN")} deal</span>
+                {slot !== "all" ? ` · ${slot}` : ""}
               </>
             )}
           </div>
