@@ -941,7 +941,10 @@ export default function HomeClient({
                 void executeCalculation(rawUrl);
                 return;
               }
-              document.getElementById("deals")?.scrollIntoView({ behavior: homeScrollBehavior() });
+              const kw = searchQuery.trim();
+              window.location.href = kw
+                ? `/san-deal?q=${encodeURIComponent(kw)}`
+                : "/san-deal";
             }}
           >
             <MagnifyingGlassIcon size={19} aria-hidden="true" />
@@ -949,13 +952,17 @@ export default function HomeClient({
             <button>Tìm deal</button>
           </form>
           <nav>
-            <a className="active" href="#deals">
-              <FlameIcon size={19} weight="fill" aria-hidden="true" /> Deal hot
-            </a>
+            <Link className="active" href="/san-deal">
+              <FlameIcon size={19} weight="fill" aria-hidden="true" /> Săn Deal 1K
+            </Link>
             {/* Tạm thời ẩn mục Mã giảm giá: <a href="#coupons">Mã giảm giá</a> */}
             <a href="#how">Cashback</a>
           </nav>
           <div className="account">
+            <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal Flash Sale 1K, 9K, 29K">
+              <FlameIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Deal 1K</span>
+            </Link>
             {user ? (
               <>
                 {isUserAdmin && (
