@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
+import { isAuthorizedBearerCron } from "@/lib/cron/auth";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import type { ShopeeSyncConfig } from "@/lib/deals/shopee-sync-config";
 import { loadOrderSyncConfig, saveOrderSyncConfig, publicOrderSyncConfig } from "@/lib/deals/order-sync-config";
@@ -64,12 +65,34 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const auth = await checkAdminApiAuth(request);
-    if (!auth.isAuthorized) {
+    const isBearerCron = isAuthorizedBearerCron(request);
+    const auth = isBearerCron
+      ? { isAuthorized: false, user: null }
+      : await checkAdminApiAuth(request);
+
+    if (!auth.isAuthorized && !isBearerCron) {
       return NextResponse.json({ error: "Không có quyền thực hiện. Yêu cầu quyền Admin." }, { status: 403 });
     }
 
     const body = await request.json().catch(() => ({}));
+
+    const hasOrdersBatch = Array.isArray(body.orders);
+    const hasCsvContent = typeof body.csvContent === "string" && body.csvContent.trim().length > 0;
+
+    // Nguyên tắc đặc quyền tối thiểu: Bearer CRON_SECRET (từ VPS worker) chỉ được phép nạp CSV/orders,
+    // tuyệt đối không được chỉnh sửa cấu hình Admin hay lưu bí mật hệ thống.
+    if (isBearerCron && !auth.isAuthorized && !hasOrdersBatch && !hasCsvContent) {
+      return NextResponse.json(
+        { error: "Token đồng bộ tự động chỉ được phép nạp báo cáo đơn hàng CSV." },
+        { status: 403 }
+      );
+    }
+
+    const isCronIngestion = isBearerCron && !auth.isAuthorized;
+    const cronActorId =
+      typeof body.source === "string" && /^[a-zA-Z0-9._-]{2,60}$/.test(body.source.trim())
+        ? body.source.trim()
+        : "vps_shopee_sync";
 
     // Cập nhật AccessTrade API Token
     if (typeof body.accesstradeToken === "string") {
@@ -106,9 +129,6 @@ export async function POST(request: NextRequest) {
     }
 
     // Nạp đơn hàng trực tiếp từ file CSV Shopee Affiliate (hỗ trợ cả dạng lô orders đã parse gọn từ client lẫn csvContent nguyên bản)
-    const hasOrdersBatch = Array.isArray(body.orders);
-    const hasCsvContent = typeof body.csvContent === "string" && body.csvContent.trim().length > 0;
-
     if (hasOrdersBatch || hasCsvContent) {
       const { parseShopeeConversionReport } = await import("@/lib/deals/shopee-import");
       const { recordCashbackOrder, loadAllAuthUserIds } = await import("@/lib/deals/cashback");
@@ -272,8 +292,8 @@ export async function POST(request: NextRequest) {
           orderedAt: ord.orderedAt,
           note: effectiveNote,
           preloadedUserIds,
-          actorType: "admin",
-          actorId: auth.user?.email || "admin_csv_import",
+          actorType: isCronIngestion ? "cron" : "admin",
+          actorId: isCronIngestion ? cronActorId : (auth.user?.email || "admin_csv_import"),
         });
         if (rec.success) {
           importedCount++;
@@ -333,7 +353,7 @@ export async function POST(request: NextRequest) {
         try {
           await saveOrderSyncConfig({
             lastSyncAt: new Date().toISOString(),
-            lastSyncResult: `Nạp CSV: ${finalImported}/${finalTotal} đơn${summarySuffix}`,
+            lastSyncResult: `${isCronIngestion ? "VPS đồng bộ CSV" : "Nạp CSV"}: ${finalImported}/${finalTotal} đơn${summarySuffix}`,
             lastOrdersCount: finalImported,
           });
         } catch (cfgErr) {
@@ -358,14 +378,14 @@ export async function POST(request: NextRequest) {
 
         void logAuditEvent({
           category: "order_sync",
-          action: "shopee_csv_import",
+          action: isCronIngestion ? "vps_shopee_csv_sync" : "shopee_csv_import",
           status: logFailed > 0 ? (logImported > 0 ? "partial" : "failed") : "success",
           level: logFailed > 0 ? "warn" : "info",
-          actorType: "admin",
-          actorId: auth.user?.email || "admin",
+          actorType: isCronIngestion ? "cron" : "admin",
+          actorId: isCronIngestion ? cronActorId : (auth.user?.email || "admin"),
           targetType: "sync_batch",
           targetId: "Shopee",
-          summary: `Nạp CSV Shopee: ${logImported}/${logTotal} đơn (${rejectedImportedCount} đơn hủy, ${logUnmatched} thiếu Sub_ID, ${logFailed} lỗi)`,
+          summary: `${isCronIngestion ? "VPS đồng bộ CSV Shopee" : "Nạp CSV Shopee"}: ${logImported}/${logTotal} đơn (${rejectedImportedCount} đơn hủy, ${logUnmatched} thiếu Sub_ID, ${logFailed} lỗi)`,
           errorMessage:
             failedOrders.length > 0
               ? failedOrders.slice(0, 5).map((f) => `${f.orderId}: ${f.error}`).join(" | ")
