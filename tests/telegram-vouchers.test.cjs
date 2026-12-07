@@ -17,9 +17,16 @@ test("extractVoucherCodes, extractUsedPercent, and cleanVoucherBody white-label 
     "Lưu mã tại:  https://dealgiare.com/EuCA #m",
   ].join("\n");
 
-  assert.deepEqual([...extractVoucherCodes(rawBack)], ["FBLPPL12"]);
+  // Banner-save alerts ("Lưu mã tại") must NOT emit a misleading manual-entry code
+  assert.deepEqual([...extractVoucherCodes(rawBack)], []);
   assert.equal(extractUsedPercent(rawBack), 96);
-  assert.equal(classifyVoucherPost(rawBack, true), "back");
+  assert.equal(classifyVoucherPost(rawBack, false), "back");
+
+  // Manual ShopeeFood code IS extractable
+  assert.deepEqual(
+    [...extractVoucherCodes("15H: SPFT2KHAOANXE0D giảm tối đa 30K/30K")],
+    ["SPFT2KHAOANXE0D"]
+  );
 
   const cleanedBack = cleanVoucherBody(rawBack);
   assert.equal(

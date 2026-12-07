@@ -303,6 +303,10 @@
   background: linear-gradient(180deg, #fffafb 0%, #ffffff 42%);
 }
 
+.cardExpired {
+  opacity: 0.72;
+}
+
 .cardTop {
   display: flex;
   align-items: center;
@@ -330,6 +334,11 @@
 .catBack {
   background: #ffe4e6;
   color: #be123c;
+}
+
+.catExpired {
+  background: #f4f4f5;
+  color: #71717a;
 }
 
 .catVoucher {

@@ -286,28 +286,45 @@ const CODE_STOPWORDS = new Set([
   "HANGVIET",
 ]);
 
-/** Extracts exact uppercase Shopee voucher codes mentioned in a message. */
+/**
+ * Extracts ONLY true manual-entry Shopee voucher codes (e.g. "Nhập mã NHACUAXINH",
+ * ShopeeFood "SPFT2KHAOANXE0D").
+ * Excludes banner-only internal promotion IDs like "Back Mã HVLPD1 / FBLPPL12 / SVIPDDVKH..."
+ * which must be claimed via the Shopee banner button ("Lưu mã tại...") and fail if typed manually.
+ */
 export function extractVoucherCodes(text: string): string[] {
   const found = new Set<string>();
+  const isBannerSaveOnly =
+    /(?:mã\s+lưu\s+tại|lưu\s+mã\s+tại|tại\s+banner)/i.test(text) &&
+    !/nhập\s+mã/i.test(text);
 
-  // Pattern 1: Explicit "Back Mã CODE", "Nhập mã CODE", "Mã CODE"
-  const explicitRegex =
-    /(?:back\s+mã|nhập\s+mã|dùng\s+mã|mã\s+giảm|mã)\s*:?\s*([A-Z0-9]{5,24})\b/gi;
+  // Pattern 1: Explicit manual-entry codes ("Nhập mã CODE", "Dùng mã CODE", "Code: CODE")
+  const manualRegex = /(?:nhập\s+mã|dùng\s+mã|code)\s*:?\s*([A-Z0-9]{5,24})\b/gi;
   let match: RegExpExecArray | null;
-  while ((match = explicitRegex.exec(text)) !== null) {
+  while ((match = manualRegex.exec(text)) !== null) {
     const raw = match[1];
-    // Require uppercase original token (avoid Vietnamese words like "giảm", "lưu")
     if (raw === raw.toUpperCase() && !CODE_STOPWORDS.has(raw) && /[A-Z]/.test(raw)) {
       found.add(raw);
     }
   }
 
-  // Pattern 2: Standalone ShopeeFood / Shopee VIP / structured promo codes with digits (e.g. SPFT2KHAOANXE0D, SVIPDDVKH0112M0C200)
-  const standaloneRegex = /\b((?:SVIP|SPF|FBL|HVL|AFF|SHP|FMCG|ELHA|FASH)[A-Z0-9]{4,22})\b/g;
-  while ((match = standaloneRegex.exec(text)) !== null) {
+  // Pattern 2: ShopeeFood manual codes (e.g. SPFT2KHAOANXE0D) are always manual-entry
+  const spfRegex = /\b(SPF[A-Z0-9]{5,22})\b/g;
+  while ((match = spfRegex.exec(text)) !== null) {
     const code = match[1];
     if (!CODE_STOPWORDS.has(code) && /\d/.test(code)) {
       found.add(code);
+    }
+  }
+
+  // Pattern 3: Non-banner back codes (only if the post does NOT say "Lưu mã tại / tại banner")
+  if (!isBannerSaveOnly) {
+    const backRegex = /(?:back\s+mã)\s*:?\s*([A-Z0-9]{5,24})\b/gi;
+    while ((match = backRegex.exec(text)) !== null) {
+      const raw = match[1];
+      if (raw === raw.toUpperCase() && !CODE_STOPWORDS.has(raw) && /[A-Z]/.test(raw)) {
+        found.add(raw);
+      }
     }
   }
 

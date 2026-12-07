@@ -93,14 +93,10 @@ function formatShortTime(iso: string): string {
   return `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}`;
 }
 
-/** Trims repeated prefixes like "Back Mã CODE" or "Đã dùng 96%" already shown as pills. */
+/** Trims repeated prefixes like "Back Mã HVLPD1" or "Đã dùng 96%" already shown as pills. */
 function getCrispTitle(post: LiveVoucherPost): string {
   let t = post.title;
-  if (post.codes.length > 0) {
-    for (const code of post.codes) {
-      t = t.replace(new RegExp(`^back\\s+mã\\s+${code}\\s*[:\\-–]?\\s*`, "i"), "");
-    }
-  }
+  t = t.replace(/^back\s+mã\s+[A-Z0-9]{4,24}\s*[:\-–]?\s*/i, "");
   if (post.usedPercent !== null) {
     t = t.replace(/\.?\s*đã\s+dùng\s+\d{1,3}%\s*$/i, "");
   }
@@ -109,15 +105,26 @@ function getCrispTitle(post: LiveVoucherPost): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
+/** Banner-only back alerts (linking to shopee.vn/m/...) must be saved on the banner, not typed manually. */
+function isBannerOnlyBackPost(post: LiveVoucherPost): boolean {
+  if (post.category !== "back") return false;
+  const hasBannerLink = post.links.some((l) => /shopee\.vn\/m\//i.test(l.cleanShopeeUrl));
+  const hasWalletLink = post.links.some((l) =>
+    /shopee\.vn\/user\/voucher-wallet/i.test(l.cleanShopeeUrl)
+  );
+  return hasBannerLink && !hasWalletLink;
+}
+
 /** Shortens verbose button labels to crisp 2-3 word CTAs. */
 function getShortButtonLabel(link: LiveVoucherLink, index: number, total: number): string {
   const l = link.label.toLowerCase();
   if (link.isProduct) return total > 1 ? `Săn mẫu ${index + 1}` : "Săn ngay";
   if (l.includes("list")) return "List áp mã";
   if (l.includes("kho voucher")) return "Kho Voucher";
-  if (l.includes("shopeevip")) return "Lưu mã VIP";
-  if (l.includes("ig")) return "Lưu mã IG/FB";
+  if (l.includes("shopeevip")) return "Lưu trên banner";
+  if (l.includes("ig")) return "Lưu trên banner";
   if (l.includes("nhập mã")) return "Nhập mã";
+  if (/shopee\.vn\/m\//i.test(link.cleanShopeeUrl)) return "Lưu trên banner";
   return "Lưu mã";
 }
 
@@ -178,6 +185,10 @@ export default function MaGiamGiaClient({
     link: LiveVoucherLink;
   } | null>(null);
 
+  const [nowTickMs, setNowTickMs] = useState(() => {
+    const baseMs = Date.parse(initialData.updatedAt);
+    return Number.isFinite(baseMs) ? baseMs : 0;
+  });
   const [countdown, setCountdown] = useState(() => {
     const baseMs = Date.parse(initialData.updatedAt);
     return getNextPeakSlotCountdown(Number.isFinite(baseMs) ? baseMs : 0);
@@ -218,7 +229,11 @@ export default function MaGiamGiaClient({
   );
 
   useEffect(() => {
-    const tick = () => setCountdown(getNextPeakSlotCountdown(Date.now()));
+    const tick = () => {
+      const now = Date.now();
+      setNowTickMs(now);
+      setCountdown(getNextPeakSlotCountdown(now));
+    };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -679,16 +694,28 @@ export default function MaGiamGiaClient({
 
               const visibleLinks = isLinksExpanded ? post.links : post.links.slice(0, 2);
               const hiddenLinkCount = post.links.length - visibleLinks.length;
+              const bannerOnly = isBannerOnlyBackPost(post);
+              const copyableCodes = bannerOnly ? [] : post.codes;
+              const postedMs = Date.parse(post.postedAt) || 0;
+              const isExpiredBack =
+                post.category === "back" &&
+                nowTickMs > 0 &&
+                postedMs > 0 &&
+                nowTickMs - postedMs > 15 * 60 * 1000;
 
               const catLabel =
                 post.category === "back"
-                  ? "BACK"
+                  ? isExpiredBack
+                    ? "QUA KHUNG"
+                    : "BACK"
                   : post.category === "voucher"
                     ? "MÃ"
                     : "DEAL";
               const catClass =
                 post.category === "back"
-                  ? s.catBack
+                  ? isExpiredBack
+                    ? s.catExpired
+                    : s.catBack
                   : post.category === "voucher"
                     ? s.catVoucher
                     : s.catDeal;
@@ -696,7 +723,9 @@ export default function MaGiamGiaClient({
               return (
                 <article
                   key={post.id}
-                  className={`${s.card} ${post.category === "back" ? s.cardBack : ""}`}
+                  className={`${s.card} ${
+                    post.category === "back" && !isExpiredBack ? s.cardBack : ""
+                  } ${isExpiredBack ? s.cardExpired : ""}`}
                 >
                   <div className={s.cardTop}>
                     <div className={s.cardBadges}>
@@ -759,9 +788,9 @@ export default function MaGiamGiaClient({
                     </div>
                   </div>
 
-                  {post.codes.length > 0 && (
+                  {copyableCodes.length > 0 && (
                     <div className={s.codeRow}>
-                      {post.codes.slice(0, 2).map((code) => {
+                      {copyableCodes.slice(0, 2).map((code) => {
                         const isCopied = copiedKey === `${post.id}:${code}`;
                         return (
                           <button
