@@ -561,7 +561,7 @@ export const helpArticles: HelpArticle[] = [
         "id": "phan-4",
         "title": "Tài khoản và dữ liệu",
         "paragraphs": [
-          "Xem chính sách quyền riêng tư để hiểu dữ liệu xác thực. Nếu cần yêu cầu xử lý dữ liệu, xem mục Xóa tài khoản và kênh hỗ trợ được công bố trong tài khoản DealHoàn."
+          "Xem chính sách quyền riêng tư để hiểu dữ liệu xác thực. Nếu cần hỗ trợ trực tiếp hoặc yêu cầu xử lý dữ liệu, bạn có thể liên hệ Hotline 0975 139 624 hoặc nhắn tin qua Fanpage Facebook DealHoàn (facebook.com/dealhoan)."
         ]
       }
     ]
@@ -583,7 +583,7 @@ export const helpArticles: HelpArticle[] = [
         "id": "phan-2",
         "title": "Gửi yêu cầu đúng tài khoản",
         "paragraphs": [
-          "Đăng nhập bằng tài khoản liên quan, dùng kênh hỗ trợ được công bố trong tài khoản và ghi rõ yêu cầu xem, sửa hoặc xóa dữ liệu. Không gửi mật khẩu hay mã OTP."
+          "Đăng nhập bằng tài khoản liên quan, liên hệ qua Hotline 0975 139 624 hoặc Fanpage Facebook DealHoàn (facebook.com/dealhoan) và ghi rõ yêu cầu xem, sửa hoặc xóa dữ liệu. Không gửi mật khẩu hay mã OTP."
         ]
       },
       {
@@ -691,7 +691,7 @@ export const helpArticles: HelpArticle[] = [
         "id": "phan-4",
         "title": "Quyền của bạn",
         "paragraphs": [
-          "Bạn có thể yêu cầu xem, sửa hoặc xóa dữ liệu tài khoản qua kênh hỗ trợ được công bố trên DealHoàn. Không cung cấp mật khẩu hoặc mã xác thực khi gửi yêu cầu."
+          "Bạn có thể yêu cầu xem, sửa hoặc xóa dữ liệu tài khoản qua Hotline 0975 139 624 hoặc Fanpage Facebook DealHoàn (facebook.com/dealhoan). Không cung cấp mật khẩu hoặc mã xác thực khi gửi yêu cầu."
         ]
       }
     ]

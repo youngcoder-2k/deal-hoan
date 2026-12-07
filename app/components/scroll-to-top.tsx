@@ -1,10 +1,17 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
+import { SITE_CONTACT } from "@/lib/content/contact";
 
 export default function ScrollToTop() {
+  const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+
+  const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   useEffect(() => {
     let ticking = false;
@@ -63,27 +70,57 @@ export default function ScrollToTop() {
   if (isGuideOpen) return null;
 
   return (
-    <button
-      type="button"
-      onClick={scrollToTop}
-      className={`scroll-to-top ${isVisible ? "visible" : ""}`}
-      aria-label="Cuộn lên đầu trang"
-      title="Cuộn lên đầu trang"
-    >
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="20"
-        height="20"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="scroll-icon"
+    <div className="floating-dock" role="region" aria-label="Tiện ích nhanh và liên hệ">
+      <button
+        type="button"
+        onClick={scrollToTop}
+        className={`scroll-to-top ${isVisible ? "visible" : ""}`}
+        aria-label="Cuộn lên đầu trang"
+        title="Cuộn lên đầu trang"
+        tabIndex={isVisible ? 0 : -1}
       >
-        <path d="M18 15l-6-6-6 6" />
-      </svg>
-    </button>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="scroll-icon"
+          aria-hidden="true"
+        >
+          <path d="M18 15l-6-6-6 6" />
+        </svg>
+      </button>
+
+      {!isAdminRoute && (
+        <>
+          <a
+            href={SITE_CONTACT.facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="floating-contact-btn floating-contact-facebook"
+            aria-label={`Mở ${SITE_CONTACT.facebookLabel}`}
+          >
+            <FacebookLogoIcon size={22} weight="fill" aria-hidden="true" />
+            <span className="floating-contact-tooltip">{SITE_CONTACT.facebookLabel}</span>
+          </a>
+
+          <a
+            href={SITE_CONTACT.hotlineHref}
+            className="floating-contact-btn floating-contact-hotline"
+            aria-label={`Gọi Hotline ${SITE_CONTACT.hotlineDisplay}`}
+          >
+            <PhoneCallIcon size={21} weight="fill" aria-hidden="true" />
+            <span className="floating-contact-tooltip">
+              Hotline: {SITE_CONTACT.hotlineDisplay}
+            </span>
+          </a>
+        </>
+      )}
+    </div>
   );
 }

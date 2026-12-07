@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useRef, useId } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Wallet, Clock, Bank, ShoppingBag, CreditCard, X, CaretDown, Question, CheckCircle, Info, SignOut, Copy, Gift, LockKey, ShareNetwork } from "@phosphor-icons/react";
+import { Wallet, Clock, Bank, ShoppingBag, CreditCard, X, CaretDown, Question, CheckCircle, Info, SignOut, Copy, Gift, LockKey, ShareNetwork, PhoneCall, FacebookLogo } from "@phosphor-icons/react";
+import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
 import { getVietQrBankCode } from "@/lib/deals/vietqr";
@@ -1735,7 +1736,24 @@ export default function AccountModal({
             </>}
           </>}
         </div>
-        <footer className={s.footer}><Link href="/#contact" onClick={onClose}><Question size={19} /> Cần hỗ trợ?</Link></footer>
+        <footer className={s.footer}>
+          <Link href="/#contact" onClick={onClose}><Question size={19} /> Cần hỗ trợ?</Link>
+          <div className={s.footerContacts}>
+            <a href={SITE_CONTACT.hotlineHref} className={s.footerContactBtn}>
+              <PhoneCall size={15} weight="fill" aria-hidden="true" />
+              <span>{SITE_CONTACT.hotlineDisplay}</span>
+            </a>
+            <a
+              href={SITE_CONTACT.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={s.footerContactBtn}
+            >
+              <FacebookLogo size={16} weight="fill" aria-hidden="true" />
+              <span>Facebook</span>
+            </a>
+          </div>
+        </footer>
       </div>
     </div>
   );

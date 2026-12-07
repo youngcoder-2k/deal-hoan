@@ -5,6 +5,7 @@ import ServiceWorkerRegister from "@/app/components/sw-register";
 import PwaInstallPrompt from "@/app/components/pwa-install-prompt";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
+import { SITE_CONTACT } from "@/lib/content/contact";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -68,6 +69,26 @@ export const metadata: Metadata = {
   },
 };
 
+const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com").replace(/\/+$/, "");
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  name: "DealHoàn",
+  url: siteUrl,
+  logo: `${siteUrl}/brand/deal-hoan-mark.png`,
+  sameAs: [SITE_CONTACT.facebookUrl],
+  contactPoint: [
+    {
+      "@type": "ContactPoint",
+      telephone: SITE_CONTACT.hotlineInternational,
+      contactType: "customer support",
+      areaServed: "VN",
+      availableLanguage: ["Vietnamese"],
+    },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -75,6 +96,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${beVietnamPro.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
         <ReferralTracker />
         <InAppBrowserGuard />
         {children}
