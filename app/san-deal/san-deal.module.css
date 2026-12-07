@@ -19,166 +19,13 @@
   box-sizing: border-box;
 }
 
-/* Top sticky header */
-.header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid #f0e4dc;
-}
-
-.headerInner {
-  max-width: 1280px;
-  min-height: 64px;
-  margin: 0 auto;
-  padding: 10px 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 20px;
-  font-weight: 800;
-  color: var(--brand-dark);
-  text-decoration: none;
-  flex-shrink: 0;
-}
-
-.brand img {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  object-fit: contain;
-  box-shadow: 0 4px 12px rgba(238, 77, 45, 0.18);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.navLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
-  border-radius: 10px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #4b5563;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.navLink:hover {
-  background: #f6f1ed;
-  color: var(--ink);
-}
-
-.navLinkActive {
-  background: var(--brand-soft);
-  color: var(--brand-dark);
-  font-weight: 700;
-}
-
-.headerRight {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.backHomeMobile {
-  display: none;
-  align-items: center;
-  gap: 4px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  background: #f6f1ed;
-  color: #374151;
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.loginBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 1px solid #ffd6c5;
-  border-radius: 10px;
-  background: #fff3ec;
-  color: #cd3915;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s ease;
-}
-
-.loginBtn:hover:not(:disabled) {
-  background: #ffe5d6;
-}
-
-.loginBtn:disabled {
-  opacity: 0.7;
-  cursor: wait;
-}
-
-.userChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 4px 12px 4px 6px;
-  border: 1px solid #bbf7d0;
-  border-radius: 999px;
-  background: #f0fdf4;
-  color: #166534;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.userAvatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: #dcfce7;
-  color: #15803d;
-  display: grid;
-  place-items: center;
-  font-size: 12px;
-  font-weight: 800;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.userAvatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
 /* Main container */
 .main {
   flex: 1;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 20px 24px 56px;
+  padding: 18px 24px 56px;
 }
 
 /* Hero Banner */
@@ -306,15 +153,26 @@
   margin-bottom: 14px;
 }
 
+/* Top Row: Time Slots + Right Controls */
+.topControlRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #f3ebe6;
+  flex-wrap: wrap;
+}
+
 /* Time Slot Strip */
 .slotStrip {
   display: flex;
   align-items: stretch;
   gap: 8px;
   overflow-x: auto;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid #f3ebe6;
+  flex: 1 1 auto;
+  min-width: 0;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
 }
@@ -384,17 +242,14 @@
   color: #fef08a;
 }
 
-/* Search & Sort Row */
-.filterTopRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+/* Mobile-only search input inside controlsCard (desktop uses header search bar) */
+.mobileSearchWrap {
+  display: none;
   margin-bottom: 10px;
 }
 
 .searchWrap {
-  flex: 1 1 260px;
+  width: 100%;
   min-width: 0;
   height: 40px;
   display: flex;
@@ -1153,29 +1008,6 @@
 }
 
 @media (max-width: 768px) {
-  .headerInner {
-    padding: 8px 14px;
-    min-height: 58px;
-  }
-
-  .nav {
-    display: none;
-  }
-
-  .backHomeMobile {
-    display: inline-flex;
-  }
-
-  .brand {
-    font-size: 17px;
-    gap: 7px;
-  }
-
-  .brand img {
-    width: 30px;
-    height: 30px;
-  }
-
   .main {
     padding: 14px 12px 44px;
   }
@@ -1199,9 +1031,15 @@
     border-radius: 14px;
   }
 
+  .topControlRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
   .slotBtn {
-    min-width: 74px;
-    padding: 7px 10px;
+    min-width: 70px;
+    padding: 6px 10px;
   }
 
   .slotTime {
@@ -1258,6 +1096,12 @@
   .thumbIconBtn {
     width: 28px;
     height: 28px;
+  }
+}
+
+@media (max-width: 600px) {
+  .mobileSearchWrap {
+    display: block;
   }
 }
 
