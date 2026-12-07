@@ -627,7 +627,6 @@ export default function SanDealClient({
             <Link href="/ma-giam-gia">
               <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
             </Link>
-            <Link href="/#how">Cashback</Link>
           </nav>
 
           <div className="account">

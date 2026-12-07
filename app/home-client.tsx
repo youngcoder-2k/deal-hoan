@@ -959,7 +959,6 @@ export default function HomeClient({
             <Link href="/ma-giam-gia">
               <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
             </Link>
-            <a href="#how">Cashback</a>
           </nav>
           <div className="account">
             <Link href="/ma-giam-gia" className={styles.mobileDealsPill} title="Bản tin mã giảm giá & mã back">
