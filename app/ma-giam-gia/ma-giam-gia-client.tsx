@@ -1,0 +1,864 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import type { User } from "@supabase/supabase-js";
+import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
+import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
+import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
+import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
+import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { GiftIcon } from "@phosphor-icons/react/dist/csr/Gift";
+import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
+import { SITE_CONTACT } from "@/lib/content/contact";
+import AccountModal from "@/app/components/account-modal";
+import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
+import {
+  clearAccountCache,
+  fetchUserAccount,
+  getCachedAccount,
+} from "@/lib/wallet/client-cache";
+import { getVietnamNowParts } from "@/lib/deals/flash-deals";
+import {
+  isPeakVoucherBurstWindow,
+  PEAK_VOUCHER_HOURS_VN,
+  type LiveVoucherCategory,
+  type LiveVoucherLink,
+  type LiveVoucherPost,
+} from "@/lib/deals/telegram-vouchers";
+import type { LiveVouchersQueryResult } from "@/lib/deals/live-vouchers-store";
+import {
+  buildShopeeAffiliateUrl,
+  DEFAULT_SHOPEE_AFFILIATE_ID,
+  extractUrlFromText,
+  formatSubIdForUser,
+  isLazadaUrl,
+  isShopeeFoodUrl,
+  isShopeeUrl,
+  isTikTokUrl,
+} from "@/lib/deals/affiliate";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import homeStyles from "../home-redesign.module.css";
+import s from "./ma-giam-gia.module.css";
+
+function formatHeaderBalance(amount: number): string {
+  if (amount <= 0) return "0đ";
+  if (amount < 1000) return `${amount}đ`;
+  const inK = amount / 1000;
+  if (Number.isInteger(inK)) return `${inK}k`;
+  return `${Math.round(inK * 10) / 10}k`;
+}
+
+function getNextPeakSlotCountdown(nowMs: number) {
+  const vn = getVietnamNowParts(nowMs);
+  const nowSec = vn.hour * 3600 + vn.minute * 60 + vn.second;
+
+  let nextHour: number = PEAK_VOUCHER_HOURS_VN[0];
+  let secondsUntil = 0;
+
+  for (const h of PEAK_VOUCHER_HOURS_VN) {
+    const slotSec = h * 3600;
+    if (slotSec > nowSec) {
+      nextHour = h;
+      secondsUntil = slotSec - nowSec;
+      break;
+    }
+  }
+
+  if (secondsUntil === 0) {
+    nextHour = PEAK_VOUCHER_HOURS_VN[0];
+    secondsUntil = 24 * 3600 - nowSec;
+  }
+
+  return {
+    nextSlot: `${String(nextHour).padStart(2, "0")}:00`,
+    hh: String(Math.floor(secondsUntil / 3600)).padStart(2, "0"),
+    mm: String(Math.floor((secondsUntil % 3600) / 60)).padStart(2, "0"),
+    ss: String(secondsUntil % 60).padStart(2, "0"),
+    isBurst: isPeakVoucherBurstWindow(nowMs),
+  };
+}
+
+function formatVnPostedTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const vn = getVietnamNowParts(ms);
+  return `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}:${String(vn.second).padStart(2, "0")} · ${vn.dateStr}`;
+}
+
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export default function MaGiamGiaClient({
+  initialData,
+  initialCategory = "all",
+  initialQuery = "",
+}: {
+  initialData: LiveVouchersQueryResult;
+  initialCategory?: "all" | LiveVoucherCategory;
+  initialQuery?: string;
+}) {
+  const [data, setData] = useState<LiveVouchersQueryResult>(initialData);
+  const [category, setCategory] = useState<"all" | LiveVoucherCategory>(initialCategory);
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+  const [loading, setLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [toastMsg, setToastMsg] = useState("");
+
+  // Auth & wallet state (shared homepage header parity)
+  const [user, setUser] = useState<User | null>(null);
+  const [isServerAdmin, setIsServerAdmin] = useState(false);
+  const isUserAdmin = Boolean(user?.app_metadata?.role === "admin" || isServerAdmin);
+  const [authPending, setAuthPending] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
+  const [userBalance, setUserBalance] = useState<number | null>(null);
+  const [userLockedBalance, setUserLockedBalance] = useState(0);
+  const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
+  const [authModalLink, setAuthModalLink] = useState<{
+    postTitle: string;
+    link: LiveVoucherLink;
+  } | null>(null);
+
+  const [countdown, setCountdown] = useState(() => {
+    const baseMs = Date.parse(initialData.updatedAt);
+    return getNextPeakSlotCountdown(Number.isFinite(baseMs) ? baseMs : 0);
+  });
+
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const didMountRef = useRef(false);
+
+  const notify = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(""), 2200);
+  }, []);
+
+  const openAccountDialog = (tab: "orders" | "referral" | "withdraw" = "orders") => {
+    setAccountInitialTab(tab);
+    setAccountOpen(true);
+  };
+
+  const applyAccountSnapshot = useCallback(
+    (snap: Awaited<ReturnType<typeof fetchUserAccount>>) => {
+      if (!snap) return;
+      setUserBalance(snap.wallet.balance);
+      setUserLockedBalance(Number(snap.wallet.locked_balance ?? 0));
+      setIsReferredUser(snap.isReferredUser);
+      if (snap.isAdmin) setIsServerAdmin(true);
+    },
+    []
+  );
+
+  const fetchUserBalance = useCallback(
+    (force = false) => {
+      if (!user?.id) return;
+      void fetchUserAccount(user.id, { force }).then(applyAccountSnapshot);
+    },
+    [user?.id, applyAccountSnapshot]
+  );
+
+  // Live clock tick
+  useEffect(() => {
+    const tick = () => setCountdown(getNextPeakSlotCountdown(Date.now()));
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Load Supabase user
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+    let mounted = true;
+    supabase.auth.getSession().then(({ data: sessionData }) => {
+      if (mounted && sessionData.session?.user) setUser(sessionData.session.user);
+    });
+    supabase.auth.getUser().then(({ data: userData }) => {
+      if (mounted) setUser(userData.user);
+    });
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setUser(session?.user ?? null);
+    });
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let mounted = true;
+    const cached = getCachedAccount(user.id);
+    if (cached) {
+      queueMicrotask(() => {
+        if (mounted) applyAccountSnapshot(cached);
+      });
+    }
+    void fetchUserAccount(user.id, { force: false }).then((snap) => {
+      if (mounted && snap) applyAccountSnapshot(snap);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [user?.id, applyAccountSnapshot]);
+
+  // Debounce search
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(searchInput.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const loadFeed = useCallback(
+    async (opts?: { silent?: boolean; forceRefresh?: boolean }) => {
+      if (!opts?.silent) setLoading(true);
+      try {
+        const qs = new URLSearchParams({ category, limit: "50" });
+        if (debouncedQuery) qs.set("q", debouncedQuery);
+        if (opts?.forceRefresh) qs.set("refresh", "1");
+        const res = await fetch(`/api/live-vouchers?${qs.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const next: LiveVouchersQueryResult = await res.json();
+        setData(next);
+      } catch {
+        if (!opts?.silent) notify("Chưa tải được bản tin mã mới");
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [category, debouncedQuery, notify]
+  );
+
+  // Refetch on category/search change
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    void loadFeed({ silent: false });
+  }, [loadFeed]);
+
+  // Smart auto-polling: every 3s during first 5 min of peak sale hours, every 60s otherwise
+  useEffect(() => {
+    const intervalMs = countdown.isBurst ? 3000 : 60000;
+    const timer = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      void loadFeed({ silent: true });
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [countdown.isBurst, loadFeed]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const signInWithGoogle = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return notify("Tính năng đăng nhập chưa khả dụng lúc này");
+    setAuthPending(true);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=/ma-giam-gia`,
+      },
+    });
+    if (error) {
+      setAuthPending(false);
+      notify("Lỗi đăng nhập Google, vui lòng thử lại");
+    }
+  };
+
+  const signOut = async () => {
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+    setAuthPending(true);
+    const { error } = await supabase.auth.signOut();
+    setAuthPending(false);
+    if (error) return notify("Lỗi đăng xuất, vui lòng thử lại");
+    clearAccountCache();
+    setUser(null);
+    setUserBalance(null);
+    setUserLockedBalance(0);
+    setIsReferredUser(null);
+    notify("Đã đăng xuất");
+  };
+
+  const handleHeaderSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawUrl = extractUrlFromText(searchInput);
+    if (
+      rawUrl &&
+      (isShopeeUrl(rawUrl) ||
+        isShopeeFoodUrl(rawUrl) ||
+        isLazadaUrl(rawUrl) ||
+        isTikTokUrl(rawUrl))
+    ) {
+      try {
+        sessionStorage.setItem("dealhoan_pending_calc_link", rawUrl);
+      } catch {}
+      window.location.href = "/";
+      return;
+    }
+    setDebouncedQuery(searchInput.trim());
+  };
+
+  const openShopeeLink = (cleanUrl: string, allowGuest = false) => {
+    const subId = user?.id
+      ? formatSubIdForUser(user.id)
+      : allowGuest
+        ? "dealhoan"
+        : "dealhoan";
+    const tracked = buildShopeeAffiliateUrl(cleanUrl, {
+      affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
+      subId,
+    });
+    const isMobile =
+      typeof navigator !== "undefined" &&
+      /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isMobile) {
+      window.location.href = tracked;
+    } else {
+      window.open(tracked, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleActionClick = (post: LiveVoucherPost, link: LiveVoucherLink) => {
+    if (!user) {
+      setAuthModalLink({ postTitle: post.title, link });
+      return;
+    }
+    openShopeeLink(link.cleanShopeeUrl);
+  };
+
+  const handleCopyCode = async (postId: string, code: string) => {
+    const ok = await copyTextWithFallback(code);
+    if (ok) {
+      const k = `${postId}:${code}`;
+      setCopiedKey(k);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedKey(null), 1600);
+      notify(`✓ Đã copy mã ${code}`);
+    } else {
+      notify("Không sao chép được mã trên trình duyệt này");
+    }
+  };
+
+  const tabs: { key: "all" | LiveVoucherCategory; label: string; count: number }[] = useMemo(
+    () => [
+      { key: "all", label: "Tất cả", count: data.counts.all },
+      { key: "back", label: "Mã Back", count: data.counts.back },
+      { key: "voucher", label: "Mã Khung Giờ", count: data.counts.voucher },
+      { key: "deal", label: "Deal Hời", count: data.counts.deal },
+    ],
+    [data.counts]
+  );
+
+  return (
+    <div className={`${homeStyles.page} ${s.page}`}>
+      {/* Shared Utility Bar */}
+      <div className="utility">
+        <div className="container">
+          <div className="utility-left">
+            <span>Mua sắm thông minh · Hoàn tiền thật · Tiết kiệm mỗi ngày</span>
+          </div>
+          <div className="utility-right">
+            <a href={SITE_CONTACT.hotlineHref} className={homeStyles.utilityContact}>
+              <PhoneCallIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Hotline: {SITE_CONTACT.hotlineDisplay}</span>
+            </a>
+            <a
+              href={SITE_CONTACT.facebookUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={homeStyles.utilityContact}
+            >
+              <FacebookLogoIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Facebook</span>
+            </a>
+            <span className={homeStyles.utilityDivider} aria-hidden="true" />
+            <Link href="/#how" className={homeStyles.utilityNavLink}>Cách hoạt động</Link>
+            <Link href="/#faq" className={homeStyles.utilityNavLink}>Câu hỏi thường gặp</Link>
+            <a href="#contact">Liên hệ</a>
+          </div>
+        </div>
+      </div>
+
+      {/* Shared Sticky Header */}
+      <header className={homeStyles.header}>
+        <div className="container nav">
+          <Link className="brand" href="/" title="DealHoàn — dán link, nhận hoàn tiền">
+            <span className="brand-mark" aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/deal-hoan-mark.png" alt="" />
+            </span>
+            <span className="brand-wordmark">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/deal-hoan-logo.png" alt="DealHoàn — Săn deal · Hoàn tiền" />
+            </span>
+          </Link>
+
+          <form className="search" onSubmit={handleHeaderSearchSubmit}>
+            <MagnifyingGlassIcon size={19} aria-hidden="true" />
+            <input
+              aria-label="Tìm mã giảm giá hoặc dán link sản phẩm"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Tìm mã giảm giá, deal hoàn tiền…"
+            />
+            <button type="submit">Tìm mã</button>
+          </form>
+
+          <nav>
+            <Link href="/san-deal">
+              <FlameIcon size={18} weight="fill" aria-hidden="true" /> Săn Deal 1K
+            </Link>
+            <Link className="active" href="/ma-giam-gia">
+              <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
+            </Link>
+            <Link href="/#how">Cashback</Link>
+          </nav>
+
+          <div className="account">
+            <Link href="/san-deal" className={homeStyles.mobileDealsPill} title="Săn Deal Flash Sale 1K">
+              <FlameIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Deal 1K</span>
+            </Link>
+            {user ? (
+              <>
+                {isUserAdmin && (
+                  <Link href="/admin" className="header-admin-btn" title="Bảng Quản Trị">
+                    <GearSixIcon size={15} weight="bold" aria-hidden="true" />
+                    <span>Quản trị</span>
+                  </Link>
+                )}
+                {isReferredUser === false && !getPendingRefCode() && (
+                  <button
+                    type="button"
+                    className="header-ref-btn"
+                    onMouseEnter={() => fetchUserBalance(false)}
+                    onTouchStart={() => fetchUserBalance(false)}
+                    onClick={() => openAccountDialog("referral")}
+                  >
+                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
+                    <span className="header-ref-full">Mời bạn · 5%</span>
+                    <span className="header-ref-short">+5%</span>
+                  </button>
+                )}
+                {isReferredUser === true && userLockedBalance > 0 && (
+                  <button
+                    type="button"
+                    className="header-ref-btn header-ref-bonus"
+                    onMouseEnter={() => fetchUserBalance(false)}
+                    onTouchStart={() => fetchUserBalance(false)}
+                    onClick={() => openAccountDialog("referral")}
+                  >
+                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
+                    <span className="header-ref-full">Quà {formatHeaderBalance(userLockedBalance)}</span>
+                    <span className="header-ref-short">{formatHeaderBalance(userLockedBalance)}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="account-wallet-btn"
+                  onMouseEnter={() => fetchUserBalance(false)}
+                  onTouchStart={() => fetchUserBalance(false)}
+                  onClick={() => openAccountDialog("orders")}
+                  title="Mở ví hoàn tiền & rút tiền"
+                >
+                  <span className="account-avatar">
+                    {user.user_metadata?.avatar_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={user.user_metadata.avatar_url} alt="" />
+                    ) : (
+                      (user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  <span className="account-name">
+                    {String(user.user_metadata?.full_name ?? user.email ?? "Tài khoản").split(" ")[0]}
+                  </span>
+                  <span className="account-balance-tag">
+                    {userBalance !== null ? formatHeaderBalance(userBalance) : "Ví tiền"}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={authPending}
+                onClick={() => void signInWithGoogle()}
+                className="account-login-btn"
+              >
+                {authPending ? "Đang mở…" : "Đăng nhập"}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className={s.main}>
+        {/* Compact Hero */}
+        <section className={s.heroBanner} aria-label="Bản tin mã giảm giá và mã back Shopee">
+          <div className={s.heroLeft}>
+            <h1 className={s.heroTitle}>Bản Tin Mã Back &amp; Mã Giảm Giá</h1>
+            {user ? (
+              <p className={s.heroStatus}>
+                <CheckIcon size={14} weight="bold" aria-hidden="true" />
+                <span>Tự động gắn hoàn tiền khi mở link Shopee</span>
+              </p>
+            ) : (
+              <div className={s.heroStatus}>
+                <span>Đăng nhập để tự động nhận hoàn tiền</span>
+                <button
+                  type="button"
+                  className={s.cashbackStripBtn}
+                  disabled={authPending}
+                  onClick={() => void signInWithGoogle()}
+                >
+                  Đăng nhập
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className={s.clockBox}>
+            <span className={s.liveDot} aria-hidden="true" />
+            <span className={s.clockText}>
+              {countdown.isBurst ? "Đang quét 1s/lần" : `Khung ${countdown.nextSlot}`}
+            </span>
+            <div className={s.countdownDigits} aria-label="Đếm ngược khung giờ tiếp theo">
+              <span className={s.digitCell}>{countdown.hh}</span>
+              <span className={s.digitColon}>:</span>
+              <span className={s.digitCell}>{countdown.mm}</span>
+              <span className={s.digitColon}>:</span>
+              <span className={s.digitCell}>{countdown.ss}</span>
+            </div>
+          </div>
+        </section>
+
+        {/* Controls */}
+        <section className={s.controlsCard} aria-label="Lọc bản tin mã giảm giá">
+          <div className={s.tabRow} role="tablist">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={category === tab.key}
+                className={`${s.tabBtn} ${category === tab.key ? s.tabBtnActive : ""}`}
+                onClick={() => setCategory(tab.key)}
+              >
+                <span>{tab.label}</span>
+                <span className={s.tabCount}>{tab.count}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className={s.rightTools}>
+            <span className={s.liveBadge}>
+              <span className={s.liveDot} aria-hidden="true" />
+              {countdown.isBurst ? "Quét nhanh 1s" : "Tự động cập nhật"}
+            </span>
+            <button
+              type="button"
+              className={s.refreshBtn}
+              disabled={loading}
+              onClick={() => void loadFeed({ silent: false, forceRefresh: true })}
+              title="Cập nhật mã mới nhất"
+              aria-label="Cập nhật mã mới nhất"
+            >
+              <ArrowClockwiseIcon
+                size={16}
+                weight="bold"
+                className={loading ? s.spin : ""}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <div className={s.mobileSearchWrap}>
+            <div className={s.searchWrap}>
+              <MagnifyingGlassIcon size={16} aria-hidden="true" />
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Tìm mã, ShopeeVIP, Bách Hóa..."
+                aria-label="Tìm mã giảm giá"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  className={s.clearBtn}
+                  onClick={() => {
+                    setSearchInput("");
+                    setDebouncedQuery("");
+                  }}
+                  aria-label="Xóa từ khóa"
+                >
+                  <XIcon size={12} weight="bold" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Feed */}
+        {data.items.length === 0 ? (
+          <div className={s.emptyState}>
+            <h3>Chưa có tin phù hợp</h3>
+            <p>Thử đổi mục lọc hoặc bấm làm mới để kiểm tra mã mới nhất.</p>
+            <button
+              type="button"
+              className={s.linkBtnPrimary}
+              onClick={() => {
+                setCategory("all");
+                setSearchInput("");
+                setDebouncedQuery("");
+              }}
+            >
+              Xem tất cả mã
+            </button>
+          </div>
+        ) : (
+          <div className={s.grid}>
+            {data.items.map((post) => {
+              const isExpanded = Boolean(expandedIds[post.id]);
+              const isLongBody = post.body.length > 220 || post.body.split("\n").length > 4;
+              const catLabel =
+                post.category === "back"
+                  ? "MÃ BACK"
+                  : post.category === "voucher"
+                    ? "MÃ GIẢM GIÁ"
+                    : "DEAL HỜI";
+              const catClass =
+                post.category === "back"
+                  ? s.catBack
+                  : post.category === "voucher"
+                    ? s.catVoucher
+                    : s.catDeal;
+
+              return (
+                <article
+                  key={post.id}
+                  className={`${s.card} ${post.category === "back" ? s.cardBack : ""}`}
+                >
+                  <div className={s.cardTop}>
+                    <div className={s.cardBadges}>
+                      <span className={`${s.catBadge} ${catClass}`}>
+                        {post.category === "back" && (
+                          <LightningIcon size={12} weight="fill" aria-hidden="true" />
+                        )}
+                        {catLabel}
+                      </span>
+                      {post.usedPercent !== null && (
+                        <span className={s.usedPill}>Đã dùng {post.usedPercent}%</span>
+                      )}
+                    </div>
+                    <span className={s.timeText}>
+                      <ClockIcon size={13} aria-hidden="true" />
+                      {formatVnPostedTime(post.postedAt)}
+                    </span>
+                  </div>
+
+                  <div className={s.cardContentRow}>
+                    <div className={s.cardTextCol}>
+                      <h2 className={s.cardTitle}>{post.title}</h2>
+                      {post.body && (
+                        <>
+                          <p
+                            className={`${s.cardBody} ${
+                              isLongBody && !isExpanded ? s.cardBodyClamped : ""
+                            }`}
+                          >
+                            {post.body}
+                          </p>
+                          {isLongBody && (
+                            <button
+                              type="button"
+                              className={s.expandBtn}
+                              onClick={() =>
+                                setExpandedIds((prev) => ({
+                                  ...prev,
+                                  [post.id]: !prev[post.id],
+                                }))
+                              }
+                            >
+                              {isExpanded ? "Thu gọn" : "Xem đầy đủ"}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    {post.imageUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={post.imageUrl}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className={s.thumb}
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {post.codes.length > 0 && (
+                    <div className={s.codesRow}>
+                      {post.codes.map((code) => {
+                        const isCopied = copiedKey === `${post.id}:${code}`;
+                        return (
+                          <button
+                            key={code}
+                            type="button"
+                            className={`${s.codeBtn} ${isCopied ? s.codeBtnCopied : ""}`}
+                            onClick={() => void handleCopyCode(post.id, code)}
+                            title="Bấm để sao chép mã giảm giá"
+                          >
+                            <span>{code}</span>
+                            {isCopied ? (
+                              <CheckIcon size={14} weight="bold" aria-hidden="true" />
+                            ) : (
+                              <CopyIcon size={14} aria-hidden="true" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {post.links.length > 0 && (
+                    <div className={s.linksRow}>
+                      {post.links.map((link, idx) => (
+                        <button
+                          key={`${post.id}-${link.cleanShopeeUrl}`}
+                          type="button"
+                          className={idx === 0 ? s.linkBtnPrimary : s.linkBtnSecondary}
+                          onClick={() => handleActionClick(post, link)}
+                        >
+                          <span>{link.label}</span>
+                          <ArrowRightIcon size={13} weight="bold" aria-hidden="true" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </main>
+
+      {/* Guest Auth Modal */}
+      {authModalLink && (
+        <div
+          className={s.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="voucher-auth-title"
+          onClick={() => setAuthModalLink(null)}
+        >
+          <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={s.modalClose}
+              onClick={() => setAuthModalLink(null)}
+              aria-label="Đóng"
+            >
+              <XIcon size={16} weight="bold" aria-hidden="true" />
+            </button>
+            <h2 id="voucher-auth-title" className={s.modalTitle}>
+              Đăng nhập để nhận hoàn tiền
+            </h2>
+            <p className={s.modalDesc}>
+              Đăng nhập Google 1 chạm để đơn dùng mã này được tự động cộng hoàn tiền về ví DealHoàn của bạn.
+            </p>
+            <button
+              type="button"
+              className={s.modalPrimaryBtn}
+              disabled={authPending}
+              onClick={() => void signInWithGoogle()}
+            >
+              <ShoppingCartIcon size={18} weight="bold" aria-hidden="true" />
+              {authPending ? "Đang mở Google…" : "Đăng nhập Google · Nhận hoàn tiền"}
+            </button>
+            <button
+              type="button"
+              className={s.modalSecondaryLink}
+              onClick={() => {
+                const target = authModalLink.link.cleanShopeeUrl;
+                setAuthModalLink(null);
+                openShopeeLink(target, true);
+              }}
+            >
+              <span>Mở Shopee ngay (không nhận hoàn tiền)</span>
+              <ArrowRightIcon size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {accountOpen && user && (
+        <AccountModal
+          key={`${user.id}-${accountInitialTab}`}
+          user={user}
+          initialBalance={userBalance ?? undefined}
+          initialTab={accountInitialTab}
+          isReferredUser={isReferredUser}
+          onClose={() => {
+            setAccountOpen(false);
+            fetchUserBalance();
+          }}
+          onSignOut={() => {
+            setAccountOpen(false);
+            void signOut();
+          }}
+          onNotify={notify}
+        />
+      )}
+
+      {toastMsg && (
+        <div className={s.toast} role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      )}
+    </div>
+  );
+}

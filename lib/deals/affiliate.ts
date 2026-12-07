@@ -81,7 +81,21 @@ export function cleanShopeeUrl(rawUrl: string): string {
       return toShopeeFoodUniversalUrl(extracted);
     }
 
-    const paramsToKeep = ["sp_atk", "xptdk"];
+    const paramsToKeep = [
+      "sp_atk",
+      "xptdk",
+      "promotionId",
+      "signature",
+      "channel_type",
+      "content_source",
+      "content_type",
+      "voucherCode",
+      "evcode",
+      "code",
+      "keyword",
+      "collection_id",
+      "categoryId",
+    ];
     const newSearch = new URLSearchParams();
     for (const [key, val] of parsed.searchParams.entries()) {
       if (

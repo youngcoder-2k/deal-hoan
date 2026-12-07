@@ -20,6 +20,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGl
 import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import AccountModal from "@/app/components/account-modal";
@@ -623,12 +624,16 @@ export default function SanDealClient({
             <Link className="active" href="/san-deal">
               <FlameIcon size={19} weight="fill" aria-hidden="true" /> Săn Deal 1K
             </Link>
+            <Link href="/ma-giam-gia">
+              <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
+            </Link>
             <Link href="/#how">Cashback</Link>
           </nav>
 
           <div className="account">
-            <Link href="/" className={homeStyles.mobileDealsPill} title="Về trang chủ tính tiền hoàn">
-              <span>Tính hoàn</span>
+            <Link href="/ma-giam-gia" className={homeStyles.mobileDealsPill} title="Bản tin mã giảm giá & mã back">
+              <TagIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Mã</span>
             </Link>
             {user ? (
               <>

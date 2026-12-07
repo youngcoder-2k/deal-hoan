@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
@@ -955,10 +956,16 @@ export default function HomeClient({
             <Link className="active" href="/san-deal">
               <FlameIcon size={19} weight="fill" aria-hidden="true" /> Săn Deal 1K
             </Link>
-            {/* Tạm thời ẩn mục Mã giảm giá: <a href="#coupons">Mã giảm giá</a> */}
+            <Link href="/ma-giam-gia">
+              <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
+            </Link>
             <a href="#how">Cashback</a>
           </nav>
           <div className="account">
+            <Link href="/ma-giam-gia" className={styles.mobileDealsPill} title="Bản tin mã giảm giá & mã back">
+              <TagIcon size={14} weight="fill" aria-hidden="true" />
+              <span>Mã</span>
+            </Link>
             <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal Flash Sale 1K, 9K, 29K">
               <FlameIcon size={14} weight="fill" aria-hidden="true" />
               <span>Deal 1K</span>
