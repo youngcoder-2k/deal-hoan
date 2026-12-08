@@ -617,11 +617,16 @@ export async function queryFlashDeals(
   if (!options?.forceRefresh && !options?.fetcher && isDefaultLandingQuery(params)) {
     try {
       const cachedSlice = await getCachedDefaultFlashDeals();
+      const cachedUpdatedMs = Date.parse(cachedSlice.updatedAt);
+      const cachedAgeMs = Number.isFinite(cachedUpdatedMs) ? now - cachedUpdatedMs : Infinity;
+      const isSameVnDay = cachedSlice.todayDate === getVietnamNowParts(now).dateStr;
+
       // Warm full in-memory feed in background so subsequent filter/search clicks stay instant
       if (!feedCache && !inFlightFetch) {
         runInBackground(() => refreshFeedCache());
       }
-      if (cachedSlice.items.length > 0) {
+      // Reject stale Data Cache SWR entries older than STALE_TTL_MS or from a previous VN day
+      if (cachedSlice.items.length > 0 && cachedAgeMs < STALE_TTL_MS && isSameVnDay) {
         return cachedSlice;
       }
     } catch {

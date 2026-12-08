@@ -33,10 +33,18 @@ export async function GET(request: NextRequest) {
       seed: Number.isFinite(seed) && seed > 0 ? seed : undefined,
     });
 
+    const updatedMs = Date.parse(result.updatedAt);
+    const isFreshForCdn =
+      !result.stale &&
+      Number.isFinite(updatedMs) &&
+      Date.now() - updatedMs < 15 * 60 * 1000;
+
     return NextResponse.json(result, {
       status: 200,
       headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+        "Cache-Control": isFreshForCdn
+          ? "public, s-maxage=120, stale-while-revalidate=300"
+          : "no-store",
       },
     });
   } catch (err) {

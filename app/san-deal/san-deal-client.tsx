@@ -762,7 +762,15 @@ export default function SanDealClient({
                     }}
                   >
                     <span className={s.slotTime}>{slotKey}</span>
-                    <span className={`${s.slotMeta} ${isLiveNow ? s.slotStatusLive : ""}`}>
+                    <span
+                      className={`${s.slotMeta} ${
+                        isLiveNow
+                          ? s.slotStatusLive
+                          : isUpcoming
+                            ? s.slotStatusUpcoming
+                            : ""
+                      }`}
+                    >
                       {isLiveNow
                         ? "Đang mở"
                         : isUpcoming

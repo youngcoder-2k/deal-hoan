@@ -169,16 +169,10 @@
 .slotStrip {
   display: flex;
   align-items: stretch;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   flex: 1 1 auto;
   min-width: 0;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.slotStrip::-webkit-scrollbar {
-  display: none;
 }
 
 .slotBtn {
@@ -238,7 +232,13 @@
   font-weight: 700;
 }
 
-.slotBtnActive .slotStatusLive {
+.slotStatusUpcoming {
+  color: #ea580c;
+  font-weight: 700;
+}
+
+.slotBtnActive .slotStatusLive,
+.slotBtnActive .slotStatusUpcoming {
   color: #fef08a;
 }
 
@@ -1033,17 +1033,30 @@
 
   .topControlRow {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 10px;
   }
 
+  .slotStrip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
   .slotBtn {
-    min-width: 70px;
-    padding: 6px 10px;
+    min-width: 0;
+    width: 100%;
+    padding: 6px 4px;
   }
 
   .slotTime {
     font-size: 13px;
+  }
+
+  .slotMeta {
+    font-size: 10.5px;
   }
 
   .selectGroup {
@@ -1102,6 +1115,12 @@
 @media (max-width: 600px) {
   .mobileSearchWrap {
     display: block;
+  }
+}
+
+@media (max-width: 350px) {
+  .slotStrip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
