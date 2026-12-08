@@ -13,7 +13,6 @@ import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
-import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { HeartIcon } from "@phosphor-icons/react/dist/csr/Heart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
@@ -24,6 +23,7 @@ import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import { DealHubTabs } from "@/app/components/deal-hub-tabs";
+import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import {
   clearAccountCache,
   fetchUserAccount,
@@ -624,7 +624,7 @@ export default function SanDealClient({
 
           <nav>
             <Link className="active" href="/san-deal">
-              <FlameIcon size={18} weight="fill" aria-hidden="true" /> Săn Deal &amp; Mã
+              <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
             </Link>
           </nav>
 
@@ -653,16 +653,12 @@ export default function SanDealClient({
                     fetchUserBalance(false);
                   }}
                   onClick={() => openAccountDialog("orders")}
-                  title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
+                  title={isReferredUser ? "Mở ví hoàn tiền, quà chào mừng & rút tiền" : "Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"}
                 >
-                  <span className="account-avatar">
-                    {user.user_metadata?.avatar_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={user.user_metadata.avatar_url} alt="" />
-                    ) : (
-                      (user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()
-                    )}
-                  </span>
+                  <WalletAvatarSwap
+                    avatarUrl={user.user_metadata?.avatar_url}
+                    fallbackInitial={(user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()}
+                  />
                   <span className="account-name">
                     {String(user.user_metadata?.full_name ?? user.email ?? "Tài khoản").split(" ")[0]}
                   </span>
