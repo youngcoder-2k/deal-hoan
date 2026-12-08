@@ -13,18 +13,16 @@ import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { GiftIcon } from "@phosphor-icons/react/dist/csr/Gift";
 import { HeartIcon } from "@phosphor-icons/react/dist/csr/Heart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
-import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import AccountModal from "@/app/components/account-modal";
-import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
+import { DealHubTabs } from "@/app/components/deal-hub-tabs";
 import {
   clearAccountCache,
   fetchUserAccount,
@@ -183,7 +181,6 @@ export default function SanDealClient({
   const [accountOpen, setAccountOpen] = useState<boolean>(false);
   const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
   const [userBalance, setUserBalance] = useState<number | null>(null);
-  const [userLockedBalance, setUserLockedBalance] = useState<number>(0);
   const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
   const [authModalDeal, setAuthModalDeal] = useState<{
     deal: FlashDealItem;
@@ -199,7 +196,6 @@ export default function SanDealClient({
     (snap: Awaited<ReturnType<typeof fetchUserAccount>>) => {
       if (!snap) return;
       setUserBalance(snap.wallet.balance);
-      setUserLockedBalance(Number(snap.wallet.locked_balance ?? 0));
       setIsReferredUser(snap.isReferredUser);
       if (snap.isAdmin) setIsServerAdmin(true);
     },
@@ -409,7 +405,6 @@ export default function SanDealClient({
     clearAccountCache();
     setUser(null);
     setUserBalance(null);
-    setUserLockedBalance(0);
     setIsReferredUser(null);
     notify("Đã đăng xuất");
   };
@@ -622,18 +617,11 @@ export default function SanDealClient({
 
           <nav>
             <Link className="active" href="/san-deal">
-              <FlameIcon size={19} weight="fill" aria-hidden="true" /> Săn Deal 1K
-            </Link>
-            <Link href="/ma-giam-gia">
-              <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
+              <FlameIcon size={18} weight="fill" aria-hidden="true" /> Săn Deal &amp; Mã
             </Link>
           </nav>
 
           <div className="account">
-            <Link href="/ma-giam-gia" className={homeStyles.mobileDealsPill} title="Bản tin mã giảm giá & mã back">
-              <TagIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Mã</span>
-            </Link>
             {user ? (
               <>
                 {isUserAdmin && (
@@ -646,41 +634,13 @@ export default function SanDealClient({
                     <span>Quản trị</span>
                   </Link>
                 )}
-                {isReferredUser === false && !getPendingRefCode() && (
-                  <button
-                    type="button"
-                    className="header-ref-btn"
-                    onMouseEnter={() => fetchUserBalance(false)}
-                    onTouchStart={() => fetchUserBalance(false)}
-                    onClick={() => openAccountDialog("referral")}
-                    title="Mời bạn bè nhận 5% hoa hồng trọn đời"
-                  >
-                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
-                    <span className="header-ref-full">Mời bạn · 5%</span>
-                    <span className="header-ref-short">+5%</span>
-                  </button>
-                )}
-                {isReferredUser === true && userLockedBalance > 0 && (
-                  <button
-                    type="button"
-                    className="header-ref-btn header-ref-bonus"
-                    onMouseEnter={() => fetchUserBalance(false)}
-                    onTouchStart={() => fetchUserBalance(false)}
-                    onClick={() => openAccountDialog("referral")}
-                    title="Xem tiến độ mở khóa quà chào mừng"
-                  >
-                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
-                    <span className="header-ref-full">Quà {formatHeaderBalance(userLockedBalance)}</span>
-                    <span className="header-ref-short">{formatHeaderBalance(userLockedBalance)}</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   className="account-wallet-btn"
                   onMouseEnter={() => fetchUserBalance(false)}
                   onTouchStart={() => fetchUserBalance(false)}
                   onClick={() => openAccountDialog("orders")}
-                  title="Mở ví hoàn tiền & rút tiền"
+                  title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
                 >
                   <span className="account-avatar">
                     {user.user_metadata?.avatar_url ? (
@@ -713,6 +673,8 @@ export default function SanDealClient({
       </header>
 
       <main className={s.main}>
+        <DealHubTabs active="deals" />
+
         {/* Hero Banner */}
         <section className={s.heroBanner} aria-label="Săn deal Flash Sale Shopee theo khung giờ">
           <div className={s.heroLeft}>

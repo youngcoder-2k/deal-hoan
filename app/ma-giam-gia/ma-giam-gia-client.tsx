@@ -10,16 +10,14 @@ import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
 import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { GiftIcon } from "@phosphor-icons/react/dist/csr/Gift";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
-import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import AccountModal from "@/app/components/account-modal";
-import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
+import { DealHubTabs } from "@/app/components/deal-hub-tabs";
 import {
   clearAccountCache,
   fetchUserAccount,
@@ -178,7 +176,6 @@ export default function MaGiamGiaClient({
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
   const [userBalance, setUserBalance] = useState<number | null>(null);
-  const [userLockedBalance, setUserLockedBalance] = useState(0);
   const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
   const [authModalLink, setAuthModalLink] = useState<{
     postTitle: string;
@@ -213,7 +210,6 @@ export default function MaGiamGiaClient({
     (snap: Awaited<ReturnType<typeof fetchUserAccount>>) => {
       if (!snap) return;
       setUserBalance(snap.wallet.balance);
-      setUserLockedBalance(Number(snap.wallet.locked_balance ?? 0));
       setIsReferredUser(snap.isReferredUser);
       if (snap.isAdmin) setIsServerAdmin(true);
     },
@@ -352,7 +348,6 @@ export default function MaGiamGiaClient({
     clearAccountCache();
     setUser(null);
     setUserBalance(null);
-    setUserLockedBalance(0);
     setIsReferredUser(null);
     notify("Đã đăng xuất");
   };
@@ -483,19 +478,12 @@ export default function MaGiamGiaClient({
           </form>
 
           <nav>
-            <Link href="/san-deal">
-              <FlameIcon size={18} weight="fill" aria-hidden="true" /> Săn Deal 1K
-            </Link>
-            <Link className="active" href="/ma-giam-gia">
-              <TagIcon size={18} weight="fill" aria-hidden="true" /> Mã giảm giá
+            <Link className="active" href="/san-deal">
+              <FlameIcon size={18} weight="fill" aria-hidden="true" /> Săn Deal &amp; Mã
             </Link>
           </nav>
 
           <div className="account">
-            <Link href="/san-deal" className={homeStyles.mobileDealsPill} title="Săn Deal Flash Sale 1K">
-              <FlameIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Deal 1K</span>
-            </Link>
             {user ? (
               <>
                 {isUserAdmin && (
@@ -504,39 +492,13 @@ export default function MaGiamGiaClient({
                     <span>Quản trị</span>
                   </Link>
                 )}
-                {isReferredUser === false && !getPendingRefCode() && (
-                  <button
-                    type="button"
-                    className="header-ref-btn"
-                    onMouseEnter={() => fetchUserBalance(false)}
-                    onTouchStart={() => fetchUserBalance(false)}
-                    onClick={() => openAccountDialog("referral")}
-                  >
-                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
-                    <span className="header-ref-full">Mời bạn · 5%</span>
-                    <span className="header-ref-short">+5%</span>
-                  </button>
-                )}
-                {isReferredUser === true && userLockedBalance > 0 && (
-                  <button
-                    type="button"
-                    className="header-ref-btn header-ref-bonus"
-                    onMouseEnter={() => fetchUserBalance(false)}
-                    onTouchStart={() => fetchUserBalance(false)}
-                    onClick={() => openAccountDialog("referral")}
-                  >
-                    <GiftIcon size={15} weight="fill" aria-hidden="true" />
-                    <span className="header-ref-full">Quà {formatHeaderBalance(userLockedBalance)}</span>
-                    <span className="header-ref-short">{formatHeaderBalance(userLockedBalance)}</span>
-                  </button>
-                )}
                 <button
                   type="button"
                   className="account-wallet-btn"
                   onMouseEnter={() => fetchUserBalance(false)}
                   onTouchStart={() => fetchUserBalance(false)}
                   onClick={() => openAccountDialog("orders")}
-                  title="Mở ví hoàn tiền & rút tiền"
+                  title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
                 >
                   <span className="account-avatar">
                     {user.user_metadata?.avatar_url ? (
@@ -569,6 +531,8 @@ export default function MaGiamGiaClient({
       </header>
 
       <main className={s.main}>
+        <DealHubTabs active="vouchers" />
+
         {/* Slim Top Strip */}
         <section className={s.topBar} aria-label="Mã giảm giá Shopee">
           <div className={s.topLeft}>
