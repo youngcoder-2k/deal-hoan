@@ -1,22 +1,34 @@
+import { unstable_cache } from "next/cache";
+import { runInBackground } from "@/lib/cache/next-runtime";
+import {
+  FLASH_SALE_SLOTS,
+  getVietnamNowParts,
+  normalizeVietnameseSearch,
+  slotToMinutes,
+  type FlashDealItem,
+  type FlashDealSort,
+  type FlashDealTier,
+  type FlashDealsQueryParams,
+  type FlashDealsQueryResult,
+} from "@/lib/deals/flash-deals-shared";
+
+export {
+  FLASH_SALE_SLOTS,
+  getVietnamNowParts,
+  normalizeVietnameseSearch,
+  slotToMinutes,
+  type FlashDealItem,
+  type FlashDealSort,
+  type FlashDealTier,
+  type FlashDealsQueryParams,
+  type FlashDealsQueryResult,
+};
+
 /**
  * Server-side Flash Sale 1K / 9K / 29K feed powered by AddLiveTag's live deal API.
  * Caches, normalizes, filters, sorts, and paginates ~6,000 live Shopee flash deals
  * server-side so browsers only receive lightweight paginated JSON slices.
  */
-
-export const FLASH_SALE_SLOTS = [
-  "00:00",
-  "02:00",
-  "09:00",
-  "12:00",
-  "15:00",
-  "17:00",
-  "19:00",
-  "21:00",
-] as const;
-
-export type FlashDealTier = "all" | "1k" | "9k" | "29k" | "99k" | "deep";
-export type FlashDealSort = "hot" | "price_asc" | "discount_desc" | "stock_desc" | "random";
 
 export type RawAddLiveTagDeal = {
   id?: number | string;
@@ -40,66 +52,15 @@ export type RawAddLiveTagDeal = {
   shopid?: number | string | null;
 };
 
-export type FlashDealItem = {
-  id: string;
-  itemId: string;
-  shopId: string;
-  title: string;
-  imageUrl: string;
-  productUrl: string;
-  shopName: string | null;
-  price: number;
-  originalPrice: number;
-  discountPercent: number;
-  amount: number;
-  sold: number;
-  saleTime: number;
-  saleDate: string; // "DD/MM"
-  saleSlot: string; // "HH:MM"
-  timeRaw: string;
-};
-
 type IndexedFlashDeal = FlashDealItem & {
   _search: string;
-};
-
-export type FlashDealsQueryParams = {
-  date?: string; // "today" | "all" | "DD/MM"
-  slot?: string; // "all" | "HH:MM"
-  tier?: FlashDealTier;
-  minAmount?: number;
-  q?: string;
-  sort?: FlashDealSort;
-  seed?: number;
-  page?: number;
-  limit?: number;
-  nowMs?: number;
-};
-
-export type FlashDealsQueryResult = {
-  items: FlashDealItem[];
-  total: number;
-  totalInFeed: number;
-  totalForDate: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  hasMore: boolean;
-  activeDate: string; // "DD/MM" or "all"
-  todayDate: string; // Vietnam today "DD/MM"
-  availableDates: { date: string; count: number }[];
-  availableSlots: string[];
-  slotCounts: Record<string, number>;
-  tierCounts: Record<FlashDealTier, number>;
-  updatedAt: string;
-  stale: boolean;
 };
 
 const UPSTREAM_DEALS_URL =
   process.env.ADDLIVETAG_DEALS_URL || "https://addlivetag.com/api/data_dealxk.php";
 
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const VN_OFFSET_MS = 7 * 60 * 60 * 1000; // Asia/Ho_Chi_Minh UTC+7 (no DST)
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes fresh
+const STALE_TTL_MS = 30 * 60 * 1000; // Serve stale immediately for up to 30 minutes while refreshing in background
 
 type FeedCache = {
   items: IndexedFlashDeal[];
@@ -108,45 +69,6 @@ type FeedCache = {
 
 let feedCache: FeedCache | null = null;
 let inFlightFetch: Promise<FeedCache> | null = null;
-
-/** Strips Vietnamese diacritics and lowercases for forgiving keyword search. */
-export function normalizeVietnameseSearch(input: string): string {
-  return input
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "d")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-export function getVietnamNowParts(nowMs = Date.now()) {
-  const vn = new Date(nowMs + VN_OFFSET_MS);
-  const year = vn.getUTCFullYear();
-  const month = vn.getUTCMonth() + 1;
-  const day = vn.getUTCDate();
-  const hour = vn.getUTCHours();
-  const minute = vn.getUTCMinutes();
-  const second = vn.getUTCSeconds();
-  const dateStr = `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
-  return {
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    second,
-    dateStr,
-    minutesOfDay: hour * 60 + minute,
-  };
-}
-
-export function slotToMinutes(slot: string): number {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(slot.trim());
-  if (!match) return 9999;
-  return Number(match[1]) * 60 + Number(match[2]);
-}
 
 function toNumber(value: unknown): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -374,11 +296,16 @@ export function filterAndPaginateFlashDeals(
   const vnNow = getVietnamNowParts(nowMs);
   const todayDate = vnNow.dateStr;
 
-  const indexed: IndexedFlashDeal[] = allDeals.map((item) =>
-    "_search" in item && typeof item._search === "string"
-      ? item
-      : { ...item, _search: normalizeVietnameseSearch(`${item.title} ${item.shopName ?? ""}`) }
-  );
+  const allIndexed =
+    allDeals.length === 0 ||
+    allDeals.every((item) => "_search" in item && typeof item._search === "string");
+  const indexed: IndexedFlashDeal[] = allIndexed
+    ? (allDeals as IndexedFlashDeal[])
+    : allDeals.map((item) =>
+        "_search" in item && typeof item._search === "string"
+          ? item
+          : { ...item, _search: normalizeVietnameseSearch(`${item.title} ${item.shopName ?? ""}`) }
+      );
 
   // Build available dates ordered freshest-first by max saleTime
   const dateStats = new Map<string, { count: number; maxTime: number }>();
@@ -505,13 +432,18 @@ export function filterAndPaginateFlashDeals(
     }
   } else {
     const isToday = activeDate === todayDate;
-    filtered.sort((a, b) => {
-      const scoreDiff =
-        computeHotScore(b, vnNow.minutesOfDay, isToday) -
-        computeHotScore(a, vnNow.minutesOfDay, isToday);
+    const scored = filtered.map((item) => ({
+      item,
+      score: computeHotScore(item, vnNow.minutesOfDay, isToday),
+    }));
+    scored.sort((a, b) => {
+      const scoreDiff = b.score - a.score;
       if (scoreDiff !== 0) return scoreDiff;
-      return a.price - b.price || b.amount - a.amount;
+      return a.item.price - b.item.price || b.item.amount - a.item.amount;
     });
+    for (let i = 0; i < scored.length; i++) {
+      filtered[i] = scored[i].item;
+    }
   }
 
   // Paginate
@@ -576,6 +508,81 @@ async function fetchUpstreamFeed(fetcher: typeof fetch = fetch): Promise<FeedCac
   };
 }
 
+function isDefaultLandingQuery(params: FlashDealsQueryParams): boolean {
+  const date = (params.date || "today").trim();
+  const slot = (params.slot || "all").trim();
+  const tier = params.tier || "all";
+  const sort = params.sort || "hot";
+  const q = (params.q || "").trim();
+  const minAmount = Math.max(0, Number(params.minAmount || 0));
+  const page = Math.floor(Number(params.page) || 1);
+  const limit = Math.floor(Number(params.limit) || 24);
+
+  return (
+    date === "today" &&
+    slot === "all" &&
+    tier === "all" &&
+    sort === "hot" &&
+    !q &&
+    minAmount === 0 &&
+    page === 1 &&
+    limit === 24 &&
+    params.seed == null &&
+    params.nowMs == null
+  );
+}
+
+async function refreshFeedCache(fetcher?: typeof fetch): Promise<FeedCache> {
+  if (!inFlightFetch) {
+    inFlightFetch = fetchUpstreamFeed(fetcher)
+      .then((next) => {
+        if (next.items.length > 0 || !feedCache) {
+          feedCache = next;
+        }
+        return next;
+      })
+      .finally(() => {
+        inFlightFetch = null;
+      });
+  }
+  return inFlightFetch;
+}
+
+const getCachedDefaultFlashDeals = unstable_cache(
+  async (): Promise<FlashDealsQueryResult> => {
+    const now = Date.now();
+    try {
+      const fresh =
+        feedCache && now - feedCache.fetchedAt < CACHE_TTL_MS
+          ? feedCache
+          : await refreshFeedCache();
+      const active = fresh.items.length > 0 || !feedCache ? fresh : feedCache;
+      const isStale = active !== fresh;
+      return filterAndPaginateFlashDeals(
+        active.items,
+        { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+        { updatedAt: new Date(active.fetchedAt).toISOString(), stale: isStale }
+      );
+    } catch (err) {
+      console.warn("[flash-deals] upstream fetch failed:", err instanceof Error ? err.message : err);
+      if (feedCache) {
+        return filterAndPaginateFlashDeals(
+          feedCache.items,
+          { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+          { updatedAt: new Date(feedCache.fetchedAt).toISOString(), stale: true }
+        );
+      }
+      return filterAndPaginateFlashDeals(
+        [],
+        { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+        { updatedAt: new Date(now).toISOString(), stale: true }
+      );
+    }
+  },
+  ["flash-deals-default-v1"],
+  { revalidate: 120 }
+);
+
 /**
  * Fetches & caches the full live AddLiveTag deal dataset on the server, then
  * filters, sorts, and paginates according to query params.
@@ -585,39 +592,62 @@ export async function queryFlashDeals(
   options?: { forceRefresh?: boolean; fetcher?: typeof fetch }
 ): Promise<FlashDealsQueryResult> {
   const now = Date.now();
-  const isFresh =
-    !options?.forceRefresh &&
-    feedCache !== null &&
-    now - feedCache.fetchedAt < CACHE_TTL_MS;
+  const canUseMemory = !options?.forceRefresh && feedCache !== null;
+  const ageMs = feedCache ? now - feedCache.fetchedAt : Infinity;
 
-  let activeCache: FeedCache | null = isFresh ? feedCache : null;
+  // 1. Fresh in-memory hit (~3ms)
+  if (canUseMemory && ageMs < CACHE_TTL_MS && feedCache) {
+    return filterAndPaginateFlashDeals(feedCache.items, params, {
+      updatedAt: new Date(feedCache.fetchedAt).toISOString(),
+      stale: false,
+    });
+  }
+
+  // 2. Stale-While-Revalidate in-memory hit (serve instantly, refresh in background)
+  if (canUseMemory && !options?.fetcher && ageMs < STALE_TTL_MS && feedCache) {
+    const staleCache = feedCache;
+    runInBackground(() => refreshFeedCache());
+    return filterAndPaginateFlashDeals(staleCache.items, params, {
+      updatedAt: new Date(staleCache.fetchedAt).toISOString(),
+      stale: false,
+    });
+  }
+
+  // 3. Cold lambda default landing slice via cross-instance Next.js Data Cache (~15KB, 120s TTL)
+  if (!options?.forceRefresh && !options?.fetcher && isDefaultLandingQuery(params)) {
+    try {
+      const cachedSlice = await getCachedDefaultFlashDeals();
+      // Warm full in-memory feed in background so subsequent filter/search clicks stay instant
+      if (!feedCache && !inFlightFetch) {
+        runInBackground(() => refreshFeedCache());
+      }
+      if (cachedSlice.items.length > 0) {
+        return cachedSlice;
+      }
+    } catch {
+      // Outside Next.js request/cache context (e.g. unit tests) -> fall through to direct fetch
+    }
+  }
+
+  let activeCache: FeedCache | null = null;
   let stale = false;
 
-  if (!activeCache) {
-    try {
-      if (!inFlightFetch) {
-        inFlightFetch = fetchUpstreamFeed(options?.fetcher).finally(() => {
-          inFlightFetch = null;
-        });
-      }
-      activeCache = await inFlightFetch;
-      if (activeCache.items.length > 0 || !feedCache) {
-        feedCache = activeCache;
-      } else {
-        activeCache = feedCache;
-        stale = true;
-      }
-    } catch (err) {
-      console.warn("[flash-deals] upstream fetch failed:", err instanceof Error ? err.message : err);
-      if (feedCache) {
-        activeCache = feedCache;
-        stale = true;
-      } else {
-        return filterAndPaginateFlashDeals([], params, {
-          updatedAt: new Date(now).toISOString(),
-          stale: true,
-        });
-      }
+  try {
+    activeCache = await refreshFeedCache(options?.fetcher);
+    if (activeCache.items.length === 0 && feedCache && feedCache.items.length > 0) {
+      activeCache = feedCache;
+      stale = true;
+    }
+  } catch (err) {
+    console.warn("[flash-deals] upstream fetch failed:", err instanceof Error ? err.message : err);
+    if (feedCache) {
+      activeCache = feedCache;
+      stale = true;
+    } else {
+      return filterAndPaginateFlashDeals([], params, {
+        updatedAt: new Date(now).toISOString(),
+        stale: true,
+      });
     }
   }
 

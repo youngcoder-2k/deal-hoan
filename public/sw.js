@@ -1,4 +1,4 @@
-const CACHE_NAME = 'deal-hoan-v3';
+const CACHE_NAME = 'deal-hoan-v4';
 const PRECACHE_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -81,25 +81,47 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Với hình ảnh, css, js tĩnh: Ưu tiên tải từ mạng, nếu offline mới dùng cache
-  if (
-    url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/icons/') ||
-    url.pathname.startsWith('/brand/') ||
-    url.pathname.endsWith('.png') ||
-    url.pathname.endsWith('.svg') ||
-    url.pathname.endsWith('.ico')
-  ) {
+  // Immutable content-hashed Next.js chunks: Cache-First (zero network wait on repeat navigations)
+  if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const copy = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
           }
           return networkResponse;
-        })
-        .catch(() => caches.match(request))
+        });
+      })
+    );
+    return;
+  }
+
+  // Brand/icon/art static images: Stale-While-Revalidate (instant paint + background refresh)
+  if (
+    url.pathname.startsWith('/icons/') ||
+    url.pathname.startsWith('/brand/') ||
+    url.pathname.startsWith('/hero/') ||
+    url.pathname.startsWith('/home-art/') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.svg') ||
+    url.pathname.endsWith('.ico')
+  ) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const networkPromise = fetch(request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const copy = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
+            return networkResponse;
+          })
+          .catch(() => cached || Response.error());
+        return cached || networkPromise;
+      })
     );
   }
 });

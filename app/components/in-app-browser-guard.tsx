@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { WarningCircle, ArrowUpRight, X, GoogleChromeLogo } from "@phosphor-icons/react";
+import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
+import { ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
+import { X } from "@phosphor-icons/react/dist/csr/X";
+import { GoogleChromeLogo } from "@phosphor-icons/react/dist/csr/GoogleChromeLogo";
 
 const DISMISS_KEY = "deal_hoan_inapp_dismissed_v1";
 
@@ -32,14 +35,16 @@ export default function InAppBrowserGuard() {
     const isIOS = /iphone|ipad|ipod/i.test(ua);
 
     if (isZalo || isFb || isTikTok) {
-      setInAppInfo({
-        isInApp: true,
-        appType: isZalo ? "zalo" : isFb ? "facebook" : isTikTok ? "tiktok" : "other",
-        appName: isZalo ? "Zalo" : isFb ? "Messenger / Facebook" : "TikTok",
-        isAndroid,
-        isIOS,
+      queueMicrotask(() => {
+        setInAppInfo({
+          isInApp: true,
+          appType: isZalo ? "zalo" : isFb ? "facebook" : isTikTok ? "tiktok" : "other",
+          appName: isZalo ? "Zalo" : isFb ? "Messenger / Facebook" : "TikTok",
+          isAndroid,
+          isIOS,
+        });
+        setDismissed(false);
       });
-      setDismissed(false);
     }
   }, []);
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -16,14 +18,13 @@ import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
-import AccountModal from "@/app/components/account-modal";
 import { DealHubTabs } from "@/app/components/deal-hub-tabs";
 import {
   clearAccountCache,
   fetchUserAccount,
   getCachedAccount,
 } from "@/lib/wallet/client-cache";
-import { getVietnamNowParts } from "@/lib/deals/flash-deals";
+import { getVietnamNowParts } from "@/lib/deals/flash-deals-shared";
 import {
   isPeakVoucherBurstWindow,
   PEAK_VOUCHER_HOURS_VN,
@@ -149,6 +150,14 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   }
 }
 
+const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
+  ssr: false,
+});
+
+const preloadAccountModal = () => {
+  void import("@/app/components/account-modal");
+};
+
 export default function MaGiamGiaClient({
   initialData,
   initialCategory = "all",
@@ -158,6 +167,7 @@ export default function MaGiamGiaClient({
   initialCategory?: "all" | LiveVoucherCategory;
   initialQuery?: string;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<LiveVouchersQueryResult>(initialData);
   const [category, setCategory] = useState<"all" | LiveVoucherCategory>(initialCategory);
   const [searchInput, setSearchInput] = useState(initialQuery);
@@ -240,10 +250,7 @@ export default function MaGiamGiaClient({
     if (!supabase) return;
     let mounted = true;
     supabase.auth.getSession().then(({ data: sessionData }) => {
-      if (mounted && sessionData.session?.user) setUser(sessionData.session.user);
-    });
-    supabase.auth.getUser().then(({ data: userData }) => {
-      if (mounted) setUser(userData.user);
+      if (mounted) setUser(sessionData.session?.user ?? null);
     });
     const {
       data: { subscription },
@@ -365,7 +372,7 @@ export default function MaGiamGiaClient({
       try {
         sessionStorage.setItem("dealhoan_pending_calc_link", rawUrl);
       } catch {}
-      window.location.href = "/";
+      router.push("/");
       return;
     }
     setDebouncedQuery(searchInput.trim());
@@ -495,8 +502,14 @@ export default function MaGiamGiaClient({
                 <button
                   type="button"
                   className="account-wallet-btn"
-                  onMouseEnter={() => fetchUserBalance(false)}
-                  onTouchStart={() => fetchUserBalance(false)}
+                  onMouseEnter={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
+                  onTouchStart={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
                   onClick={() => openAccountDialog("orders")}
                   title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
                 >

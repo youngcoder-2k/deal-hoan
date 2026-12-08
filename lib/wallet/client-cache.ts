@@ -137,7 +137,7 @@ export async function fetchUserAccount(
 ): Promise<UserAccountSnapshot | null> {
   if (!userId) return null;
   const force = Boolean(options?.force);
-  const maxAgeMs = options?.maxAgeMs ?? 10_000;
+  const maxAgeMs = options?.maxAgeMs ?? 30_000;
 
   if (!force) {
     const cached = getCachedAccount(userId);

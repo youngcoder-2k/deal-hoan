@@ -10,6 +10,12 @@ export async function updateSupabaseSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return response;
 
+  // Skip remote Supabase auth round-trip when the request has no Supabase session cookies
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+  if (!hasAuthCookie) return response;
+
   const supabase = createServerClient(supabaseUrl, supabasePublishableKey, {
     cookies: {
       getAll() {

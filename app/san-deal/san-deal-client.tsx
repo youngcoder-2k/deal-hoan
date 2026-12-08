@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
@@ -21,7 +23,6 @@ import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
-import AccountModal from "@/app/components/account-modal";
 import { DealHubTabs } from "@/app/components/deal-hub-tabs";
 import {
   clearAccountCache,
@@ -36,7 +37,7 @@ import {
   type FlashDealSort,
   type FlashDealTier,
   type FlashDealsQueryResult,
-} from "@/lib/deals/flash-deals";
+} from "@/lib/deals/flash-deals-shared";
 import {
   buildShopeeAffiliateUrl,
   DEFAULT_SHOPEE_AFFILIATE_ID,
@@ -141,6 +142,14 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
   }
 }
 
+const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
+  ssr: false,
+});
+
+const preloadAccountModal = () => {
+  void import("@/app/components/account-modal");
+};
+
 export default function SanDealClient({
   initialData,
   initialQuery = "",
@@ -152,6 +161,7 @@ export default function SanDealClient({
   initialTier?: FlashDealTier;
   initialSlot?: string;
 }) {
+  const router = useRouter();
   const [data, setData] = useState<FlashDealsQueryResult>(initialData);
   const [items, setItems] = useState<FlashDealItem[]>(initialData.items);
 
@@ -245,12 +255,9 @@ export default function SanDealClient({
     if (!supabase) return;
     let mounted = true;
     supabase.auth.getSession().then(({ data: sessionData }) => {
-      if (mounted && sessionData.session?.user) {
-        setUser(sessionData.session.user);
+      if (mounted) {
+        setUser(sessionData.session?.user ?? null);
       }
-    });
-    supabase.auth.getUser().then(({ data: userData }) => {
-      if (mounted) setUser(userData.user);
     });
     const {
       data: { subscription },
@@ -422,7 +429,7 @@ export default function SanDealClient({
       try {
         sessionStorage.setItem("dealhoan_pending_calc_link", rawUrl);
       } catch {}
-      window.location.href = "/";
+      router.push("/");
       return;
     }
     setViewMode("live");
@@ -637,8 +644,14 @@ export default function SanDealClient({
                 <button
                   type="button"
                   className="account-wallet-btn"
-                  onMouseEnter={() => fetchUserBalance(false)}
-                  onTouchStart={() => fetchUserBalance(false)}
+                  onMouseEnter={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
+                  onTouchStart={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
                   onClick={() => openAccountDialog("orders")}
                   title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
                 >

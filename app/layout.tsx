@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
+import NavigationProgress from "@/app/components/navigation-progress";
 import ScrollToTop from "@/app/components/scroll-to-top";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import PwaInstallPrompt from "@/app/components/pwa-install-prompt";
@@ -100,6 +102,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
+        <Suspense fallback={null}>
+          <NavigationProgress />
+        </Suspense>
         <ReferralTracker />
         <InAppBrowserGuard />
         {children}

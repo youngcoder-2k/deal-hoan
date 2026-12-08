@@ -15,6 +15,15 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const WALLET_COLUMNS =
+  "balance, pending_balance, locked_balance, total_withdrawn, bank_name, bank_account_no, bank_account_name";
+const ORDER_COLUMNS =
+  "id, user_id, order_id, platform, product_name, product_image, order_value, commission_amount, cashback_amount, status, note, ordered_at";
+const CLAIM_COLUMNS =
+  "id, user_id, order_id, platform, product_name, order_value, created_at";
+const WITHDRAWAL_COLUMNS =
+  "id, amount, bank_name, bank_account_no, bank_account_name, status, note, created_at";
+
 export interface WalletData {
   balance: number;
   pending_balance: number;
@@ -100,14 +109,25 @@ export async function GET(request: NextRequest) {
 
       // Truy vấn toàn bộ bảng ví + đơn + rút + referral song song trong 1 lượt duy nhất (không chờ tuần tự)
       const [walletRes, confirmedRes, claimsRes, historyRes, refsRes, refCommRes] = await Promise.all([
-        readClient.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
+        readClient.from("user_wallets").select(WALLET_COLUMNS).eq("user_id", user.id).maybeSingle(),
         readClient
           .from("cashback_orders")
-          .select("*")
+          .select(ORDER_COLUMNS)
           .or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`)
-          .order("ordered_at", { ascending: false }),
-        readClient.from("cashback_order_claims").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-        readClient.from("withdrawal_requests").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+          .order("ordered_at", { ascending: false })
+          .limit(200),
+        readClient
+          .from("cashback_order_claims")
+          .select(CLAIM_COLUMNS)
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
+        readClient
+          .from("withdrawal_requests")
+          .select(WITHDRAWAL_COLUMNS)
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(100),
         includeReferral
           ? readClient
               .from("user_referrals")
@@ -147,7 +167,7 @@ export async function GET(request: NextRequest) {
         }));
         if (evalRes.unlocked > 0 || evalRes.expired > 0 || evalRes.review_pending > 0) {
           const [freshWalletRes, freshRefsRes] = await Promise.all([
-            readClient.from("user_wallets").select("*").eq("user_id", user.id).maybeSingle(),
+            readClient.from("user_wallets").select(WALLET_COLUMNS).eq("user_id", user.id).maybeSingle(),
             includeReferral
               ? readClient
                   .from("user_referrals")
@@ -275,7 +295,7 @@ export async function GET(request: NextRequest) {
     const [walletQueryRes, incomingRefRes] = await Promise.all([
       supabase
         .from("user_wallets")
-        .select("*")
+        .select(WALLET_COLUMNS)
         .eq("user_id", user.id)
         .maybeSingle(),
       (adminClient || supabase)

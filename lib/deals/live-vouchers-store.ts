@@ -4,8 +4,10 @@
  * and falls back gracefully to in-memory live fetching when the table is not yet created.
  */
 
+import { unstable_cache } from "next/cache";
+import { runInBackground } from "@/lib/cache/next-runtime";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
-import { normalizeVietnameseSearch } from "@/lib/deals/flash-deals";
+import { normalizeVietnameseSearch } from "@/lib/deals/flash-deals-shared";
 import {
   fetchTelegramChannelVouchers,
   getConfiguredTelegramChannels,
@@ -64,42 +66,48 @@ function postToRow(post: LiveVoucherPost): DbVoucherRow {
   };
 }
 
+const VOUCHER_SELECT_COLUMNS =
+  "id,source_channel,message_id,category,title,body,codes,used_percent,links,image_url,posted_at,synced_at";
+
 /**
  * Collapses near-duplicate alerts (e.g. a bot reposting the exact same back code
  * 30 seconds later with/without photo), keeping the richest entry.
  */
 export function deduplicateVoucherPosts(posts: LiveVoucherPost[]): LiveVoucherPost[] {
-  const sorted = [...posts].sort(
-    (a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt) || b.messageId - a.messageId
-  );
+  if (posts.length <= 1) return posts;
 
-  const kept: LiveVoucherPost[] = [];
-  for (const post of sorted) {
-    const postTs = Date.parse(post.postedAt) || 0;
-    const normTitle = normalizeVietnameseSearch(post.title).slice(0, 70);
-    const codeKey = post.codes.join(",");
+  const enriched = posts.map((post) => ({
+    post,
+    ts: Date.parse(post.postedAt) || 0,
+    normTitle: normalizeVietnameseSearch(post.title).slice(0, 70),
+    codeKey: post.codes.join(","),
+  }));
 
+  enriched.sort((a, b) => b.ts - a.ts || b.post.messageId - a.post.messageId);
+
+  const kept: typeof enriched = [];
+  for (const entry of enriched) {
     const dupIdx = kept.findIndex((existing) => {
-      const diffMs = Math.abs((Date.parse(existing.postedAt) || 0) - postTs);
-      if (diffMs > 180_000) return false; // 3-minute dedupe window
-      if (codeKey && existing.codes.join(",") === codeKey) return true;
-      const existingTitle = normalizeVietnameseSearch(existing.title).slice(0, 70);
-      return Boolean(normTitle && normTitle === existingTitle);
+      if (Math.abs(existing.ts - entry.ts) > 180_000) return false; // 3-minute dedupe window
+      if (entry.codeKey && existing.codeKey === entry.codeKey) return true;
+      return Boolean(entry.normTitle && entry.normTitle === existing.normTitle);
     });
 
     if (dupIdx === -1) {
-      kept.push(post);
-    } else if (!kept[dupIdx].imageUrl && post.imageUrl) {
+      kept.push(entry);
+    } else if (!kept[dupIdx].post.imageUrl && entry.post.imageUrl) {
       // Prefer the duplicate that includes an image
-      kept[dupIdx] = post;
+      kept[dupIdx] = entry;
     }
   }
-  return kept;
+  return kept.map((entry) => entry.post);
 }
 
 // In-memory live cache (serves fast reads & protects Telegram during concurrent traffic)
 let memoryPosts: LiveVoucherPost[] = [];
 let memoryFetchedAt = 0;
+let memoryUpdatedAtMs = 0;
+let memorySource: "supabase" | "live" = "live";
 let inFlightSync: Promise<SyncPassResult> | null = null;
 
 export type SyncPassResult = {
@@ -151,7 +159,7 @@ async function readPostsFromSupabase(limit = 60): Promise<{
   try {
     const { data, error } = await sb
       .from("live_voucher_feed")
-      .select("*")
+      .select(VOUCHER_SELECT_COLUMNS)
       .order("posted_at", { ascending: false })
       .limit(limit);
 
@@ -218,10 +226,17 @@ export async function syncTelegramVouchersOnce(options?: {
     for (const p of [...allNewPosts, ...memoryPosts]) {
       if (!byId.has(p.id)) byId.set(p.id, p);
     }
+    const nowTs = Date.now();
     memoryPosts = deduplicateVoucherPosts(Array.from(byId.values())).slice(0, 80);
-    memoryFetchedAt = Date.now();
+    memoryFetchedAt = nowTs;
+    memoryUpdatedAtMs = nowTs;
+    memorySource = dbAvailable ? "supabase" : "live";
   } else if (!rateLimited && errors.length === 0) {
-    memoryFetchedAt = Date.now();
+    const nowTs = Date.now();
+    memoryFetchedAt = nowTs;
+    if (memoryPosts.length > 0) {
+      memoryUpdatedAtMs = nowTs;
+    }
   }
 
   return {
@@ -250,10 +265,25 @@ export type LiveVouchersQueryResult = {
   updatedAt: string;
 };
 
+const readCachedPostsFromSupabase = unstable_cache(
+  async () => readPostsFromSupabase(60),
+  ["live-vouchers-db-v1"],
+  { revalidate: 20 }
+);
+
+function startDeduplicatedVoucherSync(): Promise<SyncPassResult> {
+  if (!inFlightSync) {
+    inFlightSync = syncTelegramVouchersOnce().finally(() => {
+      inFlightSync = null;
+    });
+  }
+  return inFlightSync;
+}
+
 /**
  * Public read query for `/ma-giam-gia` and `GET /api/live-vouchers`.
- * Reads fast from Supabase when synced; automatically refreshes live if DB table
- * hasn't been created yet or data is stale relative to the current sale window.
+ * Serves fast from in-memory & cross-instance cache when warm, and refreshes stale
+ * feeds in the background (stale-while-revalidate) so page transitions never stall.
  */
 export async function queryLiveVouchers(params?: {
   category?: "all" | LiveVoucherCategory;
@@ -264,68 +294,108 @@ export async function queryLiveVouchers(params?: {
   const now = Date.now();
   const isPeakWindow = isPeakVoucherBurstWindow(now);
   const freshnessTtlMs = isPeakWindow ? 4_000 : 10 * 60 * 1000;
+  const memoryReadTtlMs = isPeakWindow ? 3_000 : 30_000;
 
   let posts: LiveVoucherPost[] = [];
-  let source: "supabase" | "live" = "live";
-  let updatedAtMs = memoryFetchedAt;
+  let source: "supabase" | "live" = memorySource;
+  let updatedAtMs = memoryUpdatedAtMs || memoryFetchedAt;
+  let alreadyDeduped = false;
 
-  // 1. Try Supabase first (unless forceRefresh requested)
-  if (!params?.forceRefresh) {
-    const db = await readPostsFromSupabase(80);
+  // 1. Check fresh in-memory cache first (0ms, avoids Supabase round-trip on warm lambdas)
+  if (
+    !params?.forceRefresh &&
+    memoryPosts.length > 0 &&
+    now - memoryFetchedAt < memoryReadTtlMs
+  ) {
+    posts = memoryPosts;
+    updatedAtMs = memoryUpdatedAtMs || memoryFetchedAt;
+    source = memorySource;
+    alreadyDeduped = true;
+  }
+
+  // 2. Otherwise read from Supabase (cross-instance cached off-peak, direct during peak burst)
+  if (!params?.forceRefresh && posts.length === 0) {
+    let db: Awaited<ReturnType<typeof readPostsFromSupabase>>;
+    if (!isPeakWindow) {
+      try {
+        db = await readCachedPostsFromSupabase();
+      } catch {
+        db = await readPostsFromSupabase(60);
+      }
+    } else {
+      db = await readPostsFromSupabase(60);
+    }
+
     if (db.dbAvailable && db.posts.length > 0) {
-      posts = db.posts;
+      const dedupedDb = deduplicateVoucherPosts(db.posts).slice(0, 80);
+      posts = dedupedDb;
       updatedAtMs = db.latestSyncedAtMs || now;
       source = "supabase";
+      alreadyDeduped = true;
+      memoryPosts = dedupedDb;
+      memoryFetchedAt = now;
+      memoryUpdatedAtMs = updatedAtMs;
+      memorySource = "supabase";
     }
   }
 
-  // 2. If Supabase empty/unavailable or stale past TTL, run deduplicated live sync
+  // 3. Stale handling:
+  //    - If we already have posts & caller didn't forceRefresh -> serve immediately and sync in background!
+  //    - Only block synchronously on empty cold-start or explicit forceRefresh.
   const isStale =
     params?.forceRefresh ||
     posts.length === 0 ||
     now - updatedAtMs > freshnessTtlMs;
 
   if (isStale) {
-    const memoryFresh =
-      !params?.forceRefresh &&
-      memoryPosts.length > 0 &&
-      now - memoryFetchedAt < freshnessTtlMs;
-
-    if (memoryFresh) {
-      posts = memoryPosts;
-      updatedAtMs = memoryFetchedAt;
-      source = "live";
+    if (posts.length > 0 && !params?.forceRefresh) {
+      runInBackground(() => startDeduplicatedVoucherSync());
     } else {
-      try {
-        if (!inFlightSync) {
-          inFlightSync = syncTelegramVouchersOnce().finally(() => {
-            inFlightSync = null;
-          });
-        }
-        const synced = await inFlightSync;
-        if (synced.dbAvailable && synced.upserted > 0) {
-          const freshDb = await readPostsFromSupabase(80);
-          if (freshDb.posts.length > 0) {
-            posts = freshDb.posts;
-            updatedAtMs = freshDb.latestSyncedAtMs || Date.now();
-            source = "supabase";
+      const memoryFresh =
+        !params?.forceRefresh &&
+        memoryPosts.length > 0 &&
+        now - memoryFetchedAt < freshnessTtlMs;
+
+      if (memoryFresh) {
+        posts = memoryPosts;
+        updatedAtMs = memoryUpdatedAtMs || memoryFetchedAt;
+        source = memorySource;
+        alreadyDeduped = true;
+      } else {
+        try {
+          const synced = await startDeduplicatedVoucherSync();
+          if (synced.dbAvailable && synced.upserted > 0) {
+            const freshDb = await readPostsFromSupabase(60);
+            if (freshDb.posts.length > 0) {
+              const dedupedDb = deduplicateVoucherPosts(freshDb.posts).slice(0, 80);
+              posts = dedupedDb;
+              updatedAtMs = freshDb.latestSyncedAtMs || Date.now();
+              source = "supabase";
+              alreadyDeduped = true;
+              memoryPosts = dedupedDb;
+              memoryFetchedAt = Date.now();
+              memoryUpdatedAtMs = updatedAtMs;
+              memorySource = "supabase";
+            }
           }
-        }
-        if (posts.length === 0 && memoryPosts.length > 0) {
-          posts = memoryPosts;
-          updatedAtMs = memoryFetchedAt || Date.now();
-          source = "live";
-        }
-      } catch {
-        if (posts.length === 0 && memoryPosts.length > 0) {
-          posts = memoryPosts;
-          updatedAtMs = memoryFetchedAt;
+          if (posts.length === 0 && memoryPosts.length > 0) {
+            posts = memoryPosts;
+            updatedAtMs = memoryUpdatedAtMs || memoryFetchedAt || Date.now();
+            source = memorySource;
+            alreadyDeduped = true;
+          }
+        } catch {
+          if (posts.length === 0 && memoryPosts.length > 0) {
+            posts = memoryPosts;
+            updatedAtMs = memoryUpdatedAtMs || memoryFetchedAt;
+            alreadyDeduped = true;
+          }
         }
       }
     }
   }
 
-  const deduped = deduplicateVoucherPosts(posts);
+  const deduped = alreadyDeduped ? posts : deduplicateVoucherPosts(posts);
   const counts = {
     all: deduped.length,
     back: 0,

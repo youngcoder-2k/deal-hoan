@@ -162,10 +162,10 @@ export default function ReferralTracker() {
     }
 
     let active = true;
-    supabase.auth.getUser().then(({ data }) => {
+    supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      if (data?.user?.id) {
-        void syncForUser(data.user.id);
+      if (data?.session?.user?.id) {
+        void syncForUser(data.session.user.id);
       } else if (landedWithInvite && !initialBanner) {
         setBanner({
           tone: "invite",

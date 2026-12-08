@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  experimental: {
+    optimizePackageImports: ["@phosphor-icons/react"],
+  },
   serverExternalPackages: ["@sparticuz/chromium", "playwright-core", "nodemailer"],
   outputFileTracingIncludes: {
     "/api/cron/sync-deals": ["./node_modules/@sparticuz/chromium/bin/**/*", "./node_modules/playwright-core/**/*"],

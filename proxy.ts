@@ -6,5 +6,16 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/admin",
+    "/admin/:path*",
+    "/auth/:path*",
+    "/api/admin/:path*",
+    "/api/wallet",
+    "/api/wallet/:path*",
+    "/api/referral",
+    "/api/referral/:path*",
+    "/api/deals/resolve",
+    "/api/affiliate/:path*",
+  ],
 };

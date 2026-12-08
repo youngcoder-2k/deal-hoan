@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
@@ -15,9 +17,7 @@ import TopToast, { type ToastData } from "./components/top-toast";
 import styles from "./home-redesign.module.css";
 import motionStyles from "./components/home-motion.module.css";
 import { setupHomeMotion, homeScrollBehavior } from "@/lib/ui/home-motion";
-import confetti from "canvas-confetti";
 import type { User } from "@supabase/supabase-js";
-import AccountModal from "@/app/components/account-modal";
 import { formatPrice, formatSold, formatCashbackPercent } from "@/lib/deals/format";
 import type { Deal, DealBundle, Coupon, CouponCategory, Platform } from "@/lib/deals/types";
 import { getDailyShopeeCoupons } from "@/lib/deals/coupons-static";
@@ -224,6 +224,14 @@ function formatHeaderBalance(amount: number): string {
   return `${rounded}k`;
 }
 
+const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
+  ssr: false,
+});
+
+const preloadAccountModal = () => {
+  void import("@/app/components/account-modal");
+};
+
 export default function HomeClient({
   flashDeals,
   hotDeals,
@@ -239,6 +247,7 @@ export default function HomeClient({
   flashEndTime?: number;
   flashSlot?: string;
 }) {
+  const router = useRouter();
   const pageRef = useRef<HTMLElement>(null);
   useEffect(() => setupHomeMotion(pageRef.current), []);
   const pasteActionRef = useRef<HTMLButtonElement>(null);
@@ -554,10 +563,7 @@ export default function HomeClient({
 
     let mounted = true;
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (mounted && session?.user) setUser(session.user);
-    });
-    supabase.auth.getUser().then(({ data }) => {
-      if (mounted) setUser(data.user);
+      if (mounted) setUser(session?.user ?? null);
     });
     const {
       data: { subscription },
@@ -857,7 +863,9 @@ export default function HomeClient({
       if (calculationId !== calculationIdRef.current) return;
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopiedTracked(true);
-      confetti({ particleCount: 65, spread: 65, origin: { y: 0.65 }, disableForReducedMotion: true });
+      void import("canvas-confetti").then(({ default: fireConfetti }) => {
+        fireConfetti({ particleCount: 65, spread: 65, origin: { y: 0.65 }, disableForReducedMotion: true });
+      });
       copyTimerRef.current = setTimeout(() => setCopiedTracked(false), 1500);
       notify("✓ Đã copy link hoàn tiền");
     } catch {
@@ -936,9 +944,9 @@ export default function HomeClient({
                 return;
               }
               const kw = searchQuery.trim();
-              window.location.href = kw
-                ? `/san-deal?q=${encodeURIComponent(kw)}`
-                : "/san-deal";
+              router.push(
+                kw ? `/san-deal?q=${encodeURIComponent(kw)}` : "/san-deal"
+              );
             }}
           >
             <MagnifyingGlassIcon size={19} aria-hidden="true" />
@@ -970,8 +978,14 @@ export default function HomeClient({
                 <button
                   type="button"
                   className="account-wallet-btn"
-                  onMouseEnter={() => fetchUserBalance(false)}
-                  onTouchStart={() => fetchUserBalance(false)}
+                  onMouseEnter={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
+                  onTouchStart={() => {
+                    preloadAccountModal();
+                    fetchUserBalance(false);
+                  }}
                   onClick={() => openAccountDialog("orders")}
                   title="Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"
                 >

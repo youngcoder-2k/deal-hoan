@@ -6,7 +6,7 @@
  */
 
 import { cleanShopeeUrl, isShopeeUrl, resolveShopeeShortlink } from "@/lib/deals/affiliate";
-import { getVietnamNowParts } from "@/lib/deals/flash-deals";
+import { getVietnamNowParts } from "@/lib/deals/flash-deals-shared";
 
 export type LiveVoucherCategory = "back" | "voucher" | "deal";
 
