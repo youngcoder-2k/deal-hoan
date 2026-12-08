@@ -26,28 +26,20 @@ export function DealHubSwapIcon({ size = 18 }: { size?: number }) {
 }
 
 /**
- * Alternates user avatar/initial and Gift icon (Mời bạn / Quà tặng) every 3s
- * inside the circular account badge with zero layout shift.
+ * Static circular orange Gift badge on the account wallet pill.
  */
 export function WalletAvatarSwap({
-  avatarUrl,
-  fallbackInitial,
+  avatarUrl: _avatarUrl,
+  fallbackInitial: _fallbackInitial,
 }: {
   avatarUrl?: string | null;
-  fallbackInitial: string;
+  fallbackInitial?: string;
 }) {
+  void _avatarUrl;
+  void _fallbackInitial;
   return (
-    <span className={`account-avatar ${s.avatarWrap}`} aria-hidden="true">
-      <span className={s.avatarLayer}>
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="" />
-        ) : (
-          fallbackInitial
-        )}
-      </span>
-      <span className={`${s.avatarLayer} ${s.giftLayer}`}>
-        <GiftIcon size={13} weight="fill" aria-hidden="true" />
-      </span>
+    <span className={`account-avatar ${s.giftBadge}`} aria-hidden="true">
+      <GiftIcon size={13} weight="fill" aria-hidden="true" />
     </span>
   );
 }
