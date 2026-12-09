@@ -4,27 +4,47 @@ import {
   type FlashDealTier,
 } from "@/lib/deals/flash-deals";
 import { HelpFooter } from "@/app/components/help/site-chrome";
+import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import SanDealClient from "./san-deal-client";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Săn Deal Flash Sale 1K, 9K, 29K Shopee · DealHoàn",
+export const metadata: Metadata = buildPageMetadata({
+  title: "Săn Deal Flash Sale 1K, 9K, 29K Shopee Theo Khung Giờ",
   description:
-    "Tổng hợp hàng nghìn deal Flash Sale Shopee 1K, 9K, 29K, 99K theo khung giờ 00h, 09h, 12h, 15h, 17h, 19h, 21h. Mua qua DealHoàn tự động gắn hoàn tiền.",
-  alternates: {
-    canonical: "/san-deal",
-  },
-  openGraph: {
-    title: "Săn Deal Flash Sale 1K, 9K, 29K Shopee · DealHoàn",
-    description:
-      "Danh sách deal Flash Sale Shopee theo khung giờ cập nhật liên tục, bấm Săn ngay tự động gắn hoàn tiền về ví DealHoàn.",
-    url: "/san-deal",
-    type: "website",
-  },
-};
+    "Tổng hợp hàng nghìn deal Flash Sale Shopee 1K, 9K, 29K, 99K cập nhật liên tục theo khung giờ 00h, 09h, 12h, 15h, 17h, 19h, 21h. Mua qua DealHoàn tự động gắn hoàn tiền.",
+  path: "/san-deal",
+  keywords: [
+    "săn deal 1K Shopee",
+    "deal 9K Shopee",
+    "deal 29K Shopee",
+    "Flash Sale Shopee hôm nay",
+    "săn sale Shopee hoàn tiền",
+  ],
+});
 
 const VALID_TIERS: FlashDealTier[] = ["all", "1k", "9k", "29k", "99k", "deep"];
+
+const sanDealJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "CollectionPage",
+      name: "Săn Deal Flash Sale 1K, 9K, 29K Shopee",
+      url: `${SITE_URL}/san-deal`,
+      description:
+        "Danh sách deal Flash Sale Shopee 1K, 9K, 29K theo khung giờ cập nhật liên tục, tự động gắn hoàn tiền DealHoàn.",
+      inLanguage: "vi-VN",
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Trang chủ", item: `${SITE_URL}/` },
+        { "@type": "ListItem", position: 2, name: "Săn Deal 1K", item: `${SITE_URL}/san-deal` },
+      ],
+    },
+  ],
+};
 
 export default async function SanDealPage({
   searchParams,
@@ -54,6 +74,10 @@ export default async function SanDealPage({
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(sanDealJsonLd) }}
+      />
       <SanDealClient
         initialData={initialData}
         initialQuery={initialQuery}

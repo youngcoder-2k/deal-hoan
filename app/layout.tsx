@@ -1,13 +1,18 @@
-import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
-import NavigationProgress from "@/app/components/navigation-progress";
 import ScrollToTop from "@/app/components/scroll-to-top";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import PwaInstallPrompt from "@/app/components/pwa-install-prompt";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
 import { SITE_CONTACT } from "@/lib/content/contact";
+import {
+  DEFAULT_OG_IMAGE,
+  DEFAULT_SEO_KEYWORDS,
+  OG_IMAGE_URL,
+  SITE_NAME,
+  SITE_URL,
+} from "@/lib/seo/site";
 import "./globals.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
@@ -26,36 +31,58 @@ export const viewport: Viewport = {
   themeColor: "#faf3ef",
 };
 
+const DEFAULT_TITLE =
+  "DealHoàn — Hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop & Săn Deal 1K";
+const DEFAULT_DESCRIPTION =
+  "Dán link kiểm tra tiền hoàn trước khi mua trên Shopee, ShopeeFood, Lazada và TikTok Shop. Săn deal Flash Sale 1K/9K, mã giảm giá cập nhật liên tục, rút tiền miễn phí từ 10.000đ.";
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com"),
-  title: "DealHoàn — Săn deal & hoàn tiền",
-  description: "Nền tảng săn deal và hoàn tiền cho người mua sắm thông minh.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: DEFAULT_TITLE,
+    template: "%s | DealHoàn",
+  },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_NAME,
+  keywords: DEFAULT_SEO_KEYWORDS,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  category: "shopping",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   openGraph: {
     type: "website",
     locale: "vi_VN",
-    siteName: "DealHoàn",
-    title: "DealHoàn — Săn deal & hoàn tiền",
-    description: "Nền tảng săn deal và hoàn tiền cho người mua sắm thông minh.",
-    images: [
-      {
-        url: "/brand/deal-hoan-logo.png",
-        width: 1536,
-        height: 1024,
-        alt: "DealHoàn — Săn deal · Hoàn tiền",
-      },
-    ],
+    url: `${SITE_URL}/`,
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [DEFAULT_OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DealHoàn — Săn deal & hoàn tiền",
-    description: "Nền tảng săn deal và hoàn tiền cho người mua sắm thông minh.",
-    images: ["/brand/deal-hoan-logo.png"],
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    images: [OG_IMAGE_URL],
   },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "DealHoàn",
+    title: SITE_NAME,
   },
   icons: {
     icon: [
@@ -71,22 +98,59 @@ export const metadata: Metadata = {
   },
 };
 
-const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com").replace(/\/+$/, "");
-
-const organizationJsonLd = {
+const siteGraphJsonLd = {
   "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "DealHoàn",
-  url: siteUrl,
-  logo: `${siteUrl}/brand/deal-hoan-mark.png`,
-  sameAs: [SITE_CONTACT.facebookUrl],
-  contactPoint: [
+  "@graph": [
     {
-      "@type": "ContactPoint",
-      telephone: SITE_CONTACT.hotlineInternational,
-      contactType: "customer support",
-      areaServed: "VN",
-      availableLanguage: ["Vietnamese"],
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#organization`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: `${SITE_URL}/brand/deal-hoan-mark.png`,
+        width: 512,
+        height: 512,
+      },
+      image: OG_IMAGE_URL,
+      sameAs: [SITE_CONTACT.facebookUrl],
+      contactPoint: [
+        {
+          "@type": "ContactPoint",
+          telephone: SITE_CONTACT.hotlineInternational,
+          contactType: "customer support",
+          areaServed: "VN",
+          availableLanguage: ["Vietnamese"],
+        },
+      ],
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      inLanguage: "vi-VN",
+      publisher: { "@id": `${SITE_URL}/#organization` },
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${SITE_URL}/san-deal?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
+      },
+    },
+    {
+      "@type": "WebApplication",
+      "@id": `${SITE_URL}/#webapp`,
+      name: SITE_NAME,
+      url: SITE_URL,
+      applicationCategory: "ShoppingApplication",
+      operatingSystem: "Web, iOS, Android",
+      inLanguage: "vi-VN",
+      description: DEFAULT_DESCRIPTION,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "VND",
+      },
     },
   ],
 };
@@ -100,11 +164,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteGraphJsonLd) }}
         />
-        <Suspense fallback={null}>
-          <NavigationProgress />
-        </Suspense>
         <ReferralTracker />
         <InAppBrowserGuard />
         {children}

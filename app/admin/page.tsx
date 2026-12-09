@@ -9,6 +9,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const metadata: Metadata = {
   title: "Quản Lý Người Dùng & Số Dư — DealHoàn Admin",
   description: "Trang quản trị danh sách người dùng, số dư ví và thông tin tài khoản ngân hàng hệ thống DealHoàn.",
+  robots: { index: false, follow: false },
 };
 
 export const dynamic = "force-dynamic";
