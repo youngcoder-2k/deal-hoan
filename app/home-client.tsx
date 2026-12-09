@@ -712,6 +712,19 @@ export default function HomeClient({
   useEffect(() => {
     if (!user) return;
     try {
+      const url = new URL(window.location.href);
+      const openParam = url.searchParams.get("open");
+      if (openParam === "withdraw" || openParam === "orders" || openParam === "referral") {
+        url.searchParams.delete("open");
+        window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+        openAccountDialog(openParam);
+      }
+    } catch {}
+  }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
       const pending = sessionStorage.getItem("dealhoan_pending_calc_link");
       if (pending) {
         sessionStorage.removeItem("dealhoan_pending_calc_link");
