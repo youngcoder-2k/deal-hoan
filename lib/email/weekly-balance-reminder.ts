@@ -157,74 +157,76 @@ export function buildWeeklyBalanceReminderEmail(
   const hasBank = Boolean(bankName && maskedAcc);
   const safeBankSummary = escapeHtml(`${bankName} · ${maskedAcc}`);
 
-  const subject = `[DealHoàn] 💰 Bạn đang có ${balanceStr} có thể rút về ngân hàng!`;
+  const subject = `DealHoàn: Bạn có ${balanceStr} có thể rút ngay`;
 
   const textLines = [
-    `Xin chào ${displayName},`,
+    `Chào ${displayName},`,
     "",
-    `Cuối tuần vui vẻ! Ví DealHoàn của bạn hiện đang có số dư khả dụng: ${balanceStr} (đã đủ mức rút tối thiểu 10.000đ).`,
-    hasBank
-      ? `Tài khoản nhận tiền đã lưu: ${bankName} (${maskedAcc}).`
-      : "Bạn chỉ cần vào Ví DealHoàn, cập nhật số tài khoản ngân hàng và gửi lệnh rút trong 30 giây.",
+    `Số dư có thể rút: ${balanceStr}`,
+    hasBank ? `Tài khoản nhận: ${bankName} (${maskedAcc})` : "",
     "",
-    `Vào ví rút tiền ngay: ${withdrawUrl}`,
+    `Rút tiền ngay: ${withdrawUrl}`,
     "",
-    `Hỗ trợ DealHoàn · Hotline: ${SITE_CONTACT.hotlineDisplay} · Email: dealhoan@gmail.com`,
-  ];
+    `DealHoàn · Hotline ${SITE_CONTACT.hotlineDisplay}`,
+  ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
 
   const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nhắc Rút Tiền Hoàn DealHoàn</title>
+  <title>Số dư có thể rút · DealHoàn</title>
 </head>
-<body style="margin:0;padding:0;background-color:#faf3ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#171717;">
-  <div style="width:100%;background-color:#faf3ef;padding:28px 14px;box-sizing:border-box;">
-    <div style="max-width:540px;margin:0 auto;background-color:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #f0e4dc;box-shadow:0 6px 24px rgba(180,76,16,0.08);">
-      <div style="background:linear-gradient(135deg,#d73211 0%,#fa4b23 60%,#ff7a45 100%);padding:22px 24px;text-align:center;color:#ffffff;">
-        <h1 style="margin:0;font-size:23px;font-weight:800;letter-spacing:-0.4px;">DealHoàn</h1>
-        <p style="margin:6px 0 0;font-size:13px;opacity:0.94;">Thông báo số dư khả dụng cuối tuần</p>
-      </div>
+<body style="margin:0;padding:0;background-color:#f8f4f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#171717;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8f4f0;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #f0e6df;box-shadow:0 8px 28px rgba(23,23,23,0.06);">
+          <tr>
+            <td style="height:4px;background:linear-gradient(90deg,#fa4b23 0%,#ff8547 100%);font-size:0;line-height:0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="padding:26px 26px 28px;text-align:center;">
+              <div style="font-size:18px;font-weight:900;letter-spacing:-0.4px;color:#d73211;margin:0 0 18px;">
+                DealHoàn
+              </div>
 
-      <div style="padding:26px 24px;">
-        <p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#334155;">
-          Xin chào <strong>${safeName}</strong>,<br>
-          Ví hoàn tiền DealHoàn của bạn đã đủ điều kiện rút về tài khoản ngân hàng (tối thiểu 10.000đ).
-        </p>
+              <p style="margin:0 0 18px;font-size:15px;color:#52525b;line-height:1.5;">
+                Chào <strong style="color:#171717;">${safeName}</strong>, ví của bạn đang sẵn sàng rút
+              </p>
 
-        <div style="background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:18px 16px;text-align:center;margin-bottom:18px;">
-          <div style="font-size:12px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;">
-            Số dư khả dụng có thể rút
-          </div>
-          <div style="font-size:34px;font-weight:900;color:#16a34a;letter-spacing:-1px;line-height:1.15;">
-            ${safeBalance}
-          </div>
-        </div>
+              <div style="background-color:#f0fdf4;border:1px solid #dcfce7;border-radius:16px;padding:22px 16px;margin:0 0 20px;">
+                <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#15803d;text-transform:uppercase;margin:0 0 6px;">
+                  Số dư khả dụng
+                </div>
+                <div style="font-size:38px;font-weight:900;letter-spacing:-1.2px;color:#16a34a;line-height:1.1;">
+                  ${safeBalance}
+                </div>
+                ${
+                  hasBank
+                    ? `<div style="margin-top:10px;font-size:12.5px;font-weight:600;color:#475569;">${safeBankSummary}</div>`
+                    : ""
+                }
+              </div>
 
-        <div style="background-color:#fffaf7;border:1px solid #f2e4dc;border-radius:12px;padding:13px 15px;font-size:13.5px;line-height:1.55;color:#475569;margin-bottom:20px;">
-          ${
-            hasBank
-              ? `🏦 Tài khoản nhận tiền đã lưu: <strong style="color:#171717;">${safeBankSummary}</strong>`
-              : "🏦 Bạn chưa lưu tài khoản ngân hàng — chỉ mất 30 giây cập nhật ngay trong mục <strong>Rút tiền</strong>."
-          }
-        </div>
+              <a href="${safeWithdrawUrl}" target="_blank" style="display:block;width:100%;box-sizing:border-box;background-color:#fa4b23;color:#ffffff;text-align:center;padding:14px 20px;border-radius:12px;text-decoration:none;font-size:15px;font-weight:800;">
+                Rút tiền ngay
+              </a>
 
-        <a href="${safeWithdrawUrl}" target="_blank" style="display:block;width:100%;box-sizing:border-box;background-color:#fa4b23;color:#ffffff;text-align:center;padding:14px 20px;border-radius:11px;text-decoration:none;font-size:15px;font-weight:800;">
-          👉 Vào Ví Rút Tiền Ngay
-        </a>
-
-        <p style="margin:14px 0 0;text-align:center;font-size:12px;color:#94a3b8;">
-          Rút tiền miễn phí 24/7 qua Napas247 · Không giới hạn thời gian giữ số dư
-        </p>
-      </div>
-
-      <div style="background-color:#faf8f6;border-top:1px solid #f0e4dc;padding:16px 24px;text-align:center;font-size:12px;color:#94a3b8;line-height:1.6;">
-        Thông báo định kỳ lúc 9:00 sáng Thứ 7 hàng tuần từ <strong>DealHoàn</strong>.<br>
-        Hotline: ${escapeHtml(SITE_CONTACT.hotlineDisplay)} · Email: dealhoan@gmail.com
-      </div>
-    </div>
-  </div>
+              <p style="margin:14px 0 0;font-size:12px;color:#94a3b8;">
+                Miễn phí 24/7 · Chuyển nhanh Napas247
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:14px 24px;border-top:1px solid #f4ece6;background-color:#fcfaf8;text-align:center;font-size:11.5px;color:#a1a1aa;">
+              DealHoàn · Hotline ${escapeHtml(SITE_CONTACT.hotlineDisplay)}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 
