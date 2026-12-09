@@ -11,7 +11,6 @@ export interface WeeklyBalanceReminderRecipient {
   email: string;
   userName?: string;
   balance: number;
-  pendingBalance?: number;
   bankName?: string | null;
   bankAccountNo?: string | null;
 }
@@ -32,7 +31,7 @@ export interface WeeklyReminderRunResult {
   durationMs: number;
   error?: string;
   errors?: { email: string; error: string }[];
-  preview?: { email: string; balance: number; pendingBalance: number; hasBank: boolean }[];
+  preview?: { email: string; balance: number; hasBank: boolean }[];
 }
 
 function escapeHtml(value: string): string {
@@ -123,7 +122,7 @@ function createPooledTransporter(
 
   return nodemailer.createTransport({
     pool: true,
-    maxConnections: 2,
+    maxConnections: 3,
     maxMessages: 100,
     host: settings.smtpHost,
     port,
@@ -147,12 +146,9 @@ export function buildWeeklyBalanceReminderEmail(
   siteUrl = getSiteUrl()
 ): { subject: string; text: string; html: string } {
   const balanceStr = formatVnd(recipient.balance);
-  const pendingBalance = Math.max(0, Math.round(recipient.pendingBalance || 0));
-  const pendingStr = pendingBalance > 0 ? formatVnd(pendingBalance) : "";
   const displayName = (recipient.userName || "").trim() || "bạn";
   const safeName = escapeHtml(displayName);
   const safeBalance = escapeHtml(balanceStr);
-  const safePending = escapeHtml(pendingStr);
   const withdrawUrl = `${siteUrl.replace(/\/+$/, "")}/?open=withdraw`;
   const safeWithdrawUrl = escapeHtml(withdrawUrl);
 
@@ -167,7 +163,6 @@ export function buildWeeklyBalanceReminderEmail(
     `Xin chào ${displayName},`,
     "",
     `Cuối tuần vui vẻ! Ví DealHoàn của bạn hiện đang có số dư khả dụng: ${balanceStr} (đã đủ mức rút tối thiểu 10.000đ).`,
-    pendingStr ? `Ngoài ra, bạn còn ${pendingStr} tiền hoàn từ đơn hàng đang chờ duyệt.` : "",
     hasBank
       ? `Tài khoản nhận tiền đã lưu: ${bankName} (${maskedAcc}).`
       : "Bạn chỉ cần vào Ví DealHoàn, cập nhật số tài khoản ngân hàng và gửi lệnh rút trong 30 giây.",
@@ -175,7 +170,7 @@ export function buildWeeklyBalanceReminderEmail(
     `Vào ví rút tiền ngay: ${withdrawUrl}`,
     "",
     `Hỗ trợ DealHoàn · Hotline: ${SITE_CONTACT.hotlineDisplay} · Email: dealhoan@gmail.com`,
-  ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
+  ];
 
   const html = `<!DOCTYPE html>
 <html lang="vi">
@@ -205,11 +200,6 @@ export function buildWeeklyBalanceReminderEmail(
           <div style="font-size:34px;font-weight:900;color:#16a34a;letter-spacing:-1px;line-height:1.15;">
             ${safeBalance}
           </div>
-          ${
-            pendingStr
-              ? `<div style="margin-top:8px;font-size:12.5px;color:#475569;">Đang chờ duyệt thêm: <strong>${safePending}</strong></div>`
-              : ""
-          }
         </div>
 
         <div style="background-color:#fffaf7;border:1px solid #f2e4dc;border-radius:12px;padding:13px 15px;font-size:13.5px;line-height:1.55;color:#475569;margin-bottom:20px;">
@@ -248,7 +238,6 @@ export function buildWeeklyBalanceReminderEmail(
 interface WalletRow {
   user_id: string;
   balance: number;
-  pending_balance?: number | null;
   bank_name?: string | null;
   bank_account_no?: string | null;
 }
@@ -395,7 +384,6 @@ export async function runWeeklyBalanceReminderJob(options?: {
         email: testEmail,
         userName: "Bạn",
         balance: 50_000,
-        pendingBalance: 15_000,
         bankName: "MB Bank",
         bankAccountNo: "0123456789",
       },
@@ -497,7 +485,7 @@ export async function runWeeklyBalanceReminderJob(options?: {
       };
     }
   )
-    .select("user_id, balance, pending_balance, bank_name, bank_account_no")
+    .select("user_id, balance, bank_name, bank_account_no")
     .gte("balance", minBalance)
     .order("balance", { ascending: false });
 
@@ -620,7 +608,6 @@ export async function runWeeklyBalanceReminderJob(options?: {
       email: profile.email,
       userName: profile.name || undefined,
       balance: Math.round(Number(w.balance)),
-      pendingBalance: Math.round(Number(w.pending_balance || 0)),
       bankName: w.bank_name,
       bankAccountNo: w.bank_account_no,
     });
@@ -646,7 +633,6 @@ export async function runWeeklyBalanceReminderJob(options?: {
       preview: batch.slice(0, 20).map((r) => ({
         email: maskEmail(r.email),
         balance: r.balance,
-        pendingBalance: r.pendingBalance || 0,
         hasBank: Boolean(r.bankName && r.bankAccountNo),
       })),
     };
@@ -713,46 +699,61 @@ export async function runWeeklyBalanceReminderJob(options?: {
     }
   };
 
-  try {
-    for (let i = 0; i < batch.length; i++) {
-      const recipient = batch[i];
-      const mail = buildWeeklyBalanceReminderEmail(recipient, siteUrl);
-      const payload = {
-        from: `"${settings.senderName}" <${settings.senderEmail}>`,
-        to: recipient.email,
-        subject: mail.subject,
-        text: mail.text,
-        html: mail.html,
-      };
+  const sendOne = async (recipient: WeeklyBalanceReminderRecipient, allowPortFallback: boolean) => {
+    const mail = buildWeeklyBalanceReminderEmail(recipient, siteUrl);
+    const payload = {
+      from: `"${settings.senderName}" <${settings.senderEmail}>`,
+      to: recipient.email,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+    };
 
+    try {
+      let info: { messageId?: string };
       try {
-        let info: { messageId?: string };
-        try {
+        info = await transporter.sendMail(payload);
+      } catch (sendErr) {
+        if (
+          allowPortFallback &&
+          !usingFallbackPort &&
+          settings.smtpPort === 465 &&
+          isRetryableConnectionError(sendErr)
+        ) {
+          transporter.close?.();
+          transporter = makeTransporter(settings, 587);
+          usingFallbackPort = true;
           info = await transporter.sendMail(payload);
-        } catch (sendErr) {
-          if (!usingFallbackPort && settings.smtpPort === 465 && isRetryableConnectionError(sendErr)) {
-            transporter.close?.();
-            transporter = makeTransporter(settings, 587);
-            usingFallbackPort = true;
-            info = await transporter.sendMail(payload);
-          } else {
-            throw sendErr;
-          }
+        } else {
+          throw sendErr;
         }
-
-        sentCount += 1;
-        await recordLog(recipient, "sent", info?.messageId);
-      } catch (err) {
-        failedCount += 1;
-        const msg = err instanceof Error ? err.message : String(err);
-        if (errors.length < 10) {
-          errors.push({ email: maskEmail(recipient.email), error: msg });
-        }
-        await recordLog(recipient, "failed", undefined, msg);
       }
 
-      if (delayMs > 0 && i < batch.length - 1) {
-        await sleep(delayMs);
+      sentCount += 1;
+      await recordLog(recipient, "sent", info?.messageId);
+    } catch (err) {
+      failedCount += 1;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (errors.length < 10) {
+        errors.push({ email: maskEmail(recipient.email), error: msg });
+      }
+      await recordLog(recipient, "failed", undefined, msg);
+    }
+  };
+
+  try {
+    if (batch.length > 0) {
+      // Send first email sequentially so any 465 -> 587 SMTP fallback completes cleanly before parallelizing
+      await sendOne(batch[0], true);
+
+      // Send remaining emails with bounded async concurrency (3 parallel) so Gmail SMTP never rate-limits
+      const CONCURRENCY = 3;
+      for (let i = 1; i < batch.length; i += CONCURRENCY) {
+        const chunk = batch.slice(i, i + CONCURRENCY);
+        await Promise.all(chunk.map((recipient) => sendOne(recipient, false)));
+        if (delayMs > 0 && i + CONCURRENCY < batch.length) {
+          await sleep(delayMs);
+        }
       }
     }
   } finally {

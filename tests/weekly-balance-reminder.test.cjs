@@ -46,7 +46,6 @@ test("buildWeeklyBalanceReminderEmail escapes HTML, masks bank account, and link
       email: "user@example.com",
       userName: "Huy <Admin>",
       balance: 45000,
-      pendingBalance: 12000,
       bankName: "MB Bank",
       bankAccountNo: "0123456789",
     },
@@ -57,7 +56,8 @@ test("buildWeeklyBalanceReminderEmail escapes HTML, masks bank account, and link
   assert.match(mail.html, /Huy &lt;Admin&gt;/, "Must escape HTML in user name");
   assert.match(mail.html, /MB Bank · \*\*\*\*\*\*6789/, "Must mask bank account number");
   assert.match(mail.html, /https:\/\/www\.dealhoan\.com\/\?open=withdraw/);
-  assert.match(mail.html, /12\.000đ/);
+  assert.ok(!mail.html.includes("chờ duyệt"), "Must NOT display pending balance in HTML");
+  assert.ok(!mail.text.includes("chờ duyệt"), "Must NOT display pending balance in plain text");
   assert.ok(!mail.html.includes("0123456789"), "Raw bank account number must never leak in HTML");
 });
 
