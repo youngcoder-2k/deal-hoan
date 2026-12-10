@@ -1,26 +1,29 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const loadTs = require("./helpers/load-ts.cjs");
 
-function render(slot = "all", tier = "all", items = []) {
-  const styles = new Proxy({}, { get: (_, key) => key });
+function render(slot = "all", tier = "all", items = [], pending = false) {
+  const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
   // Icon rendering is covered in the real-browser pass; isolate the component contract here.
-  const source = require("node:fs").readFileSync("app/san-deal/san-deal-client.tsx", "utf8");
+  const source = ["san-deal/san-deal-client", "san-deal/deal-controls", "components/site-header", "components/deal-hub-tabs"]
+    .map(file => readFileSync(`app/${file}.tsx`, "utf8")).join("\n");
   const iconStubs = Object.fromEntries([...source.matchAll(/import \{ (\w+) \} from "(@phosphor-icons[^"]+)"/g)]
     .map(([, name, path]) => [path, { [name]: () => null }]));
   const load = loadTs({
     ...iconStubs,
     "next/dynamic": () => () => null,
-    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+    "next/link": ({ children, prefetch, ...props }) => React.createElement("a", props, children),
     "next/image": ({ ...props }) => React.createElement("img", props),
     "next/navigation": { useRouter: () => ({ push() {} }) },
-    "../home-redesign.module.css": { __esModule: true, default: styles },
-    "./san-deal.module.css": { __esModule: true, default: styles },
-    "@/app/components/deal-hub-tabs": { DealHubTabs: () => null },
+    "../home-redesign.module.css": css,
+    "./san-deal.module.css": css,
+    "./deal-hub-tabs.module.css": css,
     "@/app/components/header-swap-icon": { DealHubSwapIcon: () => null, WalletAvatarSwap: () => null },
   });
+  if (pending) return renderToStaticMarkup(React.createElement(load("app/san-deal/loading.tsx").default));
   const Component = load("app/san-deal/san-deal-client.tsx").default;
   return renderToStaticMarkup(React.createElement(Component, {
     initialQuery: "", initialSlot: slot, initialTier: tier,
@@ -39,6 +42,20 @@ const deal = {
   discountPercent: 93, amount: 12, saleSlot: "19:00", saleDate: "10/12",
   imageUrl: "https://example.com/product.jpg", productUrl: "https://shopee.vn/product/1/2",
 };
+test("the shared site header keeps product search and selects only the deals tab", () => {
+  const html = render();
+  assert.match(html, /class="utility".*href="tel:/);
+  assert.equal((html.match(/<header\b/g) || []).length, 1);
+  const header = html.match(/<header\b.*?<\/header>/)[0];
+  assert.match(header, /role="search".*aria-label="Tìm sản phẩm, deal hoàn tiền".*>Tìm deal<\/button>/);
+  assert.match(header, /href="\/san-deal"[^>]*>\s*Săn Deal &amp; Mã/);
+  assert.match(header, /Đăng nhập/);
+  const tabs = html.match(/<nav [^>]*aria-label="Chuyển mục Săn Deal và Mã giảm giá".*?<\/nav>/)?.[0];
+  assert.ok(tabs, "Missing deal hub tabs");
+  assert.match(tabs, /href="\/san-deal"[^>]*aria-current="page"/);
+  assert.match(tabs, /href="\/ma-giam-gia"/);
+  assert.equal((tabs.match(/aria-current="page"/g) || []).length, 1);
+});
 test("schedule renders accessible real-data filters, selected grid and a collapsed filter panel", () => {
   const html = render("19:00", "1k", [deal]);
   assert.match(html, /Săn deal theo giờ/);
@@ -65,4 +82,20 @@ test("empty result keeps the reset action and favorites remain accessible in exp
   assert.match(html, /Yêu thích/);
   assert.match(html, /SL ≥ 50/);
   assert.match(html, /Làm mới danh sách/);
+});
+
+test("first paint uses the real schedule, toolbar and product grid, not the old promo banner", () => {
+  const shell = render("all", "all", [], true);
+  const ready = render("all", "all", [deal]);
+  for (const html of [shell, ready]) {
+    assert.equal((html.match(/<header\b/g) || []).length, 1);
+    assert.match(html, /<main [^>]*>.*aria-current="page".*Săn Deal 1K/);
+    assert.match(html, /class="scheduleBanner".*deal-clock.png.*Săn deal theo giờ.*Khung giờ Flash Sale/);
+    assert.match(html, /class="filterToolbar".*Mức giá.*Bộ lọc.*Sắp xếp deal.*Hiển thị lưới/);
+    assert.doesNotMatch(html, /Săn Deal Flash Sale 1K|Bản Tin Mã Back/);
+  }
+  assert.match(shell, /aria-busy="true"/);
+  assert.match(shell, /class="grid".*class="skeletonCard"/);
+  assert.doesNotMatch(shell, /Không tìm thấy deal|Chưa tải được/);
+  assert.doesNotMatch(ready, /class="skeletonCard"|inert=/);
 });

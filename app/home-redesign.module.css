@@ -17,6 +17,8 @@
 .header { background: #fff; border-color: #f0ece8; }
 .header :global(.nav) { max-width: 1320px; min-height: 66px; height: auto; padding-top: 11px; padding-bottom: 11px; gap: 24px; }
 .header :global(.search) { height: 43px; max-width: none; min-width: 160px; border: 1px solid #e3e5e9; background: #f6f6f7; box-shadow: none; }
+.header :global(.search:focus-within) { outline: 3px solid #f98151; outline-offset: 2px; }
+.header :global(.search input) { text-overflow: ellipsis; }
 .header :global(.search svg) { flex-shrink: 0; color: #647082; }
 .header :global(.search button) { background: var(--cashback-orange); white-space: nowrap; }
 .header :global(.nav nav) { flex-shrink: 0; gap: 8px; }
@@ -44,6 +46,8 @@
   color: #c8330e;
 }
 @media (max-width: 1023px) {
+  .header :global(.account .header-admin-btn) { padding-inline: 8px; }
+  .header :global(.header-admin-btn span) { display: none; }
   .mobileDealsPill {
     display: inline-flex;
   }
@@ -348,6 +352,15 @@
   .productImage { width: 76px; height: 76px; }
   .receiptHeading h2 { font-size: 19px; }
 }
+@media (min-width: 641px) and (max-width: 900px) {
+  .header :global(.nav) { gap: 10px; }
+  .header :global(.search button) { padding-inline: 10px; }
+  .header :global(.account-name) { display: none; }
+}
+@media (min-width: 641px) and (max-width: 720px) {
+  .header :global(.search) { min-width: 204px; padding-left: 10px; gap: 6px; }
+  .header :global(.search > svg) { display: none; }
+}
 @media (max-width: 900px) {
   .heroGrid { grid-template-columns: 1fr; gap: 26px; max-width: 760px; padding: 32px 24px; }
   .story { padding-top: 0; padding-right: 200px; }
@@ -368,11 +381,8 @@
   .page :global(.utility .container) { padding: 0 10px; justify-content: center; }
   .page :global(.utility-left) { display: flex; }
   .page :global(.utility-right) { display: none; }
-  .header :global(.nav) { min-height: 60px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
+  .header :global(.nav) { min-height: 60px; padding: 10px 16px; gap: 8px; }
   .header :global(.search) { display: none; }
-  .header :global(.brand) { gap: 4px; }
-  .header :global(.brand-mark) { width: 34px; height: 34px; }
-  .header :global(.brand-wordmark) { width: 125px; }
   .header :global(.account) { gap: 5px; max-width: 100%; }
   .header :global(.account .account-login-btn) { min-height: 38px; padding: 0 10px; font-size: 11px; }
   .header :global(.account .account-wallet-btn) { min-height: 38px; }
@@ -416,7 +426,6 @@
   .marketplaceBrand { font-size: 10px; }
   .lazadaBrand { width: 64px; }
   .shopeeFoodBrand { width: 84px; }
-  .header :global(.brand-wordmark) { width: 106px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .floatingCoin, .emptyCoin, .emptyBusy .emptyCoin, .resultState, .resultClosing, .emptyCard, .inputError { animation: none; }

@@ -2,24 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Image from "next/image";
-import Link from "next/link";
+import { DealHubShell } from "@/app/components/deal-hub-shell";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { HandbagSimpleIcon } from "@phosphor-icons/react/dist/csr/HandbagSimple";
-import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
-import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
-import { AlarmIcon } from "@phosphor-icons/react/dist/csr/Alarm";
-import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { WalletAvatarSwap } from "@/app/components/header-swap-icon";
-import { VoucherNavigation, VoucherSkeleton } from "./voucher-shell";
+import { VoucherControls, VoucherSkeleton } from "./voucher-shell";
 import { VoucherRow } from "./voucher-row";
 import {
   clearAccountCache,
@@ -47,14 +36,6 @@ import {
 } from "@/lib/deals/affiliate";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import s from "./ma-giam-gia.module.css";
-
-function formatHeaderBalance(amount: number): string {
-  if (amount <= 0) return "0đ";
-  if (amount < 1000) return `${amount}đ`;
-  const inK = amount / 1000;
-  if (Number.isInteger(inK)) return `${inK}k`;
-  return `${Math.round(inK * 10) / 10}k`;
-}
 
 function getNextPeakSlotCountdown(nowMs: number) {
   const vn = getVietnamNowParts(nowMs);
@@ -94,13 +75,6 @@ function formatShortTime(iso: string): string {
   return `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}`;
 }
 
-const filters = [
-  { key: "all", label: "Tất cả", Icon: HandbagSimpleIcon },
-  { key: "back", label: "Mã Back", Icon: LightningIcon },
-  { key: "voucher", label: "Khung giờ", Icon: ClockIcon },
-  { key: "deal", label: "Deal hời", Icon: TagIcon },
-] as const;
-
 async function copyTextWithFallback(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
@@ -128,16 +102,14 @@ const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
   ssr: false,
 });
 
-const preloadAccountModal = () => {
-  void import("@/app/components/account-modal");
-};
-
 export default function MaGiamGiaClient({
   initialData,
+  initialNowMs,
   initialCategory = "all",
   initialQuery = "",
 }: {
   initialData: LiveVouchersQueryResult;
+  initialNowMs?: number;
   initialCategory?: "all" | LiveVoucherCategory;
   initialQuery?: string;
 }) {
@@ -171,7 +143,7 @@ export default function MaGiamGiaClient({
   } | null>(null);
 
   const [nowTickMs, setNowTickMs] = useState(() => {
-    const baseMs = Date.parse(initialData.updatedAt);
+    const baseMs = initialNowMs ?? Date.parse(initialData.updatedAt);
     return Number.isFinite(baseMs) ? baseMs : 0;
   });
   const countdown = getNextPeakSlotCountdown(nowTickMs);
@@ -182,7 +154,6 @@ export default function MaGiamGiaClient({
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didMountRef = useRef(false);
   const userId = user?.id;
 
   const notify = useCallback((msg: string) => {
@@ -295,9 +266,12 @@ export default function MaGiamGiaClient({
     [category, debouncedQuery]
   );
 
+  const previousRequest = useRef(loadFeed);
   useEffect(() => {
-    if (didMountRef.current) void loadFeed("filter");
-    didMountRef.current = true;
+    if (previousRequest.current !== loadFeed) {
+      previousRequest.current = loadFeed;
+      void loadFeed("filter");
+    }
     return () => {
       requestRef.current?.abort();
       requestRef.current = null;
@@ -412,109 +386,21 @@ export default function MaGiamGiaClient({
 
   return (
     <div className={s.page}>
-      <header className={s.header}>
-        <div className={s.nav}>
-          <VoucherNavigation />
-          <form className={s.search} role="search" onSubmit={handleHeaderSearchSubmit}>
-            <button type="submit" aria-label="Tìm mã"><MagnifyingGlassIcon aria-hidden="true" /></button>
-            <input
-              type="search"
-              aria-label="Tìm mã giảm giá hoặc dán link sản phẩm"
-              value={searchInput}
-              onChange={e => setSearchInput(e.target.value)}
-              placeholder="Tìm mã giảm giá"
-            />
-          </form>
-          <div className={user ? "account" : s.guest}>
-            {user ? (
-              <>
-                {isUserAdmin && (
-                  <Link href="/admin" className="header-admin-btn" title="Bảng Quản Trị">
-                    <GearSixIcon size={15} weight="bold" aria-hidden="true" />
-                    <span>Quản trị</span>
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  className="account-wallet-btn"
-                  onMouseEnter={() => {
-                    preloadAccountModal();
-                    fetchUserBalance(false);
-                  }}
-                  onTouchStart={() => {
-                    preloadAccountModal();
-                    fetchUserBalance(false);
-                  }}
-                  onClick={() => openAccountDialog("orders")}
-                  title={isReferredUser ? "Mở ví hoàn tiền, quà chào mừng & rút tiền" : "Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"}
-                >
-                  <WalletAvatarSwap
-                    avatarUrl={user.user_metadata?.avatar_url}
-                    fallbackInitial={(user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()}
-                  />
-                  <span className="account-name">
-                    {String(user.user_metadata?.full_name ?? user.email ?? "Tài khoản").split(" ")[0]}
-                  </span>
-                  <span className="account-balance-tag">
-                    {userBalance !== null ? formatHeaderBalance(userBalance) : "Ví tiền"}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={authPending}
-                onClick={() => void signInWithGoogle()}
-                className={s.login}
-              >
-                {authPending ? "Đang mở…" : "Đăng nhập"}
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <main className={s.main}>
-        <section className={s.banner} aria-label="Lịch săn mã Shopee">
-          <div className={s.intro}>
-            <Image src="/brand/voucher-ticket.webp" className={s.mascot} alt=""
-              width={504} height={420} unoptimized />
-            <div>
-              <h1>Mã giảm giá Shopee</h1>
-              <p><CalendarBlankIcon aria-hidden="true" />Hôm nay, {countdown.today}</p>
-            </div>
-          </div>
-          <div className={s.clock}>
-            <AlarmIcon className={s.alarm} aria-hidden="true" />
-            <div className={s.slot}>
-              <strong>Khung {countdown.nextSlot}</strong>
-              <span>Bắt đầu sau</span>
-            </div>
-            <div className={s.timer} role="timer" aria-label="Đếm ngược đến khung tiếp theo">
-              <span>{countdown.hh}</span>:<span>{countdown.mm}</span>:<span>{countdown.ss}</span>
-            </div>
-          </div>
-        </section>
-
-        <div className={s.toolbar}>
-          <div className={s.filters} role="group" aria-label="Loại mã">
-            {filters.map(({ key, label, Icon }) => (
-              <button key={key} type="button" aria-pressed={category === key}
-                onClick={() => setCategory(key)}>
-                <Icon aria-hidden="true" />{label}
-              </button>
-            ))}
-          </div>
-          <div className={s.update}>
-            <span className={s.status} role="status" data-error={failed}>
-              {loading ? "Đang tải…" : failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang back mã" : freshness}
-            </span>
-            <button type="button" disabled={loading} onClick={() => void loadFeed("refresh")}
-              aria-label="Cập nhật mới nhất" title="Cập nhật mới nhất">
-              <ArrowClockwiseIcon className={loading ? s.spin : undefined} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+      <DealHubShell
+        section="vouchers"
+        mainClassName={s.main}
+        search={{ value: searchInput, onChange: setSearchInput, onSubmit: handleHeaderSearchSubmit }}
+        account={{
+          user, isUserAdmin, isReferredUser, userBalance, authPending,
+          signInWithGoogle, openAccountDialog, fetchUserBalance,
+        }}
+      >
+        <VoucherControls state={{
+          countdown, category, searchInput, loading, failed,
+          status: failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang back mã" : freshness,
+          onSubmit: handleHeaderSearchSubmit, onSearch: setSearchInput, onCategory: setCategory,
+          onRefresh: () => void loadFeed("refresh"),
+        }} />
         {failed && (
           <div className={s.error} role="alert">
             Chưa tải được mã mới.
@@ -545,7 +431,7 @@ export default function MaGiamGiaClient({
             </div>
           )}
         </section>
-      </main>
+      </DealHubShell>
 
       {/* Guest Auth Modal */}
       {authModalLink && (

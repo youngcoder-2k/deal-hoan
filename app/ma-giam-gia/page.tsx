@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { queryLiveVouchers } from "@/lib/deals/live-vouchers-store";
 import type { LiveVoucherCategory } from "@/lib/deals/telegram-vouchers";
+import { getDealHubTime } from "@/app/components/deal-hub-time";
 import { HelpFooter } from "@/app/components/help/site-chrome";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import MaGiamGiaClient from "./ma-giam-gia-client";
@@ -70,6 +71,7 @@ export default async function MaGiamGiaPage({
       />
       <MaGiamGiaClient
         initialData={initialData}
+        initialNowMs={getDealHubTime()}
         initialCategory={initialCategory}
         initialQuery={initialQuery}
       />

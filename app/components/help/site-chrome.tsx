@@ -4,13 +4,14 @@ import { ListIcon } from "@phosphor-icons/react/dist/ssr/List";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr/ArrowRight";
 import { PhoneCallIcon } from "@phosphor-icons/react/dist/ssr/PhoneCall";
 import { FacebookLogoIcon } from "@phosphor-icons/react/dist/ssr/FacebookLogo";
+import { HeaderLogo } from "@/app/components/header-logo";
 import { helpArticles } from "@/lib/content/help";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "../home-support.module.css";
 
 export function HelpHeader() {
   return <header className={s.docsHeader}><div className={s.docsNav}>
-    <Link href="/" className={s.docsBrand}><Image src="/brand/deal-hoan-mark.png" width={40} height={40} alt="" /><span>DealHoàn</span></Link>
+    <HeaderLogo />
     <nav aria-label="Điều hướng cẩm nang"><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><a href={SITE_CONTACT.hotlineHref} className={s.docsNavContact}><PhoneCallIcon size={15} weight="fill" aria-hidden="true" />{SITE_CONTACT.hotlineDisplay}</a><a href={SITE_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer" className={s.docsNavContact}><FacebookLogoIcon size={15} weight="fill" aria-hidden="true" />Facebook</a></nav>
     <details className={s.mobileNav}><summary aria-label="Mở menu cẩm nang"><ListIcon size={22} /></summary><div><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><Link href="/help">Trợ giúp</Link><a href={SITE_CONTACT.hotlineHref} className={s.mobileNavContact}><PhoneCallIcon size={16} weight="fill" aria-hidden="true" />{SITE_CONTACT.hotlineDisplay}</a><a href={SITE_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer" className={s.mobileNavContact}><FacebookLogoIcon size={16} weight="fill" aria-hidden="true" />Facebook DealHoàn</a></div></details>
     <Link href="/#cashback-empty-title" className={s.docsStart}>Nhận hoàn tiền <ArrowRightIcon size={16} aria-hidden="true" /></Link>

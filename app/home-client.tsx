@@ -1,16 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import { SiteHeader } from "@/app/components/site-header";
 import { useRouter } from "next/navigation";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
-import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
-import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
-import { SITE_CONTACT } from "@/lib/content/contact";
-import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import HomeDiscovery from "./components/home-discovery";
 import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cashback-hero";
 import TopToast, { type ToastData } from "./components/top-toast";
@@ -213,24 +207,9 @@ function getNextShopeeSlotEndMs(): number {
   return Date.now() + diffMs;
 }
 
-function formatHeaderBalance(amount: number): string {
-  if (amount <= 0) return "0đ";
-  if (amount < 1000) return `${amount}đ`;
-  const inK = amount / 1000;
-  if (Number.isInteger(inK)) {
-    return `${inK}k`;
-  }
-  const rounded = Math.round(inK * 10) / 10;
-  return `${rounded}k`;
-}
-
 const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
   ssr: false,
 });
-
-const preloadAccountModal = () => {
-  void import("@/app/components/account-modal");
-};
 
 export default function HomeClient({
   flashDeals,
@@ -891,6 +870,29 @@ export default function HomeClient({
     if (closingTimerRef.current) clearTimeout(closingTimerRef.current);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
   }, []);
+  const handleHeaderSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    // extractUrlFromText returns the original query when no link is present.
+    const rawUrl = extractUrlFromText(searchQuery);
+    if (/^https?:\/\//i.test(rawUrl)) {
+      if (!isShopeeUrl(rawUrl) && !isShopeeFoodUrl(rawUrl) && !isLazadaUrl(rawUrl) && !isTikTokUrl(rawUrl)) {
+        showTopToast({
+          type: "error",
+          title: "Chưa hỗ trợ đường link này",
+          message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
+        });
+        return;
+      }
+      setLink(rawUrl);
+      void executeCalculation(rawUrl);
+      return;
+    }
+    const kw = searchQuery.trim();
+    router.push(
+      kw ? `/san-deal?q=${encodeURIComponent(kw)}` : "/san-deal"
+    );
+  };
+
   const filteredHotDeals = hotDeals
     .filter((deal) => deal.name.toLocaleLowerCase("vi").includes(searchQuery.toLocaleLowerCase("vi")))
     .sort(HOT_SORTERS[tab]);
@@ -902,126 +904,14 @@ export default function HomeClient({
   ].map((x) => String(x).padStart(2, "0"));
   return (
     <main ref={pageRef} className={`${styles.page} ${motionStyles.motionPage}`}>
-      <div className="utility">
-        <div className="container">
-          <div className="utility-left">
-            <span>Mua sắm thông minh · Hoàn tiền thật · Tiết kiệm mỗi ngày</span>
-          </div>
-          <div className="utility-right">
-            <a href={SITE_CONTACT.hotlineHref} className={styles.utilityContact}>
-              <PhoneCallIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Hotline: {SITE_CONTACT.hotlineDisplay}</span>
-            </a>
-            <a
-              href={SITE_CONTACT.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={styles.utilityContact}
-            >
-              <FacebookLogoIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Facebook</span>
-            </a>
-            <span className={styles.utilityDivider} aria-hidden="true" />
-            <a href="#how" className={styles.utilityNavLink}>Cách hoạt động</a>
-            <a href="#faq" className={styles.utilityNavLink}>Câu hỏi thường gặp</a>
-            <a href="#contact">Liên hệ</a>
-          </div>
-        </div>
-      </div>
-      <header className={styles.header}>
-        <div className="container nav">
-          <Link className="brand" href="/" title="DealHoàn — dán link, nhận hoàn tiền">
-            <span className="brand-mark" aria-hidden="true">
-              <img src="/brand/deal-hoan-mark.png" alt="" />
-            </span>
-            <span className="brand-wordmark">
-              <img src="/brand/deal-hoan-logo.png" alt="DealHoàn — Săn deal · Hoàn tiền" />
-            </span>
-          </Link>
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const rawUrl = extractUrlFromText(searchQuery);
-              if (rawUrl) {
-                if (!isShopeeUrl(rawUrl) && !isShopeeFoodUrl(rawUrl) && !isLazadaUrl(rawUrl) && !isTikTokUrl(rawUrl)) {
-                  showTopToast({
-                    type: "error",
-                    title: "Chưa hỗ trợ đường link này",
-                    message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
-                  });
-                  return;
-                }
-                setLink(rawUrl);
-                void executeCalculation(rawUrl);
-                return;
-              }
-              const kw = searchQuery.trim();
-              router.push(
-                kw ? `/san-deal?q=${encodeURIComponent(kw)}` : "/san-deal"
-              );
-            }}
-          >
-            <MagnifyingGlassIcon size={19} aria-hidden="true" />
-            <input aria-label="Tìm sản phẩm, deal hoàn tiền" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Tìm sản phẩm, deal hoàn tiền…" />
-            <button>Tìm deal</button>
-          </form>
-          <nav>
-            <Link className="active" href="/san-deal">
-              <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
-            </Link>
-          </nav>
-          <div className="account">
-            <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal 1K & Mã giảm giá Shopee">
-              <DealHubSwapIcon size={14} />
-              <span>Săn Deal</span>
-            </Link>
-            {user ? (
-              <>
-                {isUserAdmin && (
-                  <Link
-                    href="/admin"
-                    className="header-admin-btn"
-                    title="Bảng Quản Trị Hệ Thống (Admin)"
-                  >
-                    <GearSixIcon size={15} weight="bold" aria-hidden="true" />
-                    <span>Quản trị</span>
-                  </Link>
-                )}
-                <button
-                  type="button"
-                  className="account-wallet-btn"
-                  onMouseEnter={() => {
-                    preloadAccountModal();
-                    fetchUserBalance(false);
-                  }}
-                  onTouchStart={() => {
-                    preloadAccountModal();
-                    fetchUserBalance(false);
-                  }}
-                  onClick={() => openAccountDialog("orders")}
-                  title={isReferredUser ? "Mở ví hoàn tiền, quà chào mừng & rút tiền" : "Mở ví hoàn tiền, mời bạn nhận 5% & rút tiền"}
-                >
-                  <WalletAvatarSwap
-                    avatarUrl={user.user_metadata?.avatar_url}
-                    fallbackInitial={(user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()}
-                  />
-                  <span className="account-name">
-                    {String(user.user_metadata?.full_name ?? user.email ?? "Tài khoản").split(" ")[0]}
-                  </span>
-                  <span className="account-balance-tag">
-                    {userBalance !== null ? formatHeaderBalance(userBalance) : "Ví tiền"}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <button disabled={authPending} onClick={() => void signInWithGoogle()} className="account-login-btn">
-                {authPending ? "Đang mở…" : "Đăng nhập"}
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+      <SiteHeader
+        section="home"
+        search={{ value: searchQuery, onChange: setSearchQuery, onSubmit: handleHeaderSearchSubmit }}
+        account={{
+          user, isUserAdmin, isReferredUser, userBalance, authPending,
+          signInWithGoogle, openAccountDialog, fetchUserBalance,
+        }}
+      />
       <section className={styles.hero} aria-label="Tính tiền hoàn sản phẩm">
         <div className={styles.heroGrid}>
           <CashbackStory />

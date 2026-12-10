@@ -151,38 +151,32 @@ header {
   align-items: center;
   flex: 0 0 auto;
 }
-.brand-mark,
-.brand-wordmark {
+.header-logo {
+  display: flex;
+  align-items: center;
+  width: 200px;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 6px;
+}
+.header-logo img {
   display: block;
-  position: relative;
-  overflow: hidden;
-}
-.brand-mark {
-  width: 43px;
-  height: 43px;
-  border-radius: 12px;
-  box-shadow: 0 5px 14px rgba(238, 77, 45, 0.18);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-.brand-mark img {
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.brand-wordmark {
-  width: 150px;
-  height: 43px;
-}
-.brand-wordmark img {
-  position: absolute;
-  width: 220px;
-  max-width: none;
   height: auto;
-  transform: translate(-39px, -89px);
 }
-.brand:hover .brand-mark {
-  transform: translateY(-1px) rotate(-2deg);
-  box-shadow: 0 8px 18px rgba(238, 77, 45, 0.26);
+.header-logo:focus-visible {
+  outline: 2px solid #ec4b23;
+  outline-offset: 3px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .header-logo img { transition: transform .18s ease; }
+  .header-logo:hover img { transform: translateY(-1px); }
+}
+@media (max-width: 768px) {
+  .header-logo { width: 163px; }
+}
+@media (max-width: 374px) {
+  .header-logo { width: 144px; }
 }
 .site-footer h3 span {
   color: #ee4d2d;
@@ -4095,21 +4089,6 @@ select.account-input.select-bank-field:focus {
     gap: 7px;
     flex-shrink: 0;
   }
-  .brand-mark {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    flex-shrink: 0;
-  }
-  .brand-wordmark {
-    width: 125px;
-    height: 36px;
-    flex-shrink: 0;
-  }
-  .brand-wordmark img {
-    width: 184px;
-    transform: translate(-33px, -74px);
-  }
   .nav nav {
     display: none;
   }
@@ -5127,18 +5106,6 @@ select.account-input.select-bank-field:focus {
   .container {
     padding-left: 12px;
     padding-right: 12px;
-  }
-  .brand-mark {
-    width: 32px;
-    height: 32px;
-  }
-  .brand-wordmark {
-    width: 112px;
-    height: 32px;
-  }
-  .brand-wordmark img {
-    width: 164px;
-    transform: translate(-30px, -66px);
   }
   .account button {
     padding: 0 9px;

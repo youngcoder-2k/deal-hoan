@@ -3,6 +3,7 @@ import {
   queryFlashDeals,
   type FlashDealTier,
 } from "@/lib/deals/flash-deals";
+import { getDealHubTime } from "@/app/components/deal-hub-time";
 import { HelpFooter } from "@/app/components/help/site-chrome";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import SanDealClient from "./san-deal-client";
@@ -80,6 +81,7 @@ export default async function SanDealPage({
       />
       <SanDealClient
         initialData={initialData}
+        initialNowMs={getDealHubTime()}
         initialQuery={initialQuery}
         initialTier={initialTier}
         initialSlot={initialSlot}

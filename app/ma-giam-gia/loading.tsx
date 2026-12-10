@@ -1,17 +1,16 @@
-import { VoucherNavigation, VoucherSkeleton } from "./voucher-shell";
+import { DealHubShell } from "@/app/components/deal-hub-shell";
+import { VoucherControls, VoucherSkeleton } from "./voucher-shell";
 import s from "./ma-giam-gia.module.css";
 
 export default function MaGiamGiaLoading() {
   return (
-    <div className={s.page} aria-busy="true" aria-label="Đang tải mã giảm giá">
-      <header className={s.header}>
-        <div className={s.nav}><VoucherNavigation /></div>
-      </header>
-      <main className={s.main}>
-        <div className={s.banner}><h1>Mã giảm giá Shopee</h1></div>
-        <div className={s.toolbar} role="status">Đang tải mã giảm giá…</div>
-        <VoucherSkeleton />
-      </main>
+    <div className={s.page}>
+      <DealHubShell section="vouchers" mainClassName={s.main} loading>
+        <VoucherControls />
+        <section aria-label="Danh sách mã giảm giá" aria-busy="true">
+          <VoucherSkeleton />
+        </section>
+      </DealHubShell>
     </div>
   );
 }

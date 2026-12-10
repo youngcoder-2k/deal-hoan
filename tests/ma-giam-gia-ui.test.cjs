@@ -6,22 +6,28 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const loadTs = require("./helpers/load-ts.cjs");
 
 // Exercise the real component tree without a Next server or a signed-in session.
-const files = ["ma-giam-gia-client", "voucher-row", "voucher-shell"];
+const files = [
+  "ma-giam-gia/ma-giam-gia-client", "ma-giam-gia/voucher-row", "ma-giam-gia/voucher-shell",
+  "components/site-header", "components/deal-hub-tabs",
+];
 const iconStubs = {};
 for (const file of files) {
-  const source = readFileSync(`app/ma-giam-gia/${file}.tsx`, "utf8");
+  const source = readFileSync(`app/${file}.tsx`, "utf8");
   for (const [, name, path] of source.matchAll(/import \{ (\w+) \} from "(@phosphor-icons[^"]+)"/g)) {
     iconStubs[path] = { [name]: () => null };
   }
 }
+const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
 const load = loadTs({
   ...iconStubs,
   "next/dynamic": () => () => null,
-  "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+  "next/link": ({ children, prefetch, ...props }) => React.createElement("a", props, children),
   "next/image": ({ src, alt }) => React.createElement("img", { src, alt }),
   "next/navigation": { useRouter: () => ({}) },
-  "./ma-giam-gia.module.css": { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) },
-  "@/app/components/header-swap-icon": { WalletAvatarSwap: () => null },
+  "./ma-giam-gia.module.css": css,
+  "../home-redesign.module.css": css,
+  "./deal-hub-tabs.module.css": css,
+  "@/app/components/header-swap-icon": { DealHubSwapIcon: () => null, WalletAvatarSwap: () => null },
 });
 const Component = load("app/ma-giam-gia/ma-giam-gia-client.tsx").default;
 const updatedAt = "2026-12-10T14:17:42Z";
@@ -31,11 +37,56 @@ const sample = {
   links: [{ label: "Lưu mã", isProduct: false, cleanShopeeUrl: "https://shopee.vn/m/collection" }],
 };
 
-function render(items, initialCategory = "all", now = updatedAt) {
+function render(items, initialCategory = "all", now = updatedAt, initialNowMs) {
   return renderToStaticMarkup(React.createElement(Component, {
-    initialCategory, initialData: { updatedAt: now, items },
+    initialCategory, initialNowMs, initialData: { updatedAt: now, items },
   }));
 }
+
+test("voucher page and loading shell share the site header and active voucher tab", () => {
+  const Loading = load("app/ma-giam-gia/loading.tsx").default;
+  const pending = renderToStaticMarkup(React.createElement(Loading));
+  const ready = render([]);
+  for (const html of [pending, ready]) {
+    assert.match(html, /class="utility".*href="tel:/);
+    assert.equal((html.match(/<header\b/g) || []).length, 1);
+    const header = html.match(/<header\b.*?<\/header>/)[0];
+    const logo = header.match(/<a [^>]*aria-label="Deal Hoàn – Trang chủ"[^>]*>.*?<\/a>/)?.[0];
+    assert.ok(logo?.includes('href="/"'));
+    assert.equal((logo.match(/<img\b/g) || []).length, 1);
+    assert.match(logo, /src="\/brand\/deal-hoan-header\.webp"/);
+    assert.match(header, /role="search".*aria-label="Tìm mã giảm giá hoặc dán link sản phẩm".*>Tìm mã<\/button>/);
+    assert.match(header, /href="\/san-deal"[^>]*>\s*Săn Deal &amp; Mã/);
+    assert.match(header, /Đăng nhập/);
+    assert.match(html, /class="banner".*voucher-ticket.webp.*Mã giảm giá Shopee.*role="timer"/);
+    assert.match(html, /class="toolbar".*Loại mã.*Mã Back.*Khung giờ.*Deal hời/);
+    const tabs = html.match(/<nav [^>]*aria-label="Chuyển mục Săn Deal và Mã giảm giá".*?<\/nav>/)?.[0];
+    assert.ok(tabs, "Missing deal hub tabs");
+    assert.match(tabs, /href="\/ma-giam-gia"[^>]*aria-current="page"/);
+    assert.match(tabs, /href="\/san-deal"/);
+    assert.equal((tabs.match(/aria-current="page"/g) || []).length, 1);
+  }
+  assert.match(pending, /aria-busy="true"/);
+  assert.match(pending, /<input [^>]*disabled/);
+  assert.match(pending, /<button [^>]*disabled[^>]*>Đăng nhập/);
+  assert.doesNotMatch(ready, /<input [^>]*disabled|<button [^>]*disabled[^>]*>Đăng nhập/);
+});
+
+test("the shared header shows the wallet for members and the admin link only for admins", () => {
+  const { SiteHeader } = load("app/components/site-header.tsx");
+  const account = { user: { user_metadata: { full_name: "Hoan Nguyen" } }, userBalance: 12500 };
+  for (const section of ["home", "deals", "vouchers"]) {
+    for (const isUserAdmin of [false, true]) {
+      const html = renderToStaticMarkup(React.createElement(SiteHeader, {
+        section, search: { value: "nhà bếp" }, account: { ...account, isUserAdmin },
+      }));
+      assert.match(html, /value="nhà bếp"/);
+      assert.match(html, /class="account-wallet-btn".*>Hoan<.*>12\.5k</);
+      assert.doesNotMatch(html, /Đăng nhập/);
+      assert.equal(html.includes('href="/admin"'), isUserAdmin);
+    }
+  }
+});
 
 test("Vietnam slot clock, date and filter state match the feed; handles midnight", () => {
   const html = render([], "voucher");
@@ -48,6 +99,9 @@ test("Vietnam slot clock, date and filter state match the feed; handles midnight
   assert.match(html, /Xem tất cả/);
   const midnight = render([], "all", "2026-12-10T16:59:59Z");
   assert.match(midnight, /Khung 00:00/);
+  const staleFeed = render([], "all", updatedAt, Date.parse("2026-12-10T16:59:59Z"));
+  assert.match(staleFeed, /Khung 00:00/);
+  assert.match(staleFeed, /Cập nhật 21:17/);
   assert.match(midnight, /<span>00<\/span>:<span>00<\/span>:<span>01<\/span>/);
 });
 
