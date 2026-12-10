@@ -11,7 +11,13 @@ import { ShoppingBag } from "@phosphor-icons/react/dist/csr/ShoppingBag";
 import { CreditCard } from "@phosphor-icons/react/dist/csr/CreditCard";
 import { X } from "@phosphor-icons/react/dist/csr/X";
 import { CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
-import { Question } from "@phosphor-icons/react/dist/csr/Question";
+import { Headset } from "@phosphor-icons/react/dist/csr/Headset";
+import { ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { LinkSimple } from "@phosphor-icons/react/dist/csr/LinkSimple";
+import { Users } from "@phosphor-icons/react/dist/csr/Users";
+import { PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { XCircle } from "@phosphor-icons/react/dist/csr/XCircle";
+import { Share } from "@phosphor-icons/react/dist/csr/Share";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { Info } from "@phosphor-icons/react/dist/csr/Info";
 import { SignOut } from "@phosphor-icons/react/dist/csr/SignOut";
@@ -21,7 +27,6 @@ import { LockKey } from "@phosphor-icons/react/dist/csr/LockKey";
 import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
-import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import type { WithdrawalSharePayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
@@ -343,6 +348,17 @@ export default function AccountModal({
   const [nowMs] = useState(() => Date.now());
   const openerRef = useRef<HTMLElement | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [closing, setClosing] = useState(false);
+  const requestClose = () => {
+    if (closing) return;
+    const sheet = dialogRef.current;
+    // A fast tap on X can interrupt the entrance before it reaches the top.
+    if (sheet && sheet.getAnimations?.().some(motion => motion.playState === "running")) {
+      sheet.style.setProperty("--exit-from", getComputedStyle(sheet).transform);
+    }
+    setClosing(true);
+  };
   const titleId = useId();
   const tabId = useId();
 
@@ -350,13 +366,25 @@ export default function AccountModal({
     openerRef.current = document.activeElement as HTMLElement | null;
     const oldOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
+    dialogRef.current?.focus({ preventScroll: true });
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       document.body.style.overflow = oldOverflow;
-      openerRef.current?.focus();
+      openerRef.current?.focus({ preventScroll: true });
     };
   }, []);
+
+  // Keep focus and the body scroll lock until the sheet has left the screen.
+  // Desktop and reduced-motion layouts have no exit animation.
+  useEffect(() => {
+    if (!closing) return;
+    const motions = dialogRef.current?.getAnimations?.() ?? [];
+    let disposed = false;
+    Promise.allSettled(motions.map(motion => motion.finished)).then(() => {
+      if (!disposed) onClose();
+    });
+    return () => { disposed = true; };
+  }, [closing, onClose]);
 
   const refCode = formatReferralCode(user.id);
 
@@ -891,13 +919,17 @@ export default function AccountModal({
       ? "Chờ duyệt"
       : "Bị từ chối";
   const busyWallet = loading.wallet || Boolean(loadErrors.wallet);
-  const switchTab = (key: typeof activeTab) => { setActiveTab(key); document.getElementById(`${tabId}-${key}`)?.focus(); };
+  const switchTab = (key: typeof activeTab) => {
+    if (key !== activeTab && contentRef.current) contentRef.current.scrollTop = 0;
+    setActiveTab(key);
+    document.getElementById(`${tabId}-${key}`)?.focus({ preventScroll: true });
+  };
   const onDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.stopPropagation();
       const menu = dialogRef.current?.querySelector<HTMLDetailsElement>("details[open]");
       if (menu) { menu.open = false; menu.querySelector("summary")?.focus(); return; }
-      onClose(); return;
+      requestClose(); return;
     }
     if (event.key !== "Tab") return;
     const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]') || []).filter(el => el.getClientRects().length > 0);
@@ -908,8 +940,12 @@ export default function AccountModal({
 
 
   return (
-    <div className={s.overlay} onClick={onClose}>
-      <div className={s.dialog} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onDialogKeyDown} onClick={event => event.stopPropagation()}>
+    <div
+      className={s.overlay}
+      data-closing={closing || undefined}
+      onClick={event => { if (event.target === event.currentTarget) requestClose(); }}
+    >
+      <div className={s.dialog} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onDialogKeyDown}>
         <header className={s.header}>
           <div className={s.brand}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -918,7 +954,7 @@ export default function AccountModal({
           </div>
           <h2 id={titleId}>Ví hoàn tiền</h2>
           <details className={s.profile}>
-            <summary><span className={s.avatar}>{avatarUrl ? <Image unoptimized src={avatarUrl} alt="" width={32} height={32} /> : getInitials(displayName)}</span><span className={s.profileLabel}>Tài khoản của bạn</span><CaretDown size={16} /></summary>
+            <summary aria-label="Tài khoản của bạn"><span className={s.avatar}>{avatarUrl ? <Image unoptimized src={avatarUrl} alt="" width={32} height={32} /> : getInitials(displayName)}</span><span className={s.profileLabel}>Tài khoản của bạn</span><CaretDown size={16} /></summary>
             <div className={s.accountMenu}>
               <strong>{displayName}</strong><span className={s.email}>{user.email}</span>
               <button type="button" onClick={copyRefCode}>
@@ -935,13 +971,12 @@ export default function AccountModal({
               <button type="button" onClick={onSignOut}><SignOut size={18} /> Đăng xuất</button>
             </div>
           </details>
-          <button type="button" className={s.close} onClick={onClose} aria-label="Đóng ví hoàn tiền"><X size={20} /></button>
+          <button type="button" className={s.close} onClick={requestClose} aria-label="Đóng ví hoàn tiền"><X size={22} /></button>
         </header>
         <div className={`${s.stats} ${showLockedStat ? s.statsThree : ""}`} aria-label="Tổng quan ví" aria-busy={loading.wallet}>
           <div className={s.stat}>
-            <Clock size={27} />
             <div>
-              <span>Chờ duyệt</span>
+              <span className={s.statLabel}><Clock size={17} aria-hidden="true" />Chờ duyệt</span>
               <strong data-length={formatVnd(wallet.pending_balance).length > 9 ? "long" : formatVnd(wallet.pending_balance).length > 6 ? "medium" : "short"}>
                 {busyWallet ? "—" : formatVnd(wallet.pending_balance)}
               </strong>
@@ -954,9 +989,8 @@ export default function AccountModal({
               onClick={() => switchTab("referral")}
               title="Xem điều kiện mở khóa thưởng giới thiệu"
             >
-              <LockKey size={27} />
               <div>
-                <span>Đang khóa</span>
+                <span className={s.statLabel}><LockKey size={17} aria-hidden="true" />Đang khóa</span>
                 <strong data-length={formatVnd(effectiveLockedBalance).length > 9 ? "long" : formatVnd(effectiveLockedBalance).length > 6 ? "medium" : "short"}>
                   {busyWallet ? "—" : formatVnd(effectiveLockedBalance)}
                 </strong>
@@ -965,9 +999,8 @@ export default function AccountModal({
             </button>
           )}
           <div className={`${s.stat} ${s.available}`}>
-            <Wallet size={27} />
             <div>
-              <span>Có thể rút</span>
+              <span className={s.statLabel}><Wallet size={17} aria-hidden="true" />Có thể rút</span>
               <strong data-length={formatVnd(wallet.balance).length > 9 ? "long" : formatVnd(wallet.balance).length > 6 ? "medium" : "short"}>
                 {busyWallet ? "—" : formatVnd(wallet.balance)}
               </strong>
@@ -977,7 +1010,7 @@ export default function AccountModal({
         <div className={s.tabs} role="tablist" aria-label="Ví hoàn tiền" onKeyDown={event => {
           const index = tabs.findIndex(tab => tab.key === activeTab);
           const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
-          if (next >= 0) { event.preventDefault(); switchTab(tabs[next].key); document.getElementById(`${tabId}-${tabs[next].key}`)?.focus(); }
+          if (next >= 0) { event.preventDefault(); switchTab(tabs[next].key); }
         }}>
           {tabs.map(({key, label, Icon}) => (
             <button key={key} type="button" role="tab" id={`${tabId}-${key}`} aria-controls={`${tabId}-panel`} aria-selected={activeTab === key} tabIndex={activeTab === key ? 0 : -1} className={activeTab === key ? s.active : ""} onClick={() => switchTab(key)}>
@@ -991,15 +1024,19 @@ export default function AccountModal({
             </button>
           ))}
         </div>
-        <div className={s.content} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${activeTab}`} tabIndex={0}>
-          {(loadErrors.wallet || loadErrors[activeTab]) && <div className={s.error} role="alert"><Info size={18} /><span>Tải dữ liệu chưa thành công. Vui lòng thử lại.</span><button type="button" onClick={() => { setLoading({ wallet: true, orders: true, history: true }); setLoadErrors({}); setRefreshKey(key => key + 1); }}>Thử lại</button></div>}
+        <div className={s.content} ref={contentRef} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${activeTab}`} tabIndex={0}>
+          {(loadErrors.wallet || loadErrors[activeTab === "withdraw" ? "history" : activeTab]) && <div className={s.error} role="alert"><Info size={18} /><span>Tải dữ liệu chưa thành công. Vui lòng thử lại.</span><button type="button" onClick={() => { setLoading({ wallet: true, orders: true, history: true }); setLoadErrors({}); setRefreshKey(key => key + 1); }}>Thử lại</button></div>}
           {activeTab === "orders" && <>
             {loading.orders && orders.length === 0 ? (
               <p className={s.loading} role="status">Đang tải đơn hoàn tiền…</p>
             ) : loadErrors.orders && orders.length === 0 ? null : orders.length === 0 ? (
               <div className={s.empty}>
-                <span className={s.emptyIcon}><ShoppingBag size={36} weight="light" /></span>
+                <Image src="/home-art/wallet-orders-bag.webp" width={192} height={172} unoptimized alt="" />
                 <h3>Chưa có đơn hoàn tiền</h3>
+                <p>Mua qua link DealHoàn để theo dõi tiền hoàn tại đây.</p>
+                <Link href="/san-deal" className={s.primary} onClick={onClose}>
+                  Tìm deal ngay <ArrowRight size={19} weight="bold" />
+                </Link>
               </div>
             ) : (
               <div className={s.list}>
@@ -1099,14 +1136,26 @@ export default function AccountModal({
 
             const renderLinkBox = () => (
               <div className={s.refLinkBox}>
-                <input
-                  type="text"
-                  readOnly
-                  value={refLink}
-                  aria-label="Link giới thiệu của bạn"
-                  className={s.refLinkInput}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
+                <label className={s.refLinkLabel}>
+                  Link mời của bạn
+                  <span className={s.refLinkField}>
+                    <LinkSimple size={20} weight="bold" aria-hidden="true" />
+                    <input
+                      type="text"
+                      readOnly
+                      value={refLink.replace(/^https?:\/\//i, "")}
+                      className={s.refLinkInput}
+                      onFocus={event => event.currentTarget.select()}
+                      onCopy={event => {
+                        // The visible URL is shorter, but a copied invitation must be clickable.
+                        if (event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === event.currentTarget.value.length) {
+                          event.clipboardData.setData("text/plain", refLink);
+                          event.preventDefault();
+                        }
+                      }}
+                    />
+                  </span>
+                </label>
                 <div className={s.refLinkActions}>
                   <button
                     type="button"
@@ -1119,7 +1168,7 @@ export default function AccountModal({
                       </>
                     ) : (
                       <>
-                        <Copy size={15} weight="bold" /> Sao chép link mời
+                        <Copy size={18} weight="bold" /> Sao chép link
                       </>
                     )}
                   </button>
@@ -1134,7 +1183,7 @@ export default function AccountModal({
                       </>
                     ) : (
                       <>
-                        <ShareNetwork size={15} weight="bold" /> Chia sẻ
+                        <ShareNetwork size={18} weight="bold" /> Chia sẻ
                       </>
                     )}
                   </button>
@@ -1350,11 +1399,16 @@ export default function AccountModal({
                   </div>
                 )}
 
-                <h3 className={s.sectionTitle}>
-                  {referrerSharePct > 0
-                    ? `Mời bạn bè, nhận ${referrerSharePct}% hoa hồng trọn đời`
-                    : `Mời bạn bè, nhận ${formatVnd(referrerReward)}`}
-                </h3>
+                <div className={s.inviteHeading}>
+                  <h3 className={s.sectionTitle}>
+                    {referrerSharePct > 0 ? (
+                      <>Mời bạn bè, nhận <em>{referrerSharePct}%</em> <br />hoa hồng trọn đời</>
+                    ) : (
+                      <>Mời bạn bè, nhận <em>{formatVnd(referrerReward)}</em></>
+                    )}
+                  </h3>
+                  <Image src="/home-art/wallet-referral-gift.webp" width={120} height={96} unoptimized alt="" />
+                </div>
                 {referrerSharePct <= 0 && (
                   <p className={s.refSub}>
                     {referrerReward === refereeReward && referrerMin === refereeMin
@@ -1371,11 +1425,11 @@ export default function AccountModal({
                     </li>
                     <li>
                       <b>2</b>
-                      <span>Bạn bè đăng ký nhận {formatVnd(refereeReward)}</span>
+                      <span>Bạn bè đăng ký nhận <strong>{formatVnd(refereeReward)}</strong></span>
                     </li>
                     <li>
                       <b>3</b>
-                      <span>Bạn nhận {referrerSharePct}% hoa hồng trọn đời vào ví</span>
+                      <span>Bạn nhận <strong>{referrerSharePct}%</strong> hoa hồng trọn đời</span>
                     </li>
                   </ol>
                 )}
@@ -1452,9 +1506,9 @@ export default function AccountModal({
                 )}
 
                 {outgoing.length === 0 ? (
-                  <div className={s.empty}>
-                    <span className={s.emptyIcon}><Gift size={36} weight="light" /></span>
-                    <h3>Chưa có bạn bè nào</h3>
+                  <div className={s.noFriends}>
+                    <Users size={32} aria-hidden="true" />
+                    <p>Chưa có bạn bè nào</p>
                   </div>
                 ) : (
                   <>
@@ -1543,7 +1597,24 @@ export default function AccountModal({
           {activeTab === "withdraw" && <>
             <h3 className={s.sectionTitle}>Rút tiền về ngân hàng</h3>
             {loading.wallet ? <p className={s.loading} role="status">Đang tải thông tin ví…</p> : <>
-              {isBankReady && !editingBank ? <div className={s.bankSummary}><span className={s.bankIcon}><Bank size={24} /></span><strong>{wallet.bank_name}</strong><span className={s.masked}>•••• {wallet.bank_account_no.slice(-4)}</span><span className={s.saved}><CheckCircle size={18} />{bankSavedSuccess ? "Đã cập nhật" : "Đã lưu"}</span><button type="button" onClick={() => setEditingBank(true)} aria-expanded={false}>Chỉnh sửa</button></div> : <form onSubmit={async event => { await handleSaveBank(event); }} className={s.bankForm}>
+              {isBankReady && !editingBank ? (
+                <div className={s.bankSummary}>
+                  <span className={s.bankIcon}><Bank size={24} /></span>
+                  <div className={s.bankDetails}>
+                    <strong>
+                      {wallet.bank_name}
+                      <span className={s.saved} role="status">
+                        <CheckCircle size={16} weight="fill" aria-hidden="true" />
+                        <span className="sr-only">{bankSavedSuccess ? "Đã cập nhật" : "Đã lưu"}</span>
+                      </span>
+                    </strong>
+                    <span className={s.masked}>•••• {wallet.bank_account_no.slice(-4)}</span>
+                  </div>
+                  <button type="button" onClick={() => setEditingBank(true)} aria-expanded={false}>
+                    <PencilSimple size={17} aria-hidden="true" /> Chỉnh sửa
+                  </button>
+                </div>
+              ) : <form onSubmit={handleSaveBank} className={s.bankForm}>
                 <div className={s.bankFormHeader}>
                   <h4>{isBankReady ? "Chỉnh sửa tài khoản nhận" : "Thêm tài khoản nhận tiền"}</h4>
                   {isBankReady && (
@@ -1620,7 +1691,7 @@ export default function AccountModal({
               </form>}
               <form className={s.withdrawForm} onSubmit={handleWithdraw}>
                 <div className={s.amountLabel}><label htmlFor={`${tabId}-amount`}>Số tiền muốn rút</label><span>Tối thiểu 10.000đ</span></div>
-                <div className={s.amountInput}><input id={`${tabId}-amount`} inputMode="numeric" autoComplete="off" placeholder="Nhập số tiền" value={withdrawAmount ? Number(withdrawAmount).toLocaleString("vi-VN") : ""} disabled={busyWallet || withdrawing} aria-describedby={withdrawError ? `${tabId}-feedback` : undefined} onChange={event => { setWithdrawAmount(event.target.value.replace(/\D/g, "")); setWithdrawError(""); }} /><span>đ</span></div>
+                <div className={s.amountInput}><input id={`${tabId}-amount`} inputMode="numeric" autoComplete="off" placeholder="Nhập số tiền" value={withdrawAmount ? Number(withdrawAmount).toLocaleString("vi-VN") : ""} disabled={busyWallet || withdrawing} aria-invalid={Boolean(withdrawError || (withdrawAmount && amountValidation.error))} aria-describedby={withdrawError || (withdrawAmount && amountValidation.error) ? `${tabId}-feedback` : undefined} onChange={event => { setWithdrawAmount(event.target.value.replace(/\D/g, "")); setWithdrawError(""); }} /><span>đ</span></div>
                 <div className={s.presets}>
                   {[50000, 100000].map(amount => (
                     <button
@@ -1648,9 +1719,9 @@ export default function AccountModal({
                 <button type="submit" className={s.primary} disabled={busyWallet || withdrawing || !amountValidation.isValid}>{withdrawing ? "Đang gửi yêu cầu…" : "Rút tiền"}</button>
 
                 {history.length > 0 && (
-                  <div style={{ marginTop: 22 }}>
+                  <section className={s.history}>
                     <div className={s.historyHeadingRow}>
-                      <h4 style={{ margin: 0, fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>Lệnh rút gần đây</h4>
+                      <h4>Lệnh rút gần đây</h4>
                       {wallet.total_withdrawn > 0 && (
                         <button
                           type="button"
@@ -1664,55 +1735,54 @@ export default function AccountModal({
                             })
                           }
                         >
-                          <ImageSquare size={12} weight="bold" aria-hidden="true" />
-                          <span>Khoe tổng đã rút</span>
+                          <Share size={18} aria-hidden="true" />
+                          <span>Chia sẻ tổng</span>
                         </button>
                       )}
                     </div>
-                    <div className={s.list}>
-                      {history.slice(0, 3).map((item) => (
-                        <article className={s.record} key={item.id}>
-                          <div className={s.recordTop}>
-                            <strong>{formatVnd(item.amount)}</strong>
-                            <span className={s.status} data-status={item.status}>
-                              {item.status === "completed" ? "Đã chuyển" : item.status === "pending" ? "Chờ xử lý" : "Bị từ chối"}
-                            </span>
-                          </div>
-                          <div className={s.recordMeta}>
-                            <span>{item.bank_name} · •••• {item.bank_account_no.slice(-4)}</span>
-                            <time>{formatDate(item.created_at)}</time>
-                          </div>
-                          {item.note && !/napas/i.test(item.note) && <p>{item.note}</p>}
-                          {item.status !== "rejected" && (
-                            <div style={{ marginTop: 6 }}>
-                              <button
-                                type="button"
-                                className={s.miniShareBtn}
-                                onClick={() =>
-                                  setSharePayload({
-                                    amount: item.amount,
-                                    bankName: item.bank_name,
-                                    status: item.status === "completed" ? "completed" : "pending",
-                                    dateLabel: formatDate(item.created_at),
-                                  })
-                                }
-                              >
-                                <ImageSquare size={12} weight="bold" aria-hidden="true" />
-                                <span>Khoe ảnh rút tiền</span>
-                              </button>
+                    {history.slice(0, 3).map(item => {
+                      const StatusIcon = item.status === "completed" ? CheckCircle : item.status === "pending" ? Clock : XCircle;
+                      const date = formatDate(item.created_at);
+                      return (
+                        <article className={s.transfer} data-status={item.status} key={item.id}>
+                          <StatusIcon size={22} aria-hidden="true" />
+                          <div className={s.recordLeft}>
+                            <div className={s.recordTop}>
+                              <strong>{formatVnd(item.amount)}</strong>
+                              <span>{item.status === "completed" ? "Đã chuyển" : item.status === "pending" ? "Chờ xử lý" : "Bị từ chối"}</span>
                             </div>
+                            <div className={s.recordMeta}>
+                              <span>{item.bank_name.split(" (")[0]} •••• {item.bank_account_no.slice(-4)}</span>
+                              <time dateTime={item.created_at}>{date}</time>
+                            </div>
+                            {item.note && !/napas/i.test(item.note) && <p>{item.note}</p>}
+                          </div>
+                          {item.status !== "rejected" && (
+                            <button
+                              type="button"
+                              className={s.shareTransfer}
+                              aria-label={`Chia sẻ lệnh rút ${formatVnd(item.amount)} ngày ${date}`}
+                              onClick={() => setSharePayload({
+                                amount: item.amount,
+                                bankName: item.bank_name,
+                                status: item.status === "completed" ? "completed" : "pending",
+                                dateLabel: date,
+                              })}
+                            >
+                              <ShareNetwork size={18} />
+                            </button>
                           )}
                         </article>
-                      ))}
-                    </div>
-                  </div>
+                      );
+                    })}
+                  </section>
                 )}
               </form>
             </>}
           </>}
         </div>
         <footer className={s.footer}>
-          <Link href="/#contact" onClick={onClose}><Question size={19} /> Cần hỗ trợ?</Link>
+          <Link href="/#contact" onClick={onClose}><Headset size={18} /> Hỗ trợ</Link>
           <div className={s.footerContacts}>
             <a href={SITE_CONTACT.hotlineHref} className={s.footerContactBtn}>
               <PhoneCall size={15} weight="fill" aria-hidden="true" />
