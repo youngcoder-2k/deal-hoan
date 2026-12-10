@@ -143,6 +143,7 @@ export function CashbackReceipt({
   onCopy,
   onBuy,
   onClear,
+  onShare,
   isLoggedIn = false,
   onRequireAuth,
 }: {
@@ -152,6 +153,7 @@ export function CashbackReceipt({
   onCopy: () => void;
   onBuy?: () => boolean | void;
   onClear: () => void;
+  onShare?: () => void;
   isLoggedIn?: boolean;
   onRequireAuth?: (action?: "copy" | "link" | "buy") => void;
 }) {
@@ -346,6 +348,30 @@ export function CashbackReceipt({
         >
           <ShoppingCartIcon size={22} weight="duotone" aria-hidden="true" />
           Đăng nhập để MUA NGAY
+        </button>
+      )}
+      {onShare && showRewardBadge && (
+        <button
+          type="button"
+          className={styles.shareReceiptBtn}
+          onClick={onShare}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          <span>Tạo ảnh khoe tiền hoàn + mã QR</span>
         </button>
       )}
       <div className={styles.receiptFooter}>

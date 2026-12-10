@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useId } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import { Wallet } from "@phosphor-icons/react/dist/csr/Wallet";
@@ -20,7 +21,9 @@ import { LockKey } from "@phosphor-icons/react/dist/csr/LockKey";
 import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
+import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
 import { SITE_CONTACT } from "@/lib/content/contact";
+import type { ShareCardPayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
 import { getVietQrBankCode } from "@/lib/deals/vietqr";
@@ -32,6 +35,10 @@ import {
   getCachedAccount,
   patchCachedAccount,
 } from "@/lib/wallet/client-cache";
+
+const ShareCardModal = dynamic(() => import("@/app/components/share-card-modal"), {
+  ssr: false,
+});
 
 export interface WalletData {
   balance: number;
@@ -318,6 +325,7 @@ export default function AccountModal({
   const [withdrawError, setWithdrawError] = useState("");
   const [showVietQr, setShowVietQr] = useState(false);
   const [activeQrItem, setActiveQrItem] = useState<WithdrawalItem | null>(null);
+  const [sharePayload, setSharePayload] = useState<ShareCardPayload | null>(null);
 
   const [editingBank, setEditingBank] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -1032,6 +1040,30 @@ export default function AccountModal({
                           <span className={s.status} data-status={order.status}>
                             {statusLabel(order.status)}
                           </span>
+                          {order.status !== "rejected" && order.cashback_amount > 0 && (
+                            <button
+                              type="button"
+                              className={s.miniShareBtn}
+                              onClick={() =>
+                                setSharePayload({
+                                  kind: "cashback",
+                                  platform: order.platform,
+                                  productName: cleanedTitle,
+                                  orderValue: order.order_value,
+                                  cashbackAmount: order.cashback_amount,
+                                  cashbackRate:
+                                    order.order_value > 0
+                                      ? Math.round((order.cashback_amount / order.order_value) * 1000) / 10
+                                      : undefined,
+                                  isEstimate: false,
+                                  dateLabel: formatDateShort(order.ordered_at),
+                                })
+                              }
+                            >
+                              <ImageSquare size={12} weight="bold" aria-hidden="true" />
+                              <span>Khoe ảnh</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     </article>
@@ -1134,6 +1166,20 @@ export default function AccountModal({
                     )}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className={s.refShareCardBtn}
+                  onClick={() =>
+                    setSharePayload({
+                      kind: "invite",
+                      totalSaved: Math.max(0, Number(wallet.total_withdrawn || 0) + Number(wallet.balance || 0)),
+                      welcomeReward: refereeReward,
+                    })
+                  }
+                >
+                  <ImageSquare size={16} weight="bold" aria-hidden="true" />
+                  <span>Tạo ảnh mã QR mời bạn (Threads / Story / Zalo)</span>
+                </button>
               </div>
             );
 
@@ -1686,7 +1732,27 @@ export default function AccountModal({
 
                 {history.length > 0 && (
                   <div style={{ marginTop: 22 }}>
-                    <h4 style={{ margin: "0 0 10px", fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>Lệnh rút gần đây</h4>
+                    <div className={s.historyHeadingRow}>
+                      <h4 style={{ margin: 0, fontSize: 13, color: "var(--muted)", fontWeight: 600 }}>Lệnh rút gần đây</h4>
+                      {wallet.total_withdrawn > 0 && (
+                        <button
+                          type="button"
+                          className={s.miniShareBtn}
+                          onClick={() =>
+                            setSharePayload({
+                              kind: "withdrawal",
+                              amount: wallet.total_withdrawn,
+                              bankName: wallet.bank_name,
+                              status: "completed",
+                              isTotalSummary: true,
+                            })
+                          }
+                        >
+                          <ImageSquare size={12} weight="bold" aria-hidden="true" />
+                          <span>Khoe tổng đã rút</span>
+                        </button>
+                      )}
+                    </div>
                     <div className={s.list}>
                       {history.slice(0, 3).map((item) => (
                         <article className={s.record} key={item.id}>
@@ -1701,33 +1767,55 @@ export default function AccountModal({
                             <time>{formatDate(item.created_at)}</time>
                           </div>
                           {item.note && !/napas/i.test(item.note) && <p>{item.note}</p>}
-                          {item.bank_account_no && (
+                          {(item.bank_account_no || item.status !== "rejected") && (
                             <div style={{ marginTop: 6 }}>
-                              <button
-                                type="button"
-                                onClick={() => setActiveQrItem(activeQrItem?.id === item.id ? null : item)}
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 4,
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  color: "#15803d",
-                                  background: "#f0fdf4",
-                                  border: "1px solid #bbf7d0",
-                                  padding: "3px 8px",
-                                  borderRadius: 4,
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                                  <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
-                                  <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                                </svg>
-                                <span>{activeQrItem?.id === item.id ? "Ẩn mã QR" : "Mã VietQR rút tiền"}</span>
-                              </button>
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                                {item.bank_account_no && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveQrItem(activeQrItem?.id === item.id ? null : item)}
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      color: "#15803d",
+                                      background: "#f0fdf4",
+                                      border: "1px solid #bbf7d0",
+                                      padding: "3px 8px",
+                                      borderRadius: 4,
+                                      cursor: "pointer",
+                                    }}
+                                  >
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                      <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                                      <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                                      <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                                      <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                                    </svg>
+                                    <span>{activeQrItem?.id === item.id ? "Ẩn mã QR" : "Mã VietQR rút tiền"}</span>
+                                  </button>
+                                )}
+                                {item.status !== "rejected" && (
+                                  <button
+                                    type="button"
+                                    className={s.miniShareBtn}
+                                    onClick={() =>
+                                      setSharePayload({
+                                        kind: "withdrawal",
+                                        amount: item.amount,
+                                        bankName: item.bank_name,
+                                        status: item.status === "completed" ? "completed" : "pending",
+                                        dateLabel: formatDate(item.created_at),
+                                      })
+                                    }
+                                  >
+                                    <ImageSquare size={12} weight="bold" aria-hidden="true" />
+                                    <span>Khoe ảnh rút tiền</span>
+                                  </button>
+                                )}
+                              </div>
                               {activeQrItem?.id === item.id && (
                                 <div style={{ marginTop: 8, textAlign: "center", padding: 8, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8 }}>
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1771,6 +1859,19 @@ export default function AccountModal({
           </div>
         </footer>
       </div>
+      {sharePayload && (
+        <ShareCardModal
+          payload={sharePayload}
+          userCtx={{
+            userId: user.id,
+            isReferredUser: knownInvitedUser,
+            welcomeReward: referral?.settings?.refereeReward ?? 20000,
+            referrerSharePercent: referral?.settings?.referrerCommissionSharePercent ?? 5,
+          }}
+          onClose={() => setSharePayload(null)}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

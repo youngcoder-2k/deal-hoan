@@ -35,6 +35,7 @@ import {
 } from "@/lib/deals/affiliate";
 import { cashbackFor } from "@/lib/deals/score";
 import { type CalculatedProduct } from "@/lib/deals/resolve";
+import type { ShareCardPayload } from "@/lib/share/share-card-content";
 import {
   clearAccountCache,
   fetchUserAccount,
@@ -228,6 +229,10 @@ const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
   ssr: false,
 });
 
+const ShareCardModal = dynamic(() => import("@/app/components/share-card-modal"), {
+  ssr: false,
+});
+
 const preloadAccountModal = () => {
   void import("@/app/components/account-modal");
 };
@@ -350,6 +355,7 @@ export default function HomeClient({
   const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
   const [userBalance, setUserBalance] = useState<number | null>(null);
   const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
+  const [shareCardPayload, setShareCardPayload] = useState<ShareCardPayload | null>(null);
   const openAccountDialog = (tab: "orders" | "referral" | "withdraw" = "orders") => {
     setAccountInitialTab(tab);
     setAccountOpen(true);
@@ -1097,6 +1103,25 @@ export default function HomeClient({
                       notify(`Đang chuyển tới ${result || "Shopee"} để nhận hoàn tiền!`);
                     }}
                     onClear={() => resetCalculation()}
+                    onShare={() => {
+                      const isFood = calculatedProduct.platform?.toLowerCase().includes("food");
+                      const rate =
+                        calculatedProduct.cashbackRate ??
+                        (calculatedProduct.price > 0
+                          ? Math.round((calculatedProduct.cashback / calculatedProduct.price) * 1000) / 10
+                          : isFood
+                            ? 6.0
+                            : 0);
+                      setShareCardPayload({
+                        kind: "cashback",
+                        platform: calculatedProduct.platform,
+                        productName: calculatedProduct.name,
+                        orderValue: calculatedProduct.price,
+                        cashbackAmount: calculatedProduct.cashback,
+                        cashbackRate: rate,
+                        isEstimate: true,
+                      });
+                    }}
                     isLoggedIn={Boolean(user)}
                     onRequireAuth={handleRequireAuth}
                   />
@@ -1611,6 +1636,17 @@ export default function HomeClient({
             setAccountOpen(false);
             signOut();
           }}
+          onNotify={notify}
+        />
+      )}
+      {shareCardPayload && (
+        <ShareCardModal
+          payload={shareCardPayload}
+          userCtx={{
+            userId: user?.id,
+            isReferredUser,
+          }}
+          onClose={() => setShareCardPayload(null)}
           onNotify={notify}
         />
       )}
