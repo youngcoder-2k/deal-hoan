@@ -1,7 +1,7 @@
 .trigger { background:none; border:0; font:inherit; cursor:pointer; padding:0; }
 .trigger:hover { opacity:.8; }
 .trigger:focus-visible { outline:3px solid #ff692d; outline-offset:5px; border-radius:4px; }
-.dialog { padding:0; border:0; border-radius:20px; width:min(480px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; color:#182536; background:#fff; box-shadow:0 20px 80px #0005; }
+.dialog { position:fixed; inset:0; margin:auto; padding:0; border:0; border-radius:20px; width:min(480px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; color:#182536; background:#fff; box-shadow:0 20px 80px #0005; }
 .dialog::backdrop { background:#101a2bb3; backdrop-filter:blur(4px); }
 .panel { padding:16px; }
 .header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
