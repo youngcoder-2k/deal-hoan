@@ -265,22 +265,23 @@ function drawQrFooter(
   });
 
   // Branded link badge
-  const pillY = qrY + 154;
+  const pillY = refCode ? qrY + 144 : qrY + 154;
+  const pillH = refCode ? 42 : 46;
   const urlLabel = displayUrl;
-  ctx.font = `700 23px ${FONT_FAMILY}`;
+  ctx.font = `700 22px ${FONT_FAMILY}`;
   const urlW = Math.min(textMaxW, ctx.measureText(urlLabel).width + 30);
-  drawRoundedRect(ctx, textX, pillY, urlW, 46, 12);
+  drawRoundedRect(ctx, textX, pillY, urlW, pillH, 12);
   ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
   ctx.fill();
   ctx.fillStyle = "#fde68a";
   ctx.textBaseline = "middle";
-  ctx.fillText(urlLabel, textX + 15, pillY + 24);
+  ctx.fillText(urlLabel, textX + 15, pillY + pillH / 2 + 1);
 
   if (refCode) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.font = `600 18px ${FONT_FAMILY}`;
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(`Mã giới thiệu: ${refCode}`, textX + 2, qrY + qrSize - 1);
+    ctx.fillText(`Mã giới thiệu: ${refCode}`, textX + 2, qrY + qrSize - 2);
   }
 
   ctx.restore();
@@ -375,7 +376,12 @@ export async function renderShareCardBlob(
     ctx.font = `700 22px ${FONT_FAMILY}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = payload.kind === "invite" ? "rgba(255,255,255,0.88)" : "#9a3412";
+    ctx.fillStyle =
+      payload.kind === "invite"
+        ? "rgba(255,255,255,0.88)"
+        : payload.kind === "withdrawal"
+          ? "#065f46"
+          : "#9a3412";
     ctx.fillText("MẸO MUA SẮM HOÀN TIỀN THẬT · DEALHOAN.COM", width / 2, 146);
     ctx.restore();
   }
@@ -668,30 +674,38 @@ export async function renderShareCardBlob(
       ctx.font = `800 23px ${FONT_FAMILY}`;
       ctx.fillText(val, innerX + innerW - 20, midY);
     });
+
+    // Bottom trust strip inside withdrawal card for clean vertical balance
+    const wTicksY = mainCardY + mainCardH - (isStory ? 96 : 48);
+    const wPerks = ["✓ Tiền mặt rút về bank", "✓ Đối soát minh bạch", "✓ Rút từ 10.000đ"];
+    ctx.font = `700 22px ${FONT_FAMILY}`;
+    ctx.fillStyle = "#475569";
+    ctx.textBaseline = "middle";
+    const wColW = innerW / 3;
+    wPerks.forEach((p, idx) => {
+      ctx.textAlign = idx === 0 ? "left" : idx === 1 ? "center" : "right";
+      const tx = idx === 0 ? innerX : idx === 1 ? innerX + innerW / 2 : innerX + innerW;
+      ctx.fillText(p, tx, wTicksY, wColW + 40);
+    });
     ctx.restore();
   } else {
     // Invite Card ("Mời bạn nhận 20k + hoàn tiền 4 sàn")
     const reward = Math.max(0, Math.round(payload.welcomeReward ?? welcomeReward));
-    let cursorY = mainCardY + (isStory ? 110 : 60);
+    let cursorY = mainCardY + (isStory ? 110 : 62);
 
-    // Big headline
+    // Balanced 2-line headline (no orphan single word)
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#172131";
-    ctx.font = `900 44px ${FONT_FAMILY}`;
-    const headLines = wrapTextLines(
-      ctx,
-      "Mua sắm online đừng quên lấy lại tiền hoàn!",
-      innerW,
-      2
-    );
+    ctx.font = `900 42px ${FONT_FAMILY}`;
+    const headLines = ["Mua sắm online đừng quên", "nhận lại tiền hoàn thật!"];
     headLines.forEach((line, idx) => {
-      ctx.fillText(line, width / 2, cursorY + idx * 56);
+      ctx.fillText(line, width / 2, cursorY + idx * 54);
     });
     ctx.restore();
 
-    cursorY += headLines.length * 56 + 30;
+    cursorY += headLines.length * 54 + 28;
 
     // Gift highlight box
     const giftBoxH = isStory ? 340 : 250;

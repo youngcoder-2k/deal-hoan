@@ -195,16 +195,18 @@
 
 .captionText {
   width: 100%;
-  min-height: 68px;
-  resize: none;
+  max-height: 82px;
+  overflow-y: auto;
   border: 1px solid #e7dfd9;
   border-radius: 10px;
   padding: 8px 10px;
   background: #fbf8f6;
   color: #334155;
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.48;
   font-family: inherit;
+  user-select: all;
+  word-break: break-word;
 }
 
 .actions {

@@ -295,13 +295,12 @@ export default function ShareCardModal({
                 )}
               </button>
             </div>
-            <textarea
+            <div
               className={s.captionText}
-              readOnly
-              value={caption}
               aria-label="Caption chia sẻ mẫu"
-              onFocus={(e) => e.currentTarget.select()}
-            />
+            >
+              {caption}
+            </div>
           </div>
 
           <div className={`${s.actions} ${!canNativeShareFile ? s.actionsSingle : ""}`}>
