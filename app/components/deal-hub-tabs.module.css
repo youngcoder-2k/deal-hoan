@@ -1,5 +1,5 @@
 .hub {
-  min-height: 100vh;
+  flex: 1 0 auto;
   color: #171717;
 }
 .hub :global(.search button) { min-width: 96px; }

@@ -3,6 +3,12 @@
   --cashback-ink: #101b2a;
   --cashback-muted: #677182;
 }
+.chromeRoot {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
 .page :global(.utility) { height: 37px; background: #ff5429; color: #fff; }
 .page :global(.utility .container) { max-width: 1320px; }
 .page :global(.utility a:hover) { text-decoration: underline; }
@@ -20,7 +26,7 @@
 .header :global(.search:focus-within) { outline: 3px solid #f98151; outline-offset: 2px; }
 .header :global(.search input) { text-overflow: ellipsis; }
 .header :global(.search svg) { flex-shrink: 0; color: #647082; }
-.header :global(.search button) { background: var(--cashback-orange); white-space: nowrap; }
+.header :global(.search button) { background: var(--cashback-orange); white-space: nowrap; min-width: 96px; }
 .header :global(.nav nav) { flex-shrink: 0; gap: 8px; }
 .header :global(.nav nav a) { display: inline-flex; align-items: center; gap: 6px; padding: 11px 12px; font-size: 13px; white-space: nowrap; }
 .header :global(.nav nav .active) { color: #e84118; background: #fff1ed; }
@@ -60,6 +66,7 @@
   }
 }
 .header :global(.account .account-login-btn) { background: #fff3ec; color: #cd3915; border: 1px solid #ffd6c5; font-size: 12px; padding: 11px 13px; }
+.header :global(.account .account-login-btn:disabled) { opacity: 1; }
 .header :global(.account .account-login-btn:hover) { background: #ffe6d8; }
 .header :global(.account-wallet-btn) { border-color: #ffdac9; background: #fff9f5; color: #172131; }
 .header :global(.account-avatar), .header :global(.account-balance-tag) { background: #ffeadb; color: #ba3e16; }
@@ -354,7 +361,7 @@
 }
 @media (min-width: 641px) and (max-width: 900px) {
   .header :global(.nav) { gap: 10px; }
-  .header :global(.search button) { padding-inline: 10px; }
+  .header :global(.search button) { padding-inline: 10px; min-width: 80px; }
   .header :global(.account-name) { display: none; }
 }
 @media (min-width: 641px) and (max-width: 720px) {
@@ -381,7 +388,7 @@
   .page :global(.utility .container) { padding: 0 10px; justify-content: center; }
   .page :global(.utility-left) { display: flex; }
   .page :global(.utility-right) { display: none; }
-  .header :global(.nav) { min-height: 60px; padding: 10px 16px; gap: 8px; }
+  .header :global(.nav) { min-height: 60px; padding: 10px 14px; gap: 6px; flex-wrap: nowrap; }
   .header :global(.search) { display: none; }
   .header :global(.account) { gap: 5px; max-width: 100%; }
   .header :global(.account .account-login-btn) { min-height: 38px; padding: 0 10px; font-size: 11px; }

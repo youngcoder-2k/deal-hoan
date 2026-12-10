@@ -4,6 +4,7 @@ import ScrollToTop from "@/app/components/scroll-to-top";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
+import { SiteChrome } from "@/app/components/site-chrome";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import {
   DEFAULT_OG_IMAGE,
@@ -167,7 +168,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
         <ReferralTracker />
         <InAppBrowserGuard />
-        {children}
+        <SiteChrome>{children}</SiteChrome>
         <ScrollToTop />
         <ServiceWorkerRegister />
       </body>

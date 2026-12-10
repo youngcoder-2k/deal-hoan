@@ -12,13 +12,15 @@ import { HeaderLogo } from "@/app/components/header-logo";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import styles from "../home-redesign.module.css";
 
-type HeaderSearch = {
+export type SiteHeaderSection = "home" | "deals" | "vouchers";
+
+export type SiteHeaderSearch = {
   value: string;
   onChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
-type HeaderAccount = {
+export type SiteHeaderAccount = {
   user: User | null;
   isUserAdmin: boolean;
   isReferredUser: boolean | null;
@@ -30,10 +32,10 @@ type HeaderAccount = {
 };
 
 type SiteHeaderProps = {
-  section: "home" | "deals" | "vouchers";
+  section: SiteHeaderSection;
 } & (
   | { loading: true; search?: never; account?: never }
-  | { loading?: false; search: HeaderSearch; account: HeaderAccount }
+  | { loading?: false; search: SiteHeaderSearch; account: SiteHeaderAccount }
 );
 
 function formatHeaderBalance(amount: number) {
@@ -71,7 +73,7 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
             <span className={styles.utilityDivider} aria-hidden="true" />
             <Link href={home ? "#how" : "/#how"} className={styles.utilityNavLink}>Cách hoạt động</Link>
             <Link href={home ? "#faq" : "/#faq"} className={styles.utilityNavLink}>Câu hỏi thường gặp</Link>
-            <a href="#contact">Liên hệ</a>
+            <Link href={home ? "#contact" : "/#contact"}>Liên hệ</Link>
           </div>
         </div>
       </div>

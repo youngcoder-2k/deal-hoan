@@ -2,6 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { SiteHeader } from "@/app/components/site-header";
+import {
+  useSiteHeaderBridge,
+  useSiteHeaderContext,
+} from "@/app/components/site-chrome";
 import { useRouter } from "next/navigation";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
@@ -902,16 +906,28 @@ export default function HomeClient({
     Math.floor((seconds % 3600) / 60),
     seconds % 60,
   ].map((x) => String(x).padStart(2, "0"));
+  const { inPersistentShell } = useSiteHeaderContext();
+  useSiteHeaderBridge({
+    section: "home",
+    search: { value: searchQuery, onChange: setSearchQuery, onSubmit: handleHeaderSearchSubmit },
+    account: {
+      user, isUserAdmin, isReferredUser, userBalance, authPending,
+      signInWithGoogle, openAccountDialog, fetchUserBalance,
+    },
+  });
+
   return (
     <main ref={pageRef} className={`${styles.page} ${motionStyles.motionPage}`}>
-      <SiteHeader
-        section="home"
-        search={{ value: searchQuery, onChange: setSearchQuery, onSubmit: handleHeaderSearchSubmit }}
-        account={{
-          user, isUserAdmin, isReferredUser, userBalance, authPending,
-          signInWithGoogle, openAccountDialog, fetchUserBalance,
-        }}
-      />
+      {!inPersistentShell && (
+        <SiteHeader
+          section="home"
+          search={{ value: searchQuery, onChange: setSearchQuery, onSubmit: handleHeaderSearchSubmit }}
+          account={{
+            user, isUserAdmin, isReferredUser, userBalance, authPending,
+            signInWithGoogle, openAccountDialog, fetchUserBalance,
+          }}
+        />
+      )}
       <section className={styles.hero} aria-label="Tính tiền hoàn sản phẩm">
         <div className={styles.heroGrid}>
           <CashbackStory />

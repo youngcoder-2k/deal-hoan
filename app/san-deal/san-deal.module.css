@@ -7,7 +7,9 @@
   --muted: #647082;
   --surface: #ffffff;
   --bg: #faf3ef;
-  min-height: 100vh;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-app), "Be Vietnam Pro", sans-serif;

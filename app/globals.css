@@ -175,8 +175,11 @@ header {
 @media (max-width: 768px) {
   .header-logo { width: 163px; }
 }
-@media (max-width: 374px) {
-  .header-logo { width: 144px; }
+@media (max-width: 420px) {
+  .header-logo { width: 136px; }
+}
+@media (max-width: 360px) {
+  .header-logo { width: 120px; }
 }
 .site-footer h3 span {
   color: #ee4d2d;
