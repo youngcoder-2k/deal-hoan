@@ -1,24 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
+import { HandbagSimpleIcon } from "@phosphor-icons/react/dist/csr/HandbagSimple";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
+import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
+import { AlarmIcon } from "@phosphor-icons/react/dist/csr/Alarm";
+import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
-import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
-import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { SITE_CONTACT } from "@/lib/content/contact";
-import { DealHubTabs } from "@/app/components/deal-hub-tabs";
-import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
+import { WalletAvatarSwap } from "@/app/components/header-swap-icon";
+import { VoucherNavigation, VoucherSkeleton } from "./voucher-shell";
+import { VoucherRow } from "./voucher-row";
 import {
   clearAccountCache,
   fetchUserAccount,
@@ -44,7 +46,6 @@ import {
   isTikTokUrl,
 } from "@/lib/deals/affiliate";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import homeStyles from "../home-redesign.module.css";
 import s from "./ma-giam-gia.module.css";
 
 function formatHeaderBalance(amount: number): string {
@@ -77,6 +78,7 @@ function getNextPeakSlotCountdown(nowMs: number) {
   }
 
   return {
+    today: vn.dateStr,
     nextSlot: `${String(nextHour).padStart(2, "0")}:00`,
     hh: String(Math.floor(secondsUntil / 3600)).padStart(2, "0"),
     mm: String(Math.floor((secondsUntil % 3600) / 60)).padStart(2, "0"),
@@ -92,40 +94,12 @@ function formatShortTime(iso: string): string {
   return `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}`;
 }
 
-/** Trims repeated prefixes like "Back Mã HVLPD1" or "Đã dùng 96%" already shown as pills. */
-function getCrispTitle(post: LiveVoucherPost): string {
-  let t = post.title;
-  t = t.replace(/^back\s+mã\s+[A-Z0-9]{4,24}\s*[:\-–]?\s*/i, "");
-  if (post.usedPercent !== null) {
-    t = t.replace(/\.?\s*đã\s+dùng\s+\d{1,3}%\s*$/i, "");
-  }
-  t = t.replace(/^[🔥⚡📣⭐️👉\s]+/, "").replace(/[🔥⚡]+$/g, "").trim();
-  if (!t) return post.title;
-  return t.charAt(0).toUpperCase() + t.slice(1);
-}
-
-/** Banner-only back alerts (linking to shopee.vn/m/...) must be saved on the banner, not typed manually. */
-function isBannerOnlyBackPost(post: LiveVoucherPost): boolean {
-  if (post.category !== "back") return false;
-  const hasBannerLink = post.links.some((l) => /shopee\.vn\/m\//i.test(l.cleanShopeeUrl));
-  const hasWalletLink = post.links.some((l) =>
-    /shopee\.vn\/user\/voucher-wallet/i.test(l.cleanShopeeUrl)
-  );
-  return hasBannerLink && !hasWalletLink;
-}
-
-/** Shortens verbose button labels to crisp 2-3 word CTAs. */
-function getShortButtonLabel(link: LiveVoucherLink, index: number, total: number): string {
-  const l = link.label.toLowerCase();
-  if (link.isProduct) return total > 1 ? `Săn mẫu ${index + 1}` : "Săn ngay";
-  if (l.includes("list")) return "List áp mã";
-  if (l.includes("kho voucher")) return "Kho Voucher";
-  if (l.includes("shopeevip")) return "Lưu trên banner";
-  if (l.includes("ig")) return "Lưu trên banner";
-  if (l.includes("nhập mã")) return "Nhập mã";
-  if (/shopee\.vn\/m\//i.test(link.cleanShopeeUrl)) return "Lưu trên banner";
-  return "Lưu mã";
-}
+const filters = [
+  { key: "all", label: "Tất cả", Icon: HandbagSimpleIcon },
+  { key: "back", label: "Mã Back", Icon: LightningIcon },
+  { key: "voucher", label: "Khung giờ", Icon: ClockIcon },
+  { key: "deal", label: "Deal hời", Icon: TagIcon },
+] as const;
 
 async function copyTextWithFallback(text: string): Promise<boolean> {
   try {
@@ -168,14 +142,18 @@ export default function MaGiamGiaClient({
   initialQuery?: string;
 }) {
   const router = useRouter();
-  const [data, setData] = useState<LiveVouchersQueryResult>(initialData);
+  const [result, setResult] = useState({ data: initialData, category: initialCategory, query: initialQuery });
+  const { data } = result;
   const [category, setCategory] = useState<"all" | LiveVoucherCategory>(initialCategory);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
-  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const requestRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const filterChanged = result.category !== category || result.query !== debouncedQuery;
+  const loading = refreshing || (filterChanged && !failed);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [expandedLinkIds, setExpandedLinkIds] = useState<Record<string, boolean>>({});
   const [toastMsg, setToastMsg] = useState("");
 
   // Auth & wallet state
@@ -196,14 +174,16 @@ export default function MaGiamGiaClient({
     const baseMs = Date.parse(initialData.updatedAt);
     return Number.isFinite(baseMs) ? baseMs : 0;
   });
-  const [countdown, setCountdown] = useState(() => {
-    const baseMs = Date.parse(initialData.updatedAt);
-    return getNextPeakSlotCountdown(Number.isFinite(baseMs) ? baseMs : 0);
-  });
+  const countdown = getNextPeakSlotCountdown(nowTickMs);
+  const updatedMs = Date.parse(data.updatedAt);
+  const freshness = nowTickMs - updatedMs < 60000
+    ? "Vừa cập nhật"
+    : "Cập nhật " + formatShortTime(data.updatedAt);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const didMountRef = useRef(false);
+  const userId = user?.id;
 
   const notify = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -228,18 +208,14 @@ export default function MaGiamGiaClient({
 
   const fetchUserBalance = useCallback(
     (force = false) => {
-      if (!user?.id) return;
-      void fetchUserAccount(user.id, { force }).then(applyAccountSnapshot);
+      if (!userId) return;
+      void fetchUserAccount(userId, { force }).then(applyAccountSnapshot);
     },
-    [user?.id, applyAccountSnapshot]
+    [userId, applyAccountSnapshot]
   );
 
   useEffect(() => {
-    const tick = () => {
-      const now = Date.now();
-      setNowTickMs(now);
-      setCountdown(getNextPeakSlotCountdown(now));
-    };
+    const tick = () => setNowTickMs(Date.now());
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -264,60 +240,79 @@ export default function MaGiamGiaClient({
   }, []);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!userId) return;
     let mounted = true;
-    const cached = getCachedAccount(user.id);
+    const cached = getCachedAccount(userId);
     if (cached) {
       queueMicrotask(() => {
         if (mounted) applyAccountSnapshot(cached);
       });
     }
-    void fetchUserAccount(user.id, { force: false }).then((snap) => {
+    void fetchUserAccount(userId, { force: false }).then((snap) => {
       if (mounted && snap) applyAccountSnapshot(snap);
     });
     return () => {
       mounted = false;
     };
-  }, [user?.id, applyAccountSnapshot]);
+  }, [userId, applyAccountSnapshot]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(searchInput.trim()), 250);
     return () => clearTimeout(t);
   }, [searchInput]);
 
+  // A slow poll or a previous search must never overwrite the current filter.
   const loadFeed = useCallback(
-    async (opts?: { silent?: boolean; forceRefresh?: boolean }) => {
-      if (!opts?.silent) setLoading(true);
+    async (mode: "filter" | "poll" | "refresh") => {
+      if (mode === "poll" && requestRef.current) return;
+      requestRef.current?.abort();
+      const controller = new AbortController();
+      requestRef.current = controller;
+      if (mode !== "poll") {
+        setRefreshing(mode === "refresh");
+        setFailed(false);
+      }
       try {
         const qs = new URLSearchParams({ category, limit: "50" });
         if (debouncedQuery) qs.set("q", debouncedQuery);
-        if (opts?.forceRefresh) qs.set("refresh", "1");
-        const res = await fetch(`/api/live-vouchers?${qs.toString()}`);
+        if (mode === "refresh") qs.set("refresh", "1");
+        const res = await fetch(`/api/live-vouchers?${qs}`, { signal: controller.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const next: LiveVouchersQueryResult = await res.json();
-        setData(next);
+        if (!controller.signal.aborted) {
+          setResult({ data: next, category, query: debouncedQuery });
+          setFailed(false);
+        }
       } catch {
-        if (!opts?.silent) notify("Chưa tải được mã mới");
+        if (!controller.signal.aborted) setFailed(true);
       } finally {
-        if (!opts?.silent) setLoading(false);
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+          setRefreshing(false);
+        }
       }
     },
-    [category, debouncedQuery, notify]
+    [category, debouncedQuery]
   );
 
   useEffect(() => {
-    if (!didMountRef.current) {
-      didMountRef.current = true;
-      return;
-    }
-    void loadFeed({ silent: false });
+    if (didMountRef.current) void loadFeed("filter");
+    didMountRef.current = true;
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
   }, [loadFeed]);
+
+  useEffect(() => {
+    if (authModalLink) dialogRef.current?.showModal();
+  }, [authModalLink]);
 
   useEffect(() => {
     const intervalMs = countdown.isBurst ? 3000 : 60000;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
-      void loadFeed({ silent: true });
+      void loadFeed("poll");
     }, intervalMs);
     return () => clearInterval(timer);
   }, [countdown.isBurst, loadFeed]);
@@ -378,12 +373,8 @@ export default function MaGiamGiaClient({
     setDebouncedQuery(searchInput.trim());
   };
 
-  const openShopeeLink = (cleanUrl: string, allowGuest = false) => {
-    const subId = user?.id
-      ? formatSubIdForUser(user.id)
-      : allowGuest
-        ? "dealhoan"
-        : "dealhoan";
+  const openShopeeLink = (cleanUrl: string) => {
+    const subId = userId ? formatSubIdForUser(userId) : "dealhoan";
     const tracked = buildShopeeAffiliateUrl(cleanUrl, {
       affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
       subId,
@@ -413,84 +404,28 @@ export default function MaGiamGiaClient({
       setCopiedKey(k);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopiedKey(null), 1600);
-      notify(`Đã copy ${code}`);
+      notify(`Đã sao chép ${code}`);
     } else {
       notify("Không sao chép được mã");
     }
   };
 
-  const tabs: { key: "all" | LiveVoucherCategory; label: string }[] = useMemo(
-    () => [
-      { key: "all", label: "Tất cả" },
-      { key: "back", label: "Mã Back" },
-      { key: "voucher", label: "Khung giờ" },
-      { key: "deal", label: "Deal hời" },
-    ],
-    []
-  );
-
   return (
-    <div className={`${homeStyles.page} ${s.page}`}>
-      {/* Shared Utility Bar */}
-      <div className="utility">
-        <div className="container">
-          <div className="utility-left">
-            <span>Mua sắm thông minh · Hoàn tiền thật · Tiết kiệm mỗi ngày</span>
-          </div>
-          <div className="utility-right">
-            <a href={SITE_CONTACT.hotlineHref} className={homeStyles.utilityContact}>
-              <PhoneCallIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Hotline: {SITE_CONTACT.hotlineDisplay}</span>
-            </a>
-            <a
-              href={SITE_CONTACT.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={homeStyles.utilityContact}
-            >
-              <FacebookLogoIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Facebook</span>
-            </a>
-            <span className={homeStyles.utilityDivider} aria-hidden="true" />
-            <Link href="/#how" className={homeStyles.utilityNavLink}>Cách hoạt động</Link>
-            <Link href="/#faq" className={homeStyles.utilityNavLink}>Câu hỏi thường gặp</Link>
-            <a href="#contact">Liên hệ</a>
-          </div>
-        </div>
-      </div>
-
-      {/* Shared Sticky Header */}
-      <header className={homeStyles.header}>
-        <div className="container nav">
-          <Link className="brand" href="/" title="DealHoàn — dán link, nhận hoàn tiền">
-            <span className="brand-mark" aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/deal-hoan-mark.png" alt="" />
-            </span>
-            <span className="brand-wordmark">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/deal-hoan-logo.png" alt="DealHoàn — Săn deal · Hoàn tiền" />
-            </span>
-          </Link>
-
-          <form className="search" onSubmit={handleHeaderSearchSubmit}>
-            <MagnifyingGlassIcon size={19} aria-hidden="true" />
+    <div className={s.page}>
+      <header className={s.header}>
+        <div className={s.nav}>
+          <VoucherNavigation />
+          <form className={s.search} role="search" onSubmit={handleHeaderSearchSubmit}>
+            <button type="submit" aria-label="Tìm mã"><MagnifyingGlassIcon aria-hidden="true" /></button>
             <input
+              type="search"
               aria-label="Tìm mã giảm giá hoặc dán link sản phẩm"
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm mã giảm giá, deal hoàn tiền…"
+              onChange={e => setSearchInput(e.target.value)}
+              placeholder="Tìm mã giảm giá"
             />
-            <button type="submit">Tìm mã</button>
           </form>
-
-          <nav>
-            <Link className="active" href="/san-deal">
-              <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
-            </Link>
-          </nav>
-
-          <div className="account">
+          <div className={user ? "account" : s.guest}>
             {user ? (
               <>
                 {isUserAdmin && (
@@ -530,7 +465,7 @@ export default function MaGiamGiaClient({
                 type="button"
                 disabled={authPending}
                 onClick={() => void signInWithGoogle()}
-                className="account-login-btn"
+                className={s.login}
               >
                 {authPending ? "Đang mở…" : "Đăng nhập"}
               </button>
@@ -540,294 +475,85 @@ export default function MaGiamGiaClient({
       </header>
 
       <main className={s.main}>
-        <DealHubTabs active="vouchers" />
-
-        {/* Slim Top Strip */}
-        <section className={s.topBar} aria-label="Mã giảm giá Shopee">
-          <div className={s.topLeft}>
-            <h1 className={s.topTitle}>Mã giảm giá Shopee</h1>
-            {user ? (
-              <span className={s.cashbackPill}>
-                <CheckIcon size={13} weight="bold" aria-hidden="true" />
-                Tự động hoàn tiền
-              </span>
-            ) : (
-              <button
-                type="button"
-                className={s.cashbackLoginPill}
-                disabled={authPending}
-                onClick={() => void signInWithGoogle()}
-              >
-                Đăng nhập nhận hoàn
-              </button>
-            )}
+        <section className={s.banner} aria-label="Lịch săn mã Shopee">
+          <div className={s.intro}>
+            <Image src="/brand/voucher-ticket.webp" className={s.mascot} alt=""
+              width={504} height={420} unoptimized />
+            <div>
+              <h1>Mã giảm giá Shopee</h1>
+              <p><CalendarBlankIcon aria-hidden="true" />Hôm nay, {countdown.today}</p>
+            </div>
           </div>
-
-          <div className={s.clockBox}>
-            <span className={s.liveDot} aria-hidden="true" />
-            <span className={s.clockText}>
-              {countdown.isBurst ? "Đang back mã" : `Khung ${countdown.nextSlot}`}
-            </span>
-            <div className={s.countdownDigits} aria-label="Đếm ngược khung giờ">
-              <span className={s.digitCell}>{countdown.hh}</span>
-              <span className={s.digitColon}>:</span>
-              <span className={s.digitCell}>{countdown.mm}</span>
-              <span className={s.digitColon}>:</span>
-              <span className={s.digitCell}>{countdown.ss}</span>
+          <div className={s.clock}>
+            <AlarmIcon className={s.alarm} aria-hidden="true" />
+            <div className={s.slot}>
+              <strong>Khung {countdown.nextSlot}</strong>
+              <span>Bắt đầu sau</span>
+            </div>
+            <div className={s.timer} role="timer" aria-label="Đếm ngược đến khung tiếp theo">
+              <span>{countdown.hh}</span>:<span>{countdown.mm}</span>:<span>{countdown.ss}</span>
             </div>
           </div>
         </section>
 
-        {/* Minimal Filter Row */}
-        <div className={s.filterBar}>
-          <div className={s.tabRow} role="tablist" aria-label="Loại mã">
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={category === tab.key}
-                className={`${s.tabBtn} ${category === tab.key ? s.tabBtnActive : ""}`}
-                onClick={() => setCategory(tab.key)}
-              >
-                {tab.label}
+        <div className={s.toolbar}>
+          <div className={s.filters} role="group" aria-label="Loại mã">
+            {filters.map(({ key, label, Icon }) => (
+              <button key={key} type="button" aria-pressed={category === key}
+                onClick={() => setCategory(key)}>
+                <Icon aria-hidden="true" />{label}
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            className={s.refreshBtn}
-            disabled={loading}
-            onClick={() => void loadFeed({ silent: false, forceRefresh: true })}
-            title="Cập nhật mới nhất"
-            aria-label="Cập nhật mới nhất"
-          >
-            <ArrowClockwiseIcon
-              size={16}
-              weight="bold"
-              className={loading ? s.spin : ""}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-
-        {/* Mobile-only Search */}
-        <div className={s.mobileSearchWrap}>
-          <div className={s.searchWrap}>
-            <MagnifyingGlassIcon size={16} aria-hidden="true" />
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm mã..."
-              aria-label="Tìm mã giảm giá"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                className={s.clearBtn}
-                onClick={() => {
-                  setSearchInput("");
-                  setDebouncedQuery("");
-                }}
-                aria-label="Xóa"
-              >
-                <XIcon size={12} weight="bold" aria-hidden="true" />
-              </button>
-            )}
+          <div className={s.update}>
+            <span className={s.status} role="status" data-error={failed}>
+              {loading ? "Đang tải…" : failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang back mã" : freshness}
+            </span>
+            <button type="button" disabled={loading} onClick={() => void loadFeed("refresh")}
+              aria-label="Cập nhật mới nhất" title="Cập nhật mới nhất">
+              <ArrowClockwiseIcon className={loading ? s.spin : undefined} aria-hidden="true" />
+            </button>
           </div>
         </div>
-
-        {/* Clean 3-column Voucher Cards */}
-        {data.items.length === 0 ? (
-          <div className={s.emptyState}>
-            <h3>Chưa có mã phù hợp</h3>
-            <p>Thử chọn mục khác hoặc tải lại.</p>
-            <button
-              type="button"
-              className={s.primaryBtn}
-              onClick={() => {
+        {failed && (
+          <div className={s.error} role="alert">
+            Chưa tải được mã mới.
+            <button type="button" onClick={() => void loadFeed("refresh")}>Thử lại</button>
+          </div>
+        )}
+        <section aria-label="Danh sách mã giảm giá" aria-busy={loading}>
+          {filterChanged ? (
+            loading && <VoucherSkeleton />
+          ) : data.items.length ? (
+            <div className={s.list}>
+              {data.items.map(post => (
+                <VoucherRow key={post.id} post={post} copiedKey={copiedKey}
+                  expired={post.category === "back" && nowTickMs - Date.parse(post.postedAt) > 15 * 60 * 1000}
+                  onCopy={handleCopyCode} onOpen={handleActionClick} />
+              ))}
+            </div>
+          ) : !failed && (
+            <div className={s.empty} role="status">
+              <h2>Chưa có mã phù hợp</h2>
+              <p>Thử chọn mục khác hoặc tìm với từ khóa ngắn hơn.</p>
+              <button type="button" className={s.action} onClick={() => {
+                if (category === "all" && !debouncedQuery) void loadFeed("refresh");
                 setCategory("all");
                 setSearchInput("");
                 setDebouncedQuery("");
-              }}
-            >
-              Xem tất cả
-            </button>
-          </div>
-        ) : (
-          <div className={s.grid}>
-            {data.items.map((post) => {
-              const isBodyExpanded = Boolean(expandedIds[post.id]);
-              const isLinksExpanded = Boolean(expandedLinkIds[post.id]);
-              const crispTitle = getCrispTitle(post);
-              const showBody = Boolean(post.body) && post.category !== "back";
-              const isLongBody = showBody && (post.body.length > 90 || post.body.includes("\n"));
-
-              const visibleLinks = isLinksExpanded ? post.links : post.links.slice(0, 2);
-              const hiddenLinkCount = post.links.length - visibleLinks.length;
-              const bannerOnly = isBannerOnlyBackPost(post);
-              const copyableCodes = bannerOnly ? [] : post.codes;
-              const postedMs = Date.parse(post.postedAt) || 0;
-              const isExpiredBack =
-                post.category === "back" &&
-                nowTickMs > 0 &&
-                postedMs > 0 &&
-                nowTickMs - postedMs > 15 * 60 * 1000;
-
-              const catLabel =
-                post.category === "back"
-                  ? isExpiredBack
-                    ? "QUA KHUNG"
-                    : "BACK"
-                  : post.category === "voucher"
-                    ? "MÃ"
-                    : "DEAL";
-              const catClass =
-                post.category === "back"
-                  ? isExpiredBack
-                    ? s.catExpired
-                    : s.catBack
-                  : post.category === "voucher"
-                    ? s.catVoucher
-                    : s.catDeal;
-
-              return (
-                <article
-                  key={post.id}
-                  className={`${s.card} ${
-                    post.category === "back" && !isExpiredBack ? s.cardBack : ""
-                  } ${isExpiredBack ? s.cardExpired : ""}`}
-                >
-                  <div className={s.cardTop}>
-                    <div className={s.cardBadges}>
-                      <span className={`${s.catBadge} ${catClass}`}>
-                        {post.category === "back" && (
-                          <LightningIcon size={11} weight="fill" aria-hidden="true" />
-                        )}
-                        {catLabel}
-                      </span>
-                      {post.usedPercent !== null && (
-                        <span className={s.usedPill}>Dùng {post.usedPercent}%</span>
-                      )}
-                    </div>
-                    <span className={s.timeText}>{formatShortTime(post.postedAt)}</span>
-                  </div>
-
-                  <div className={s.cardMain}>
-                    {post.imageUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={post.imageUrl}
-                        alt=""
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className={s.thumb}
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                    )}
-                    <div className={s.cardInfo}>
-                      <h2 className={s.cardTitle} title={crispTitle}>
-                        {crispTitle}
-                      </h2>
-                      {showBody && (
-                        <>
-                          <p
-                            className={`${s.cardSub} ${
-                              isBodyExpanded ? s.cardSubExpanded : ""
-                            }`}
-                          >
-                            {post.body}
-                          </p>
-                          {isLongBody && (
-                            <button
-                              type="button"
-                              className={s.expandLink}
-                              onClick={() =>
-                                setExpandedIds((prev) => ({
-                                  ...prev,
-                                  [post.id]: !prev[post.id],
-                                }))
-                              }
-                            >
-                              {isBodyExpanded ? "Thu gọn" : "Chi tiết"}
-                            </button>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {copyableCodes.length > 0 && (
-                    <div className={s.codeRow}>
-                      {copyableCodes.slice(0, 2).map((code) => {
-                        const isCopied = copiedKey === `${post.id}:${code}`;
-                        return (
-                          <button
-                            key={code}
-                            type="button"
-                            className={`${s.codeBtn} ${isCopied ? s.codeBtnCopied : ""}`}
-                            onClick={() => void handleCopyCode(post.id, code)}
-                            title="Copy mã"
-                          >
-                            <span>{code}</span>
-                            {isCopied ? (
-                              <CheckIcon size={13} weight="bold" aria-hidden="true" />
-                            ) : (
-                              <CopyIcon size={13} aria-hidden="true" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {visibleLinks.length > 0 && (
-                    <div className={s.actionsRow}>
-                      {visibleLinks.map((link, idx) => (
-                        <button
-                          key={`${post.id}-${link.cleanShopeeUrl}`}
-                          type="button"
-                          className={idx === 0 ? s.primaryBtn : s.secondaryBtn}
-                          onClick={() => handleActionClick(post, link)}
-                        >
-                          <span>{getShortButtonLabel(link, idx, post.links.length)}</span>
-                          <ArrowRightIcon size={12} weight="bold" aria-hidden="true" />
-                        </button>
-                      ))}
-                      {hiddenLinkCount > 0 && (
-                        <button
-                          type="button"
-                          className={s.moreLinksBtn}
-                          onClick={() =>
-                            setExpandedLinkIds((prev) => ({ ...prev, [post.id]: true }))
-                          }
-                        >
-                          +{hiddenLinkCount}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
+              }}>Xem tất cả</button>
+            </div>
+          )}
+        </section>
       </main>
 
       {/* Guest Auth Modal */}
       {authModalLink && (
-        <div
-          className={s.modalBackdrop}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="voucher-auth-title"
-          onClick={() => setAuthModalLink(null)}
-        >
-          <div className={s.modalCard} onClick={(e) => e.stopPropagation()}>
+        <dialog ref={dialogRef} className={s.dialog} aria-labelledby="voucher-auth-title"
+          onCancel={() => setAuthModalLink(null)} onClick={e => {
+            if (e.target === e.currentTarget) setAuthModalLink(null);
+          }}>
+          <div className={s.modalCard}>
             <button
               type="button"
               className={s.modalClose}
@@ -857,14 +583,14 @@ export default function MaGiamGiaClient({
               onClick={() => {
                 const target = authModalLink.link.cleanShopeeUrl;
                 setAuthModalLink(null);
-                openShopeeLink(target, true);
+                openShopeeLink(target);
               }}
             >
               <span>Mở Shopee ngay (không hoàn)</span>
               <ArrowRightIcon size={13} aria-hidden="true" />
             </button>
           </div>
-        </div>
+        </dialog>
       )}
 
       {accountOpen && user && (
