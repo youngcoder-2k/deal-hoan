@@ -2,8 +2,8 @@
 
 import { useState, type PointerEvent } from "react";
 import Image from "next/image";
+import GuideVideo from "./guide-video";
 import shopeeFoodLogo from "@/public/brand/shopeefood-logo.png";
-import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowArcRightIcon } from "@phosphor-icons/react/dist/csr/ArrowArcRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -130,7 +130,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
       </ol>
       <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, ShopeeFood, Lazada và TikTok Shop.</p>
       <div className={styles.guideFooter}>
-        <a href="#how" className={styles.guideLink}>Cách lấy link sản phẩm <ArrowRightIcon size={22} aria-hidden="true" /></a>
+        <GuideVideo className={styles.guideLink} />
       </div>
     </div>
   );
