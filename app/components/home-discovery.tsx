@@ -26,6 +26,7 @@ const journey = [
 type Props = { onStart: () => void; onAccount: () => void; signedIn: boolean; accountPending: boolean };
 
 export default function HomeDiscovery({ onStart, onAccount, signedIn, accountPending }: Props) {
+  const [showVideo, setShowVideo] = useState(false);
   return (
     <div className={s.discovery}>
       <section className={s.referenceScene} id="how" aria-labelledby="journey-title">
@@ -49,6 +50,14 @@ export default function HomeDiscovery({ onStart, onAccount, signedIn, accountPen
               </li>
             ))}
           </ol>
+          <details className={s.videoGuide} onToggle={(event) => setShowVideo(event.currentTarget.open)}>
+            <summary>Xem video hướng dẫn mua hàng Shopee <span>58 giây · Không âm thanh</span></summary>
+            {showVideo && <video className={s.guidePlayer} controls playsInline preload="none" aria-label="Hướng dẫn mua hàng Shopee qua DealHoàn">
+              <source src="/videos/huong-dan-shopee-mobile.mp4" media="(max-width: 767px)" type="video/mp4" />
+              <source src="/videos/huong-dan-shopee-hd.mp4" type="video/mp4" />
+              Trình duyệt chưa hỗ trợ video. <a href="/videos/huong-dan-shopee-mobile.mp4">Tải video hướng dẫn</a>
+            </video>}
+          </details>
         </div>
       </section>
 

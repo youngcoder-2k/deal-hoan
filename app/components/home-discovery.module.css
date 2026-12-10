@@ -503,3 +503,11 @@
   .referenceObject { width:72px; height:86px; }
   .referenceSteps h3 { font-size:20px; }
 }
+
+.videoGuide { position:relative; margin:28px auto 0; max-width:720px; border:1px solid #f2d8ca; border-radius:20px; background:#fffaf6; overflow:hidden; }
+.videoGuide summary { cursor:pointer; padding:20px 24px; color:#a93c16; font-weight:700; line-height:1.6; }
+.videoGuide summary span { display:block; margin-left:18px; color:#69717d; font-size:13px; font-weight:400; }
+.videoGuide summary:hover { background:#fff0e5; }
+.videoGuide summary:focus-visible { outline:3px solid #ff692d; outline-offset:-4px; border-radius:18px; }
+.guidePlayer { display:block; width:auto; max-width:100%; height:min(72vh,780px); margin:0 auto 20px; background:#102039; border-radius:12px; }
+@media(max-width:767px) { .videoGuide { margin-top:20px; border-radius:16px; } .videoGuide summary { padding:16px; font-size:14px; } .guidePlayer { height:auto; width:min(100%,360px); max-height:75vh; } }
