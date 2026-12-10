@@ -327,6 +327,7 @@ export default function AccountModal({
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sharePayload, setSharePayload] = useState<WithdrawalSharePayload | null>(null);
 
   const [editingBank, setEditingBank] = useState(false);
@@ -744,6 +745,7 @@ export default function AccountModal({
             patchCachedAccount(user.id, { history: nextHistory });
             return nextHistory;
           });
+          setHistoryOpen(true);
           if (typeof window !== "undefined") {
             try {
               const raw = localStorage.getItem("dealhoan_pending_withdrawals_" + user.id);
@@ -1718,65 +1720,88 @@ export default function AccountModal({
                 )}
                 <button type="submit" className={s.primary} disabled={busyWallet || withdrawing || !amountValidation.isValid}>{withdrawing ? "Đang gửi yêu cầu…" : "Rút tiền"}</button>
 
-                {history.length > 0 && (
-                  <section className={s.history}>
-                    <div className={s.historyHeadingRow}>
-                      <h4>Lệnh rút gần đây</h4>
-                      {wallet.total_withdrawn > 0 && (
+                {history.length > 0 && (() => {
+                  const recentHistory = history.slice(0, 3);
+                  return (
+                    <section className={s.history} data-open={historyOpen ? "true" : undefined}>
+                      <div className={s.historyHeadingRow}>
                         <button
                           type="button"
-                          className={s.miniShareBtn}
-                          onClick={() =>
-                            setSharePayload({
-                              amount: wallet.total_withdrawn,
-                              bankName: wallet.bank_name,
-                              status: "completed",
-                              isTotalSummary: true,
-                            })
-                          }
+                          className={s.historyToggle}
+                          aria-expanded={historyOpen}
+                          aria-controls={`${tabId}-withdraw-history`}
+                          onClick={() => setHistoryOpen(open => !open)}
                         >
-                          <Share size={18} aria-hidden="true" />
-                          <span>Chia sẻ tổng</span>
+                          <span className={s.historyToggleLabel}>Lệnh rút gần đây</span>
+                          <span className={s.historyCount}>{recentHistory.length}</span>
+                          <CaretDown
+                            size={15}
+                            weight="bold"
+                            aria-hidden="true"
+                            className={s.historyChevron}
+                            data-open={historyOpen ? "true" : undefined}
+                          />
                         </button>
+                        {wallet.total_withdrawn > 0 && (
+                          <button
+                            type="button"
+                            className={s.miniShareBtn}
+                            onClick={() =>
+                              setSharePayload({
+                                amount: wallet.total_withdrawn,
+                                bankName: wallet.bank_name,
+                                status: "completed",
+                                isTotalSummary: true,
+                              })
+                            }
+                          >
+                            <Share size={18} aria-hidden="true" />
+                            <span>Chia sẻ tổng</span>
+                          </button>
+                        )}
+                      </div>
+                      {historyOpen && (
+                        <div id={`${tabId}-withdraw-history`} className={s.historyList}>
+                          {recentHistory.map(item => {
+                            const StatusIcon = item.status === "completed" ? CheckCircle : item.status === "pending" ? Clock : XCircle;
+                            const date = formatDate(item.created_at);
+                            return (
+                              <article className={s.transfer} data-status={item.status} key={item.id}>
+                                <StatusIcon size={22} aria-hidden="true" />
+                                <div className={s.recordLeft}>
+                                  <div className={s.recordTop}>
+                                    <strong>{formatVnd(item.amount)}</strong>
+                                    <span>{item.status === "completed" ? "Đã chuyển" : item.status === "pending" ? "Chờ xử lý" : "Bị từ chối"}</span>
+                                  </div>
+                                  <div className={s.recordMeta}>
+                                    <span>{item.bank_name.split(" (")[0]} •••• {item.bank_account_no.slice(-4)}</span>
+                                    <time dateTime={item.created_at}>{date}</time>
+                                  </div>
+                                  {item.note && !/napas/i.test(item.note) && <p>{item.note}</p>}
+                                </div>
+                                {item.status !== "rejected" && (
+                                  <button
+                                    type="button"
+                                    className={s.shareTransfer}
+                                    aria-label={`Chia sẻ lệnh rút ${formatVnd(item.amount)} ngày ${date}`}
+                                    onClick={() => setSharePayload({
+                                      amount: item.amount,
+                                      bankName: item.bank_name,
+                                      status: item.status === "completed" ? "completed" : "pending",
+                                      dateLabel: date,
+                                    })}
+                                  >
+                                    <ShareNetwork size={18} />
+                                  </button>
+                                )}
+                              </article>
+                            );
+                          })}
+                        </div>
                       )}
-                    </div>
-                    {history.slice(0, 3).map(item => {
-                      const StatusIcon = item.status === "completed" ? CheckCircle : item.status === "pending" ? Clock : XCircle;
-                      const date = formatDate(item.created_at);
-                      return (
-                        <article className={s.transfer} data-status={item.status} key={item.id}>
-                          <StatusIcon size={22} aria-hidden="true" />
-                          <div className={s.recordLeft}>
-                            <div className={s.recordTop}>
-                              <strong>{formatVnd(item.amount)}</strong>
-                              <span>{item.status === "completed" ? "Đã chuyển" : item.status === "pending" ? "Chờ xử lý" : "Bị từ chối"}</span>
-                            </div>
-                            <div className={s.recordMeta}>
-                              <span>{item.bank_name.split(" (")[0]} •••• {item.bank_account_no.slice(-4)}</span>
-                              <time dateTime={item.created_at}>{date}</time>
-                            </div>
-                            {item.note && !/napas/i.test(item.note) && <p>{item.note}</p>}
-                          </div>
-                          {item.status !== "rejected" && (
-                            <button
-                              type="button"
-                              className={s.shareTransfer}
-                              aria-label={`Chia sẻ lệnh rút ${formatVnd(item.amount)} ngày ${date}`}
-                              onClick={() => setSharePayload({
-                                amount: item.amount,
-                                bankName: item.bank_name,
-                                status: item.status === "completed" ? "completed" : "pending",
-                                dateLabel: date,
-                              })}
-                            >
-                              <ShareNetwork size={18} />
-                            </button>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </section>
-                )}
+                    </section>
+                  );
+                })()}
               </form>
             </>}
           </>}

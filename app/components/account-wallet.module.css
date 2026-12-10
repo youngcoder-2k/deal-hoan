@@ -347,9 +347,63 @@
 .presets button:disabled { background: #f3f4f6; color: #94a0b0; border-color: transparent; }
 .feedback { display: flex; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .feedbackError { color: #bd3434; }
-.history { margin-top: 15px; }
+.history {
+  margin-top: 12px;
+  border: 1px solid #e9ecf0;
+  border-radius: 12px;
+  background: #fafbfc;
+  padding: 0 14px;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.history[data-open="true"] {
+  background: #ffffff;
+  border-color: #e2e8f0;
+}
 .historyHeadingRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.historyHeadingRow h4 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.4px; }
+.historyToggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  text-align: left;
+  cursor: pointer;
+}
+.historyToggle:hover { color: var(--accent); }
+.historyToggleLabel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.historyCount {
+  min-width: 21px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.historyChevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform .18s ease, color .16s ease;
+}
+.historyToggle:hover .historyChevron { color: var(--accent); }
+.historyChevron[data-open="true"] { transform: rotate(180deg); }
+.historyList {
+  border-top: 1px solid var(--rule);
+  padding: 2px 0 4px;
+}
 .transfer { --tone: #098640; display: flex; align-items: center; gap: 12px; min-height: 58px; padding-block: 7px; }
 .transfer + .transfer { border-top: 1px solid var(--rule); }
 .transfer[data-status="pending"] { --tone: #a9550a; }
@@ -515,7 +569,8 @@
   .refSteps li { font-size: 13px; gap: 10px; }
   .refLinkActions button { font-size: 13px; }
   .bankSummary button, .miniShareBtn { gap: 4px; font-size: 12px; }
-  .historyHeadingRow h4 { font-size: 14px; }
+  .history { padding: 0 12px; }
+  .historyToggle { font-size: 13.5px; gap: 6px; }
   .transfer { gap: 7px; }
   .transfer .recordMeta { font-size: 11px; column-gap: 5px; }
   .amountLabel label { font-size: 13px; }
