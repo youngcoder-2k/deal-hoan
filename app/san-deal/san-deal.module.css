@@ -28,220 +28,6 @@
   padding: 18px 24px 56px;
 }
 
-/* Hero Banner */
-.heroBanner {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 22px;
-  border-radius: 16px;
-  background: linear-gradient(125deg, #d73211 0%, #fa4b23 58%, #ff7a45 100%);
-  color: #fff;
-  box-shadow: 0 10px 28px rgba(215, 50, 17, 0.16);
-  margin-bottom: 14px;
-}
-
-.heroBanner::after {
-  content: "";
-  position: absolute;
-  right: -60px;
-  top: -60px;
-  width: 220px;
-  height: 220px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%);
-  pointer-events: none;
-}
-
-.heroLeft {
-  min-width: 0;
-  position: relative;
-  z-index: 1;
-}
-
-.heroTitle {
-  margin: 0 0 4px;
-  font-size: clamp(20px, 2.3vw, 25px);
-  font-weight: 900;
-  line-height: 1.2;
-  letter-spacing: -0.5px;
-  color: #fff;
-}
-
-.heroStatus {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.heroStatus svg {
-  color: #bbf7d0;
-  flex-shrink: 0;
-}
-
-.clockBox {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: rgba(17, 24, 39, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  flex-shrink: 0;
-}
-
-.clockText {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
-  white-space: nowrap;
-}
-
-.countdownDigits {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.digitCell {
-  min-width: 30px;
-  height: 30px;
-  padding: 0 5px;
-  border-radius: 7px;
-  background: #171717;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 13.5px;
-  font-weight: 800;
-}
-
-.digitColon {
-  font-weight: 900;
-  font-size: 13.5px;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.cashbackStripBtn {
-  border: 0;
-  border-radius: 999px;
-  padding: 3px 10px;
-  background: #fff;
-  color: var(--brand-dark);
-  font-size: 11.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-/* Controls Panel */
-.controlsCard {
-  background: #fff;
-  border: 1px solid #f0e4dc;
-  border-radius: 16px;
-  padding: 12px 14px;
-  box-shadow: 0 4px 16px rgba(120, 53, 15, 0.04);
-  margin-bottom: 14px;
-}
-
-/* Top Row: Time Slots + Right Controls */
-.topControlRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid #f3ebe6;
-  flex-wrap: wrap;
-}
-
-/* Time Slot Strip */
-.slotStrip {
-  display: flex;
-  align-items: stretch;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.slotBtn {
-  flex: 0 0 auto;
-  min-width: 74px;
-  padding: 6px 12px;
-  border: 1.5px solid #eee4dd;
-  border-radius: 11px;
-  background: #fffaf7;
-  color: #374151;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
-}
-
-.slotBtn:hover {
-  border-color: #f9a585;
-  background: #fff3ec;
-}
-
-.slotBtnActive {
-  border-color: var(--brand);
-  background: var(--brand);
-  color: #fff;
-  box-shadow: 0 6px 14px rgba(250, 75, 35, 0.24);
-}
-
-.slotBtnActive:hover {
-  border-color: var(--brand-dark);
-  background: var(--brand-dark);
-}
-
-.slotBtnEmpty {
-  opacity: 0.55;
-}
-
-.slotTime {
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-
-.slotMeta {
-  font-size: 11px;
-  font-weight: 600;
-  opacity: 0.85;
-  white-space: nowrap;
-}
-
-.slotStatusLive {
-  color: #16a34a;
-  font-weight: 700;
-}
-
-.slotStatusUpcoming {
-  color: #ea580c;
-  font-weight: 700;
-}
-
-.slotBtnActive .slotStatusLive,
-.slotBtnActive .slotStatusUpcoming {
-  color: #fef08a;
-}
-
 /* Mobile-only search input inside controlsCard (desktop uses header search bar) */
 .mobileSearchWrap {
   display: none;
@@ -1132,4 +918,119 @@
     animation: none;
     transition: none;
   }
+}
+
+/* The schedule and toolbar deliberately share the existing product grid width. */
+.scheduleBanner {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 16px 24px;
+  margin-bottom: 14px;
+  border: 1px solid #fff;
+  border-radius: 18px;
+  background: #fff6ef;
+}
+.scheduleIntro { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.scheduleArt { width: 112px; height: 112px; object-fit: contain; }
+.scheduleTitle { margin: 0 0 12px; font-size: clamp(20px, 2vw, 28px); font-weight: 800; letter-spacing: -.7px; line-height: 1.25; }
+.scheduleDate { display: flex; align-items: center; gap: 8px; color: #717783; }
+.scheduleDate select { min-width: 0; max-width: 210px; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; padding: 4px 20px 4px 0; }
+.timelineScroll { min-width: 0; flex: 1; overflow-x: auto; border-left: 1px solid #f3e0d3; padding: 10px 0 10px 20px; scrollbar-width: thin; }
+.timeline { display: flex; min-width: max-content; }
+.timelineSlot {
+  position: relative; display: grid; justify-items: center; grid-template-rows: 26px 30px 20px;
+  flex: 1; min-width: 78px; border: 0; padding: 4px 10px; background: transparent;
+  color: #535b65; font: inherit; cursor: pointer; border-radius: 8px;
+}
+.timelineSlot::before { content: ""; position: absolute; top: 44px; left: 0; right: 0; height: 1px; background: #c8cdd2; }
+.timelineSlot:first-child::before { left: 50%; }
+.timelineSlot:last-child::before { right: 50%; }
+.timelineTime { font-size: 16px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.timelineNode { align-self: center; position: relative; width: 15px; height: 15px; border: 1.5px solid #929ba3; background: #fffaf6; border-radius: 50%; }
+.timelineStatus { font-size: 11px; white-space: nowrap; }
+.timelineSelected { color: var(--brand); }
+.timelineSelected .timelineNode { background: var(--brand); border: 2px solid #fff; box-shadow: 0 0 0 6px #ffe0ce; }
+.timelineSelected .timelineStatus { font-weight: 750; }
+.timelineSlot:hover { background: #ffeadc; }
+.filterSection { position: relative; margin-bottom: 16px; }
+.filterToolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; border-radius: 14px; background: #fff; min-height: 66px; }
+.filterHeading { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.filterHeading h2 { margin: 0; font-size: 21px; font-weight: 800; line-height: 1.3; }
+.liveDot { width: 9px; height: 9px; border-radius: 50%; background: #33b956; box-shadow: 0 0 0 3px #e2f5de; flex-shrink: 0; }
+.filterActions { display: flex; align-items: center; gap: 10px; padding-right: 108px; }
+.filterActions .selectControl { border: 1px solid #e4e5e8; min-width: 112px; }
+.layoutSwitch { display: flex; padding: 2px; border: 1px solid #e4e5e8; border-radius: 10px; }
+.layoutSwitch button { display: grid; place-items: center; width: 38px; height: 34px; border: 1px solid transparent; border-radius: 7px; color: #656b73; background: #fff; cursor: pointer; }
+.layoutSwitch button[aria-pressed="true"] { border-color: #f9cfb7; background: #fff3e9; color: var(--brand); }
+.moreFilters > summary {
+  position: absolute; top: 13px; right: 16px; height: 40px; display: flex; align-items: center; gap: 7px;
+  border: 1px solid #e4e5e8; border-radius: 10px; padding: 0 12px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 600;
+}
+.moreFilters > summary::-webkit-details-marker { display: none; }
+.moreFilters[open] > summary { border-color: #f5b99e; color: var(--brand-dark); background: var(--brand-soft); }
+.filterIndicator { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
+.filterPanel { margin-top: 10px; padding: 18px; background: #fff; border: 1px solid #eee5df; border-radius: 14px; }
+.panelHeading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 14px; }
+.panelHeading button { border: 0; background: none; color: var(--brand-dark); cursor: pointer; padding: 6px; }
+.filterPanel .refreshBtn { margin-top: 12px; }
+.fetchError { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px; border: 1px solid #f1c7b7; background: #fff; border-radius: 12px; margin-bottom: 16px; font-size: 14px; }
+.fetchError button { color: var(--brand-dark); background: var(--brand-soft); border: 0; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.filterSection :is(button, select, summary):focus-visible,
+.scheduleBanner :is(button, select):focus-visible { outline: 3px solid #fa9c70; outline-offset: 3px; }
+.filterSection :is(button, summary):hover { border-color: #f7b99b; }
+.listView { grid-template-columns: 1fr; }
+.listView .card { display: grid; grid-template-columns: 180px minmax(0, 1fr); }
+.listView .cardBody { justify-content: center; }
+.listView .thumbWrap { aspect-ratio: 1; }
+.listView .cardTitle { min-height: 0; }
+
+@media (max-width: 1100px) {
+  .scheduleBanner { gap: 16px; padding: 14px 16px; }
+  .scheduleArt { width: 90px; height: 90px; }
+  .scheduleIntro { gap: 10px; }
+  .timelineSlot { min-width: 70px; }
+}
+@media (max-width: 768px) {
+  .scheduleBanner { display: block; padding: 12px 14px; border-radius: 14px; }
+  .scheduleIntro { margin-bottom: 10px; }
+  .scheduleArt { width: 72px; height: 72px; }
+  .scheduleTitle { font-size: 22px; margin-bottom: 6px; }
+  .scheduleDate { font-size: 14px; }
+  .timelineScroll { border-left: 0; border-top: 1px solid #f3e0d3; padding: 12px 0 4px; }
+  .timelineSlot { min-width: 70px; }
+  .filterToolbar { display: block; padding: 14px 12px; }
+  .filterHeading { margin-bottom: 14px; min-height: 28px; }
+  .filterHeading h2 { font-size: 19px; }
+  .filterActions { padding: 0; gap: 8px; }
+  .filterActions .selectControl { min-width: 0; width: 0; flex: 1; padding: 0 8px; font-size: 12px; }
+  .layoutSwitch button { width: 32px; }
+  .moreFilters > summary { top: 12px; right: 12px; height: 32px; font-size: 12px; }
+  .listView { grid-template-columns: 1fr; }
+  .listView .card { grid-template-columns: 120px minmax(0, 1fr); }
+  .listView .thumbWrap { height: 100%; min-height: 170px; }
+  .listView .thumbImg { object-fit: cover; }
+  .listView .badgeTopLeft { max-width: 70px; }
+}
+/* Details stays in the toolbar flow; its panel opens beneath, without moving cards. */
+.filterActions { padding-right: 0; }
+.moreFilters > summary { position: static; }
+.filterPanel { position: absolute; top: calc(100% + 4px); right: 0; width: min(620px, 100%); max-height: 65vh; overflow-y: auto; z-index: 15; box-shadow: 0 12px 32px #36201512; }
+.timelineLive .timelineStatus { color: #248342; }
+.timelineSelected.timelineLive .timelineStatus { color: var(--brand-dark); }
+@media (max-width: 768px) {
+  .filterActions { flex-wrap: wrap; }
+  .filterActions .selectControl { min-width: 86px; }
+  .moreFilters > summary { height: 40px; }
+  .filterPanel { width: 100%; }
+}
+@media (max-width: 768px) {
+  .filterActions .selectControl { min-width: 64px; }
+  .moreFilters > summary { gap: 4px; padding: 0 8px; }
+  .layoutSwitch button { width: 28px; }
+  .timelineSlot { min-width: 64px; padding-inline: 6px; }
+}
+@media (max-width: 768px) {
+  .filterActions { gap: 6px; }
+  .filterActions > select:first-child { flex: 0 0 96px; }
 }
