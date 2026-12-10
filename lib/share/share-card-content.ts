@@ -1,31 +1,12 @@
 import { buildReferralLink, formatReferralCode } from "@/lib/referral/links";
 
-export type ShareCardFormat = "post" | "story";
-
-export type ShareCardPayload =
-  | {
-      kind: "cashback";
-      platform: string;
-      productName: string;
-      orderValue?: number;
-      cashbackAmount: number;
-      cashbackRate?: number;
-      isEstimate?: boolean;
-      dateLabel?: string;
-    }
-  | {
-      kind: "withdrawal";
-      amount: number;
-      bankName?: string;
-      status: "completed" | "pending";
-      dateLabel?: string;
-      isTotalSummary?: boolean;
-    }
-  | {
-      kind: "invite";
-      totalSaved?: number;
-      welcomeReward?: number;
-    };
+export interface WithdrawalSharePayload {
+  amount: number;
+  bankName?: string;
+  status: "completed" | "pending";
+  dateLabel?: string;
+  isTotalSummary?: boolean;
+}
 
 export interface ShareCardUserContext {
   userId?: string | null;
@@ -50,17 +31,6 @@ export function sanitizeBankNameForShare(bankName?: string | null): string {
     .replace(/\s+/g, " ")
     .trim();
   return cleaned || "Tài khoản ngân hàng";
-}
-
-export function normalizeSharePlatform(platform?: string | null): string {
-  const raw = String(platform || "").trim();
-  if (!raw) return "Shopee";
-  const lower = raw.toLowerCase();
-  if (lower.includes("food")) return "ShopeeFood";
-  if (lower.includes("tiktok")) return "TikTok Shop";
-  if (lower.includes("lazada")) return "Lazada";
-  if (lower.includes("shopee")) return "Shopee";
-  return raw;
 }
 
 export function buildShareTargetUrl(ctx: ShareCardUserContext): {
@@ -90,8 +60,8 @@ export function buildShareTargetUrl(ctx: ShareCardUserContext): {
   };
 }
 
-export function buildShareCaption(
-  payload: ShareCardPayload,
+export function buildWithdrawalShareCaption(
+  payload: WithdrawalSharePayload,
   ctx: ShareCardUserContext
 ): string {
   const { url, refCode } = buildShareTargetUrl(ctx);
@@ -102,50 +72,18 @@ export function buildShareCaption(
       ? `, đăng ký qua link này nhận thêm +${welcomeLabel} quà chào mừng`
       : "";
 
-  if (payload.kind === "cashback") {
-    const platform = normalizeSharePlatform(payload.platform);
-    const amount = Math.max(0, Math.round(payload.cashbackAmount || 0));
-    const rate = Number(payload.cashbackRate || 0);
-    if (amount > 0) {
-      const verb = payload.isEstimate ? "check thử đơn" : "nhận hoàn đơn";
-      return `Vừa ${verb} ${platform} trên DealHoàn được hoàn ${formatShareVnd(amount)} tiền mặt rút thẳng về ngân hàng luôn. Ai hay mua Shopee / đặt ShopeeFood nhớ dán link lấy hoàn nhé${refTail}: ${url}`;
-    }
-    if (rate > 0) {
-      return `Mẹo đặt ${platform} được hoàn đến ${rate.toLocaleString("vi-VN")}% tiền mặt rút về ngân hàng nè. Trước khi đặt chỉ cần dán link qua DealHoàn${refTail}: ${url}`;
-    }
-    return `Mẹo mua ${platform} được hoàn tiền mặt rút thẳng về ngân hàng trên DealHoàn nè${refTail}: ${url}`;
+  const amount = formatShareVnd(payload.amount);
+  if (payload.isTotalSummary) {
+    return `Tổng tiền hoàn mua sắm từ DealHoàn mình đã rút về ngân hàng là ${amount} rồi nè. Mua Shopee / ShopeeFood / TikTok như bình thường thôi mà gom lại được kha khá${refTail}: ${url}`;
   }
-
-  if (payload.kind === "withdrawal") {
-    const amount = formatShareVnd(payload.amount);
-    if (payload.isTotalSummary) {
-      return `Tổng tiền hoàn mua sắm từ DealHoàn mình đã rút về ngân hàng là ${amount} rồi nè. Mua Shopee / ShopeeFood / TikTok như bình thường thôi mà gom lại được kha khá${refTail}: ${url}`;
-    }
-    if (payload.status === "completed") {
-      return `Tiền hoàn mua sắm trên DealHoàn vừa về ngân hàng ${amount} thật nha mọi người. Mua Shopee / đặt ShopeeFood nhớ dán link trước khi thanh toán${refTail}: ${url}`;
-    }
-    return `Vừa tạo lệnh rút ${amount} tiền hoàn mua sắm từ DealHoàn về ngân hàng nè. Ai hay mua Shopee / TikTok nhớ dùng thử nhé${refTail}: ${url}`;
+  if (payload.status === "completed") {
+    return `Tiền hoàn mua sắm trên DealHoàn vừa về ngân hàng ${amount} thật nha mọi người. Mua Shopee / đặt ShopeeFood nhớ dán link trước khi thanh toán${refTail}: ${url}`;
   }
-
-  const saved = Math.max(0, Math.round(payload.totalSaved || 0));
-  const inviteWelcome = formatShareVnd(payload.welcomeReward ?? welcomeReward);
-  if (saved > 0) {
-    return `Mình đã nhận hoàn ${formatShareVnd(saved)} tiền mặt khi mua Shopee · ShopeeFood · TikTok trên DealHoàn. Đăng ký qua link này nhận ngay +${inviteWelcome} quà chào mừng: ${url}`;
-  }
-  return `Mẹo mua Shopee · ShopeeFood · TikTok Shop · Lazada được hoàn thêm tiền mặt rút thẳng ngân hàng nè. Đăng ký DealHoàn qua link này nhận ngay +${inviteWelcome} quà chào mừng: ${url}`;
+  return `Vừa tạo lệnh rút ${amount} tiền hoàn mua sắm từ DealHoàn về ngân hàng nè. Ai hay mua Shopee / TikTok nhớ dùng thử nhé${refTail}: ${url}`;
 }
 
-export function buildShareFilename(
-  payload: ShareCardPayload,
-  format: ShareCardFormat
-): string {
-  const prefix =
-    payload.kind === "withdrawal"
-      ? "dealhoan-rut-tien"
-      : payload.kind === "invite"
-        ? "dealhoan-moi-ban"
-        : "dealhoan-hoan-tien";
-  return `${prefix}-${format}.png`;
+export function buildWithdrawalShareFilename(): string {
+  return "dealhoan-rut-tien.png";
 }
 
 /**
@@ -154,7 +92,7 @@ export function buildShareFilename(
  */
 export function getSharerIncentiveNote(ctx: ShareCardUserContext): string {
   if (!ctx.userId) {
-    return "Đăng nhập DealHoàn trước khi tạo ảnh để gắn sẵn mã QR link mời cá nhân lên ảnh.";
+    return "Đăng nhập DealHoàn để gắn sẵn mã QR link mời cá nhân lên ảnh.";
   }
   if (ctx.isReferredUser === true) {
     return "Lưu ảnh hoặc chia sẻ ngay lên Threads, Story, Zalo cho bạn bè cùng mua sắm nhận hoàn tiền.";

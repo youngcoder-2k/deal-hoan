@@ -33,9 +33,9 @@ test('buildShareTargetUrl attaches personal /r/CODE link for logged-in users and
   assert.equal(guest.refCode, null);
 });
 
-test('buildShareCaption creates natural Vietnamese copy with ref link and never exposes referrer 5% share', () => {
+test('buildWithdrawalShareCaption creates natural Vietnamese payout copy with ref link and hides 5% share', () => {
   const load = loadTs({});
-  const { buildShareCaption } = load('lib/share/share-card-content.ts');
+  const { buildWithdrawalShareCaption } = load('lib/share/share-card-content.ts');
 
   const ctx = {
     userId: 'f773c1c7-1111-2222-3333-444444444444',
@@ -43,26 +43,8 @@ test('buildShareCaption creates natural Vietnamese copy with ref link and never 
     welcomeReward: 20000,
   };
 
-  const cbCaption = buildShareCaption(
+  const wdCaption = buildWithdrawalShareCaption(
     {
-      kind: 'cashback',
-      platform: 'Shopee',
-      productName: 'Tai nghe Bluetooth',
-      orderValue: 500000,
-      cashbackAmount: 42500,
-      cashbackRate: 8.5,
-      isEstimate: true,
-    },
-    ctx
-  );
-  assert.ok(cbCaption.includes('42.500đ'));
-  assert.ok(cbCaption.includes('https://dealhoan.com/r/F773C1C7'));
-  assert.ok(cbCaption.includes('20.000đ'));
-  assert.ok(!cbCaption.includes('5%'), 'Public caption must never advertise sharer 5% commission');
-
-  const wdCaption = buildShareCaption(
-    {
-      kind: 'withdrawal',
       amount: 150000,
       bankName: 'Vietcombank (VCB)',
       status: 'completed',
@@ -71,20 +53,20 @@ test('buildShareCaption creates natural Vietnamese copy with ref link and never 
   );
   assert.ok(wdCaption.includes('150.000đ'));
   assert.ok(wdCaption.includes('https://dealhoan.com/r/F773C1C7'));
+  assert.ok(wdCaption.includes('20.000đ'));
+  assert.ok(!wdCaption.includes('5%'), 'Public caption must never advertise sharer 5% commission');
 
-  const foodCaption = buildShareCaption(
+  const totalCaption = buildWithdrawalShareCaption(
     {
-      kind: 'cashback',
-      platform: 'ShopeeFood',
-      productName: 'Trà Sữa Mixue',
-      cashbackAmount: 0,
-      cashbackRate: 6,
-      isEstimate: true,
+      amount: 450000,
+      bankName: 'MB Bank',
+      status: 'completed',
+      isTotalSummary: true,
     },
     ctx
   );
-  assert.ok(foodCaption.includes('ShopeeFood'));
-  assert.ok(foodCaption.includes('6%'));
+  assert.ok(totalCaption.includes('450.000đ'));
+  assert.ok(totalCaption.includes('Tổng tiền hoàn'));
 });
 
 test('getSharerIncentiveNote hides 5% referrer share strictly for invited users', () => {

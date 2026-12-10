@@ -78,33 +78,6 @@
   gap: 12px;
 }
 
-.formatTabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 4px;
-  border-radius: 12px;
-  background: #f5ede8;
-}
-
-.formatTab {
-  border: 0;
-  border-radius: 9px;
-  padding: 8px 10px;
-  background: transparent;
-  color: #57534e;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.formatTabActive {
-  background: #ffffff;
-  color: #e03a10;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-}
-
 .previewStage {
   width: 100%;
   min-height: 260px;

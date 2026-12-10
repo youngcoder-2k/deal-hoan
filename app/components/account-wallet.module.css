@@ -46,9 +46,7 @@
 .lockedStat>svg,.lockedStat strong{color:#b45309}
 .lockedHint{font-size:10.5px;color:#b45309;font-weight:600;margin-top:1px}
 .refSub{margin:-4px 0 14px;font-size:13px;color:var(--muted);line-height:1.5}
-.refLinkBox{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.refShareCardBtn{flex:1 0 100%;display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 14px;border-radius:8px;border:1px solid #ffd4c0;background:#fff6f0;color:#c83812;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s}
-.refShareCardBtn:hover{background:#ffebe0;border-color:#f9a985}
+.refLinkBox{display:flex;gap:8px;align-items:center}
 .miniShareBtn{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#c83812;background:#fff5ef;border:1px solid #ffd5c2;padding:3px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
 .miniShareBtn:hover{background:#ffe8dc;border-color:#f9a985}
 .historyHeadingRow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}

@@ -7,18 +7,17 @@ import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import { Copy } from "@phosphor-icons/react/dist/csr/Copy";
 import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import {
-  buildShareCaption,
-  buildShareFilename,
+  buildWithdrawalShareCaption,
+  buildWithdrawalShareFilename,
   getSharerIncentiveNote,
-  type ShareCardFormat,
-  type ShareCardPayload,
   type ShareCardUserContext,
+  type WithdrawalSharePayload,
 } from "@/lib/share/share-card-content";
-import { renderShareCardBlob } from "@/lib/share/render-share-card";
+import { renderWithdrawalShareCardBlob } from "@/lib/share/render-share-card";
 import s from "./share-card-modal.module.css";
 
 interface ShareCardModalProps {
-  payload: ShareCardPayload;
+  payload: WithdrawalSharePayload;
   userCtx: ShareCardUserContext;
   onClose: () => void;
   onNotify?: (msg: string) => void;
@@ -58,7 +57,6 @@ export default function ShareCardModal({
   onClose,
   onNotify,
 }: ShareCardModalProps) {
-  const [format, setFormat] = useState<ShareCardFormat>("post");
   const [renderState, setRenderState] = useState<{
     key: string;
     blob: Blob | null;
@@ -79,17 +77,14 @@ export default function ShareCardModal({
   );
 
   const caption = useMemo(
-    () => buildShareCaption(payload, effectiveCtx),
+    () => buildWithdrawalShareCaption(payload, effectiveCtx),
     [payload, effectiveCtx]
   );
   const incentiveNote = useMemo(
     () => getSharerIncentiveNote(effectiveCtx),
     [effectiveCtx]
   );
-  const filename = useMemo(
-    () => buildShareFilename(payload, format),
-    [payload, format]
-  );
+  const filename = useMemo(() => buildWithdrawalShareFilename(), []);
 
   const canNativeShareFile = useMemo(() => {
     if (typeof navigator === "undefined" || typeof File === "undefined") return false;
@@ -105,8 +100,8 @@ export default function ShareCardModal({
   }, []);
 
   const renderKey = useMemo(
-    () => `${format}:${JSON.stringify(payload)}:${effectiveCtx.userId ?? ""}:${effectiveCtx.welcomeReward ?? ""}`,
-    [format, payload, effectiveCtx.userId, effectiveCtx.welcomeReward]
+    () => `${JSON.stringify(payload)}:${effectiveCtx.userId ?? ""}:${effectiveCtx.welcomeReward ?? ""}`,
+    [payload, effectiveCtx.userId, effectiveCtx.welcomeReward]
   );
   const rendering = renderState.key !== renderKey;
   const rendered =
@@ -117,7 +112,7 @@ export default function ShareCardModal({
 
   useEffect(() => {
     let cancelled = false;
-    renderShareCardBlob(payload, effectiveCtx, format)
+    renderWithdrawalShareCardBlob(payload, effectiveCtx)
       .then((res) => {
         if (!cancelled) {
           setRenderState({
@@ -141,7 +136,7 @@ export default function ShareCardModal({
     return () => {
       cancelled = true;
     };
-  }, [payload, effectiveCtx, format, renderKey]);
+  }, [payload, effectiveCtx, renderKey]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -164,7 +159,7 @@ export default function ShareCardModal({
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
-    onNotify?.("✓ Đã tải ảnh khoe tiền hoàn!");
+    onNotify?.("✓ Đã tải ảnh khoe rút tiền!");
   };
 
   const handleNativeShare = async () => {
@@ -175,7 +170,7 @@ export default function ShareCardModal({
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: "Hoàn tiền thật từ DealHoàn",
+          title: "Rút tiền hoàn thành công từ DealHoàn",
           text: caption,
         });
         onNotify?.("✓ Đã mở chia sẻ ảnh!");
@@ -183,7 +178,6 @@ export default function ShareCardModal({
         handleDownload();
       }
     } catch (err) {
-      // User dismissed share sheet -> no error toast needed
       if (err instanceof Error && err.name !== "AbortError") {
         handleDownload();
       }
@@ -201,19 +195,12 @@ export default function ShareCardModal({
     }
   };
 
-  const modalTitle =
-    payload.kind === "withdrawal"
-      ? "Ảnh khoe rút tiền thành công"
-      : payload.kind === "invite"
-        ? "Ảnh mã QR mời bạn bè"
-        : "Ảnh khoe tiền hoàn";
-
   return (
     <div
       className={s.overlay}
       role="dialog"
       aria-modal="true"
-      aria-label={modalTitle}
+      aria-label="Ảnh khoe rút tiền thành công"
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -222,9 +209,9 @@ export default function ShareCardModal({
       <div className={s.dialog} onClick={(e) => e.stopPropagation()}>
         <div className={s.header}>
           <div className={s.titleGroup}>
-            <h3 className={s.title}>{modalTitle}</h3>
+            <h3 className={s.title}>Ảnh khoe rút tiền thành công</h3>
             <p className={s.subtitle}>
-              Đăng Threads, Story, TikTok hoặc gửi nhóm bạn bè
+              Đăng Story, Threads, TikTok hoặc gửi nhóm bạn bè
             </p>
           </div>
           <button
@@ -238,27 +225,6 @@ export default function ShareCardModal({
         </div>
 
         <div className={s.body}>
-          <div className={s.formatTabs} role="tablist" aria-label="Chọn tỷ lệ ảnh">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={format === "post"}
-              className={`${s.formatTab} ${format === "post" ? s.formatTabActive : ""}`}
-              onClick={() => setFormat("post")}
-            >
-              Bài đăng (4:5 · Threads / FB)
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={format === "story"}
-              className={`${s.formatTab} ${format === "story" ? s.formatTabActive : ""}`}
-              onClick={() => setFormat("story")}
-            >
-              Story dọc (9:16 · TikTok / IG)
-            </button>
-          </div>
-
           <div className={s.previewStage}>
             {rendering ? (
               <div className={s.previewLoading}>Đang tạo ảnh nét cao + mã QR…</div>
@@ -268,7 +234,7 @@ export default function ShareCardModal({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={rendered.dataUrl}
-                alt="Xem trước ảnh chia sẻ DealHoàn"
+                alt="Xem trước ảnh rút tiền DealHoàn"
                 className={s.previewImg}
               />
             ) : null}
@@ -295,10 +261,7 @@ export default function ShareCardModal({
                 )}
               </button>
             </div>
-            <div
-              className={s.captionText}
-              aria-label="Caption chia sẻ mẫu"
-            >
+            <div className={s.captionText} aria-label="Caption chia sẻ mẫu">
               {caption}
             </div>
           </div>

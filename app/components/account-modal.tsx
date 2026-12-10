@@ -23,7 +23,7 @@ import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { ImageSquare } from "@phosphor-icons/react/dist/csr/ImageSquare";
 import { SITE_CONTACT } from "@/lib/content/contact";
-import type { ShareCardPayload } from "@/lib/share/share-card-content";
+import type { WithdrawalSharePayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
 import { getVietQrBankCode } from "@/lib/deals/vietqr";
@@ -325,7 +325,7 @@ export default function AccountModal({
   const [withdrawError, setWithdrawError] = useState("");
   const [showVietQr, setShowVietQr] = useState(false);
   const [activeQrItem, setActiveQrItem] = useState<WithdrawalItem | null>(null);
-  const [sharePayload, setSharePayload] = useState<ShareCardPayload | null>(null);
+  const [sharePayload, setSharePayload] = useState<WithdrawalSharePayload | null>(null);
 
   const [editingBank, setEditingBank] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -1040,30 +1040,6 @@ export default function AccountModal({
                           <span className={s.status} data-status={order.status}>
                             {statusLabel(order.status)}
                           </span>
-                          {order.status !== "rejected" && order.cashback_amount > 0 && (
-                            <button
-                              type="button"
-                              className={s.miniShareBtn}
-                              onClick={() =>
-                                setSharePayload({
-                                  kind: "cashback",
-                                  platform: order.platform,
-                                  productName: cleanedTitle,
-                                  orderValue: order.order_value,
-                                  cashbackAmount: order.cashback_amount,
-                                  cashbackRate:
-                                    order.order_value > 0
-                                      ? Math.round((order.cashback_amount / order.order_value) * 1000) / 10
-                                      : undefined,
-                                  isEstimate: false,
-                                  dateLabel: formatDateShort(order.ordered_at),
-                                })
-                              }
-                            >
-                              <ImageSquare size={12} weight="bold" aria-hidden="true" />
-                              <span>Khoe ảnh</span>
-                            </button>
-                          )}
                         </div>
                       </div>
                     </article>
@@ -1166,20 +1142,6 @@ export default function AccountModal({
                     )}
                   </button>
                 </div>
-                <button
-                  type="button"
-                  className={s.refShareCardBtn}
-                  onClick={() =>
-                    setSharePayload({
-                      kind: "invite",
-                      totalSaved: Math.max(0, Number(wallet.total_withdrawn || 0) + Number(wallet.balance || 0)),
-                      welcomeReward: refereeReward,
-                    })
-                  }
-                >
-                  <ImageSquare size={16} weight="bold" aria-hidden="true" />
-                  <span>Tạo ảnh mã QR mời bạn (Threads / Story / Zalo)</span>
-                </button>
               </div>
             );
 
@@ -1740,7 +1702,6 @@ export default function AccountModal({
                           className={s.miniShareBtn}
                           onClick={() =>
                             setSharePayload({
-                              kind: "withdrawal",
                               amount: wallet.total_withdrawn,
                               bankName: wallet.bank_name,
                               status: "completed",
@@ -1803,7 +1764,6 @@ export default function AccountModal({
                                     className={s.miniShareBtn}
                                     onClick={() =>
                                       setSharePayload({
-                                        kind: "withdrawal",
                                         amount: item.amount,
                                         bankName: item.bank_name,
                                         status: item.status === "completed" ? "completed" : "pending",
