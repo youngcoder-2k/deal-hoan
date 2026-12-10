@@ -65,7 +65,7 @@ export function VoucherRow({ post, expired, copiedKey, onCopy, onOpen }: RowProp
           <span className={s.copy}>
             <span className={s.titleLine}>
               <span className={s.title}>{title}</span>
-              {moreActions && <CaretDownIcon size={17} aria-hidden="true" />}
+              {moreActions && <CaretDownIcon size={14} aria-hidden="true" />}
             </span>
             <span className={s.terms}>
               {expired && <span className={s.expired}>Qua khung · </span>}
