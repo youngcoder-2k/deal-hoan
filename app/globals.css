@@ -6810,7 +6810,7 @@ select.account-input.select-bank-field:focus {
 }
 
 /* ==========================================================================
-   Floating Quick-Contact & Scroll-To-Top Dock
+   Floating Scroll-To-Top Dock
    ========================================================================== */
 .floating-dock {
   position: fixed;
@@ -6820,12 +6820,7 @@ select.account-input.select-bank-field:focus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
   pointer-events: none;
-}
-
-.floating-dock > * {
-  pointer-events: auto;
 }
 
 .scroll-to-top {
@@ -6862,80 +6857,11 @@ select.account-input.select-bank-field:focus {
   pointer-events: auto;
 }
 
-.floating-contact-btn {
-  position: relative;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.28);
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 0.2s ease,
-              filter 0.2s ease;
-}
-
-.floating-contact-btn:focus-visible,
 .scroll-to-top:focus-visible {
   outline: 3px solid #fa4b23;
   outline-offset: 3px;
 }
 
-.floating-contact-facebook {
-  background: #1877f2;
-  box-shadow: 0 6px 18px rgba(24, 119, 242, 0.34), 0 2px 6px rgba(0, 0, 0, 0.1);
-}
-
-.floating-contact-hotline {
-  background: linear-gradient(135deg, #fa4b23 0%, #ff6b35 100%);
-  box-shadow: 0 6px 20px rgba(250, 75, 35, 0.38), 0 2px 6px rgba(0, 0, 0, 0.1);
-}
-
-.floating-contact-btn:hover {
-  color: #ffffff;
-  transform: translateY(-2px) scale(1.06);
-  filter: brightness(1.04);
-}
-
-.floating-contact-btn:active {
-  transform: translateY(0) scale(0.95);
-}
-
-.floating-contact-tooltip {
-  position: absolute;
-  right: calc(100% + 10px);
-  top: 50%;
-  transform: translateY(-50%) translateX(6px);
-  padding: 7px 12px;
-  border-radius: 10px;
-  background: rgba(24, 24, 27, 0.94);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.3;
-  white-space: nowrap;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .floating-contact-btn:hover .floating-contact-tooltip,
-  .floating-contact-btn:focus-visible .floating-contact-tooltip {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(-50%) translateX(0);
-  }
-}
-
-body[data-pwa-guide="open"] .floating-dock,
-body[data-pwa-guide="open"] .scroll-to-top,
-body[data-pwa-guide="open"] button.scroll-to-top,
 body.modal-open .floating-dock,
 body.modal-open .scroll-to-top {
   display: none !important;
@@ -6969,31 +6895,20 @@ body.modal-open .scroll-to-top {
   .floating-dock {
     bottom: 18px;
     right: 14px;
-    gap: 8px;
   }
   .scroll-to-top {
     width: 40px;
     height: 40px;
   }
-  .floating-contact-btn {
-    width: 42px;
-    height: 42px;
-  }
-  .floating-contact-tooltip {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-to-top,
-  .floating-contact-btn,
-  .floating-contact-tooltip {
+  .scroll-to-top {
     transition: opacity 0.15s ease, visibility 0.15s ease;
   }
   .scroll-to-top .scroll-icon {
     transition: none;
   }
-  .floating-contact-btn:hover,
   .scroll-to-top:hover {
     transform: none;
   }

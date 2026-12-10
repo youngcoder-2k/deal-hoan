@@ -11,12 +11,12 @@
 
 .dialog {
   position: relative;
-  width: min(464px, max(320px, calc((100dvh - 110px) * 9 / 16 + 24px)), 100%);
+  width: min(448px, max(320px, calc((100dvh - 104px) * 4 / 5 + 24px)), 100%);
   max-height: calc(100dvh - 24px);
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   background: #ffffff;
   border-radius: 22px;
   border: 1px solid #f0e4dc;
@@ -51,9 +51,8 @@
 
 .previewStage {
   width: 100%;
-  flex: 1 1 auto;
-  min-height: 320px;
-  max-height: calc(100dvh - 102px);
+  flex: 0 1 auto;
+  max-height: calc(100dvh - 96px);
   border-radius: 16px;
   background: #ecfdf5;
   display: flex;
@@ -65,17 +64,21 @@
 .previewImg {
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 102px);
+  max-height: calc(100dvh - 96px);
   object-fit: contain;
   border-radius: 16px;
   display: block;
 }
 
 .previewLoading {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  display: grid;
+  place-items: center;
   font-size: 13px;
   font-weight: 600;
   color: #647082;
-  padding: 56px 16px;
+  padding: 24px 16px;
   text-align: center;
 }
 

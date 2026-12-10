@@ -135,7 +135,7 @@ function drawQrCode(
 }
 
 /**
- * Renders the vertical 9:16 (1080x1920) DealHoàn Withdrawal Proof PNG card
+ * Renders the compact vertical 4:5 (1080x1350) DealHoàn Withdrawal Proof PNG card
  * with emerald fintech theme, privacy-safe payout rows, and scannable personal referral QR.
  */
 export async function renderWithdrawalShareCardBlob(
@@ -145,8 +145,42 @@ export async function renderWithdrawalShareCardBlob(
   await waitForFonts();
   const logo = await loadBrandMark();
 
+  const { url: targetUrl, displayUrl, refCode } = buildShareTargetUrl(userCtx);
+  const welcomeReward = Math.max(0, Math.round(userCtx.welcomeReward ?? 20000));
+  const isCompleted = payload.status === "completed";
+  const safeBank = sanitizeBankNameForShare(payload.bankName);
+
+  const rows: [string, string][] = [
+    ["Ngân hàng nhận", safeBank],
+    ["Trạng thái", isCompleted ? "Đã chuyển khoản thành công" : "Đang xử lý chuyển khoản"],
+    ["Nguồn tiền", "Hoàn tiền mua sắm DealHoàn"],
+  ];
+  if (payload.dateLabel) {
+    rows.push(["Thời gian", payload.dateLabel]);
+  }
+
   const width = 1080;
-  const height = 1920;
+  const padX = 52;
+  const cardW = width - padX * 2;
+  const eyebrowY = 84;
+  const topOffset = 134;
+  const iconSize = 66;
+  const mainCardY = topOffset + 92;
+
+  const rowHeight = 66;
+  const rowStep = 78;
+  const rowsStartY = mainCardY + 386;
+  const rowsEndY = rowsStartY + (rows.length - 1) * rowStep + rowHeight;
+  const wTicksY = rowsEndY + 52;
+  const mainCardBottom = wTicksY + 48;
+  const mainCardH = mainCardBottom - mainCardY;
+
+  const footerGap = 24;
+  const footerH = 268;
+  const footerY = mainCardBottom + footerGap;
+  const bottomMargin = 46;
+  const height = footerY + footerH + bottomMargin;
+
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -154,11 +188,6 @@ export async function renderWithdrawalShareCardBlob(
   if (!ctx) {
     throw new Error("Trình duyệt không hỗ trợ tạo ảnh Canvas.");
   }
-
-  const { url: targetUrl, displayUrl, refCode } = buildShareTargetUrl(userCtx);
-  const welcomeReward = Math.max(0, Math.round(userCtx.welcomeReward ?? 20000));
-  const isCompleted = payload.status === "completed";
-  const safeBank = sanitizeBankNameForShare(payload.bankName);
 
   // 1. Emerald mint studio backdrop
   const bg = ctx.createLinearGradient(0, 0, width, height);
@@ -180,21 +209,16 @@ export async function renderWithdrawalShareCardBlob(
   ctx.fillStyle = orb2;
   ctx.fillRect(0, 0, width, height);
 
-  const padX = 64;
-  const cardW = width - padX * 2;
-  const topOffset = 210;
-
-  // 2. Top eyebrow label (inside Story safe zone)
+  // 2. Top eyebrow label
   ctx.save();
   ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#065f46";
-  ctx.fillText("MẸO MUA SẮM HOÀN TIỀN THẬT · DEALHOAN.COM", width / 2, 146);
+  ctx.fillText("MẸO MUA SẮM HOÀN TIỀN THẬT · DEALHOAN.COM", width / 2, eyebrowY);
   ctx.restore();
 
   // 3. Top Brand Header
-  const iconSize = 68;
   ctx.save();
   if (logo) {
     drawRoundedRect(ctx, padX, topOffset, iconSize, iconSize, 18);
@@ -217,18 +241,18 @@ export async function renderWithdrawalShareCardBlob(
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = "#172131";
   ctx.font = `900 38px ${FONT_FAMILY}`;
-  ctx.fillText("DealHoàn", padX + iconSize + 18, topOffset + 36);
+  ctx.fillText("DealHoàn", padX + iconSize + 18, topOffset + 35);
 
   ctx.fillStyle = "#647082";
   ctx.font = `600 20px ${FONT_FAMILY}`;
-  ctx.fillText("Săn deal · Hoàn tiền thật", padX + iconSize + 18, topOffset + 63);
+  ctx.fillText("Săn deal · Hoàn tiền thật", padX + iconSize + 18, topOffset + 62);
 
   const badgeText = isCompleted ? "✓ ĐÃ CHUYỂN KHOẢN" : "ĐANG XỬ LÝ RÚT TIỀN";
   ctx.font = `800 20px ${FONT_FAMILY}`;
   const pillW = ctx.measureText(badgeText).width + 34;
   const pillH = 44;
   const pillX = width - padX - pillW;
-  const pillY = topOffset + 12;
+  const pillY = topOffset + 11;
   drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
   ctx.fillStyle = isCompleted ? "#059669" : "#d97706";
   ctx.fill();
@@ -239,35 +263,29 @@ export async function renderWithdrawalShareCardBlob(
   ctx.restore();
 
   // 4. Center White Verified Payout Card
-  const mainCardY = topOffset + 104;
-  const footerH = 276;
-  const bottomMargin = 220;
-  const footerY = height - bottomMargin - footerH;
-  const mainCardH = footerY - mainCardY - 28;
-
   ctx.save();
   ctx.shadowColor = "rgba(15, 23, 42, 0.08)";
   ctx.shadowBlur = 42;
   ctx.shadowOffsetY = 16;
-  drawRoundedRect(ctx, padX, mainCardY, cardW, mainCardH, 38);
+  drawRoundedRect(ctx, padX, mainCardY, cardW, mainCardH, 36);
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  drawRoundedRect(ctx, padX, mainCardY, cardW, mainCardH, 38);
+  drawRoundedRect(ctx, padX, mainCardY, cardW, mainCardH, 36);
   ctx.strokeStyle = "rgba(5, 150, 105, 0.16)";
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
 
-  const innerX = padX + 48;
-  const innerW = cardW - 96;
-  let cursorY = mainCardY + 110;
+  const innerX = padX + 44;
+  const innerW = cardW - 88;
+  let cursorY = mainCardY + 56;
 
   // Verified check icon
   ctx.save();
-  const circleR = 48;
+  const circleR = 46;
   const cx = width / 2;
   const cy = cursorY + circleR;
   ctx.beginPath();
@@ -292,7 +310,7 @@ export async function renderWithdrawalShareCardBlob(
   ctx.stroke();
   ctx.restore();
 
-  cursorY += circleR * 2 + 44;
+  cursorY += circleR * 2 + 42;
 
   // Heading & Giant Amount
   ctx.save();
@@ -310,7 +328,7 @@ export async function renderWithdrawalShareCardBlob(
     cursorY
   );
 
-  cursorY += 116;
+  cursorY += 112;
 
   const amtText = `+${formatShareVnd(payload.amount)}`;
   const amtSize = amtText.length > 11 ? 94 : 114;
@@ -318,7 +336,7 @@ export async function renderWithdrawalShareCardBlob(
   ctx.font = `900 ${amtSize}px ${FONT_FAMILY}`;
   ctx.fillText(amtText, width / 2, cursorY);
 
-  cursorY += 54;
+  cursorY += 48;
 
   // Dotted receipt divider
   ctx.strokeStyle = "#e2e8f0";
@@ -331,27 +349,16 @@ export async function renderWithdrawalShareCardBlob(
   ctx.setLineDash([]);
   ctx.restore();
 
-  cursorY += 42;
-
   // Privacy-safe payout rows
-  const rows: [string, string][] = [
-    ["Ngân hàng nhận", safeBank],
-    ["Trạng thái", isCompleted ? "Đã chuyển khoản thành công" : "Đang xử lý chuyển khoản"],
-    ["Nguồn tiền", "Hoàn tiền mua sắm DealHoàn"],
-  ];
-  if (payload.dateLabel) {
-    rows.push(["Thời gian", payload.dateLabel]);
-  }
-
   ctx.save();
   rows.forEach(([label, val], idx) => {
-    const ry = cursorY + idx * 84;
-    drawRoundedRect(ctx, innerX, ry, innerW, 68, 16);
+    const ry = rowsStartY + idx * rowStep;
+    drawRoundedRect(ctx, innerX, ry, innerW, rowHeight, 16);
     ctx.fillStyle = idx % 2 === 0 ? "#f8fafc" : "#ffffff";
     ctx.fill();
 
     ctx.textBaseline = "middle";
-    const midY = ry + 34;
+    const midY = ry + rowHeight / 2;
     ctx.textAlign = "left";
     ctx.fillStyle = "#64748b";
     ctx.font = `600 23px ${FONT_FAMILY}`;
@@ -364,7 +371,6 @@ export async function renderWithdrawalShareCardBlob(
   });
 
   // Trust strip inside bottom of white card
-  const wTicksY = mainCardY + mainCardH - 96;
   const wPerks = ["✓ Tiền mặt rút về bank", "✓ Đối soát minh bạch", "✓ Rút từ 10.000đ"];
   ctx.font = `700 22px ${FONT_FAMILY}`;
   ctx.fillStyle = "#475569";
@@ -387,19 +393,32 @@ export async function renderWithdrawalShareCardBlob(
   ctx.fill();
 
   const qrSize = 216;
-  const qrX = padX + 30;
+  const qrX = padX + 26;
   const qrY = footerY + (footerH - qrSize) / 2;
   drawQrCode(ctx, targetUrl, qrX, qrY, qrSize);
 
-  const textX = qrX + qrSize + 34;
-  const textMaxW = padX + cardW - textX - 30;
+  const textX = qrX + qrSize + 32;
+  const textMaxW = padX + cardW - textX - 26;
 
   const tagText = refCode
     ? `QUÀ CHÀO MỪNG +${formatShareVnd(welcomeReward)}`
     : "KIỂM TRA TIỀN HOÀN MIỄN PHÍ";
+
+  ctx.font = `800 30px ${FONT_FAMILY}`;
+  const ctaLines = wrapTextLines(
+    ctx,
+    refCode
+      ? "Quét QR để nhận hoàn tiền & quà tặng bạn mới"
+      : "Quét QR để kiểm tra tiền hoàn trước khi mua",
+    textMaxW,
+    2
+  );
+  const isSingleLineCta = ctaLines.length <= 1;
+
+  const tagY = isSingleLineCta ? (refCode ? qrY + 14 : qrY + 26) : qrY + 4;
   ctx.font = `800 20px ${FONT_FAMILY}`;
   const tagW = Math.min(textMaxW, ctx.measureText(tagText).width + 30);
-  drawRoundedRect(ctx, textX, qrY + 4, tagW, 38, 999);
+  drawRoundedRect(ctx, textX, tagY, tagW, 38, 999);
   ctx.fillStyle = "rgba(250, 75, 35, 0.22)";
   ctx.fill();
   ctx.strokeStyle = "rgba(255, 138, 92, 0.55)";
@@ -409,25 +428,20 @@ export async function renderWithdrawalShareCardBlob(
   ctx.fillStyle = "#ff9d76";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(tagText, textX + 15, qrY + 24);
+  ctx.fillText(tagText, textX + 15, tagY + 20);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = `800 30px ${FONT_FAMILY}`;
   ctx.textBaseline = "alphabetic";
-  const ctaLines = wrapTextLines(
-    ctx,
-    refCode
-      ? "Quét QR để nhận hoàn tiền & quà tặng bạn mới"
-      : "Quét QR để kiểm tra tiền hoàn trước khi mua",
-    textMaxW,
-    2
-  );
+  const ctaStartY = isSingleLineCta ? (refCode ? qrY + 98 : qrY + 114) : qrY + 86;
   ctaLines.forEach((line, idx) => {
-    ctx.fillText(line, textX, qrY + 86 + idx * 38);
+    ctx.fillText(line, textX, ctaStartY + idx * 38);
   });
 
-  const urlPillY = refCode ? qrY + 144 : qrY + 154;
-  const urlPillH = refCode ? 42 : 46;
+  const urlPillY = isSingleLineCta
+    ? (refCode ? qrY + 122 : qrY + 140)
+    : (refCode ? qrY + 144 : qrY + 154);
+  const urlPillH = refCode ? 44 : 46;
   ctx.font = `700 22px ${FONT_FAMILY}`;
   const urlW = Math.min(textMaxW, ctx.measureText(displayUrl).width + 30);
   drawRoundedRect(ctx, textX, urlPillY, urlW, urlPillH, 12);
@@ -441,7 +455,7 @@ export async function renderWithdrawalShareCardBlob(
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
     ctx.font = `600 18px ${FONT_FAMILY}`;
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(`Mã giới thiệu: ${refCode}`, textX + 2, qrY + qrSize - 2);
+    ctx.fillText(`Mã giới thiệu: ${refCode}`, textX + 2, isSingleLineCta ? qrY + 198 : qrY + qrSize - 2);
   }
   ctx.restore();
 

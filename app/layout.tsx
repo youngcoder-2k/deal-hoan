@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import ScrollToTop from "@/app/components/scroll-to-top";
 import ServiceWorkerRegister from "@/app/components/sw-register";
-import PwaInstallPrompt from "@/app/components/pwa-install-prompt";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
 import { SITE_CONTACT } from "@/lib/content/contact";
@@ -171,7 +170,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <ScrollToTop />
         <ServiceWorkerRegister />
-        <PwaInstallPrompt />
       </body>
     </html>
   );
