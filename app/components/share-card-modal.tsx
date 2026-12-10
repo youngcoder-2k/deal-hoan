@@ -4,12 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { X } from "@phosphor-icons/react/dist/csr/X";
 import { DownloadSimple } from "@phosphor-icons/react/dist/csr/DownloadSimple";
 import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
-import { Copy } from "@phosphor-icons/react/dist/csr/Copy";
-import { CheckCircle } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import {
   buildWithdrawalShareCaption,
   buildWithdrawalShareFilename,
-  getSharerIncentiveNote,
   type ShareCardUserContext,
   type WithdrawalSharePayload,
 } from "@/lib/share/share-card-content";
@@ -21,34 +18,6 @@ interface ShareCardModalProps {
   userCtx: ShareCardUserContext;
   onClose: () => void;
   onNotify?: (msg: string) => void;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fallback below
-    }
-  }
-  if (typeof document !== "undefined") {
-    try {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.top = "-9999px";
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      document.body.removeChild(ta);
-      return ok;
-    } catch {
-      return false;
-    }
-  }
-  return false;
 }
 
 export default function ShareCardModal({
@@ -63,7 +32,6 @@ export default function ShareCardModal({
     dataUrl: string | null;
     error: string;
   }>({ key: "", blob: null, dataUrl: null, error: "" });
-  const [copiedCaption, setCopiedCaption] = useState<boolean>(false);
   const [sharing, setSharing] = useState<boolean>(false);
 
   const effectiveCtx = useMemo<ShareCardUserContext>(
@@ -80,24 +48,7 @@ export default function ShareCardModal({
     () => buildWithdrawalShareCaption(payload, effectiveCtx),
     [payload, effectiveCtx]
   );
-  const incentiveNote = useMemo(
-    () => getSharerIncentiveNote(effectiveCtx),
-    [effectiveCtx]
-  );
   const filename = useMemo(() => buildWithdrawalShareFilename(), []);
-
-  const canNativeShareFile = useMemo(() => {
-    if (typeof navigator === "undefined" || typeof File === "undefined") return false;
-    if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
-      return false;
-    }
-    try {
-      const probe = new File([new Uint8Array(1)], "probe.png", { type: "image/png" });
-      return navigator.canShare({ files: [probe] });
-    } catch {
-      return false;
-    }
-  }, []);
 
   const renderKey = useMemo(
     () => `${JSON.stringify(payload)}:${effectiveCtx.userId ?? ""}:${effectiveCtx.welcomeReward ?? ""}`,
@@ -162,36 +113,42 @@ export default function ShareCardModal({
     onNotify?.("✓ Đã tải ảnh khoe rút tiền!");
   };
 
-  const handleNativeShare = async () => {
+  const handleShare = async () => {
     if (!rendered || sharing) return;
     setSharing(true);
     try {
-      const file = new File([rendered.blob], filename, { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: "Rút tiền hoàn thành công từ DealHoàn",
-          text: caption,
-        });
-        onNotify?.("✓ Đã mở chia sẻ ảnh!");
-      } else {
-        handleDownload();
+      if (typeof File !== "undefined" && typeof navigator !== "undefined") {
+        const file = new File([rendered.blob], filename, { type: "image/png" });
+        if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: "Rút tiền hoàn thành công từ DealHoàn",
+            text: caption,
+          });
+          onNotify?.("✓ Đã mở chia sẻ ảnh!");
+          return;
+        }
       }
+
+      if (
+        typeof navigator !== "undefined" &&
+        typeof ClipboardItem !== "undefined" &&
+        navigator.clipboard?.write
+      ) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": rendered.blob }),
+        ]);
+        onNotify?.("✓ Đã sao chép ảnh — dán trực tiếp lên Zalo/Facebook!");
+        return;
+      }
+
+      handleDownload();
     } catch (err) {
       if (err instanceof Error && err.name !== "AbortError") {
         handleDownload();
       }
     } finally {
       setSharing(false);
-    }
-  };
-
-  const handleCopyCaption = async () => {
-    const ok = await copyText(caption);
-    if (ok) {
-      setCopiedCaption(true);
-      onNotify?.("✓ Đã sao chép caption + link mời!");
-      setTimeout(() => setCopiedCaption(false), 1800);
     }
   };
 
@@ -207,87 +164,49 @@ export default function ShareCardModal({
       }}
     >
       <div className={s.dialog} onClick={(e) => e.stopPropagation()}>
-        <div className={s.header}>
-          <div className={s.titleGroup}>
-            <h3 className={s.title}>Ảnh khoe rút tiền thành công</h3>
-            <p className={s.subtitle}>
-              Đăng Story, Threads, TikTok hoặc gửi nhóm bạn bè
-            </p>
-          </div>
-          <button
-            type="button"
-            className={s.closeBtn}
-            onClick={onClose}
-            aria-label="Đóng khung tạo ảnh"
-          >
-            <X size={18} weight="bold" />
-          </button>
+        <button
+          type="button"
+          className={s.closeBtn}
+          onClick={onClose}
+          aria-label="Đóng khung ảnh"
+        >
+          <X size={16} weight="bold" />
+        </button>
+
+        <div className={s.previewStage}>
+          {rendering ? (
+            <div className={s.previewLoading}>Đang tạo ảnh…</div>
+          ) : error ? (
+            <div className={s.previewLoading}>{error}</div>
+          ) : rendered ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={rendered.dataUrl}
+              alt="Xem trước ảnh rút tiền DealHoàn"
+              className={s.previewImg}
+            />
+          ) : null}
         </div>
 
-        <div className={s.body}>
-          <div className={s.previewStage}>
-            {rendering ? (
-              <div className={s.previewLoading}>Đang tạo ảnh nét cao + mã QR…</div>
-            ) : error ? (
-              <div className={s.previewLoading}>{error}</div>
-            ) : rendered ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={rendered.dataUrl}
-                alt="Xem trước ảnh rút tiền DealHoàn"
-                className={s.previewImg}
-              />
-            ) : null}
-          </div>
-
-          <p className={s.incentiveNote}>{incentiveNote}</p>
-
-          <div className={s.captionBox}>
-            <div className={s.captionHeader}>
-              <span className={s.captionLabel}>Caption mẫu (kèm link của bạn)</span>
-              <button
-                type="button"
-                className={`${s.copyCaptionBtn} ${copiedCaption ? s.copyCaptionDone : ""}`}
-                onClick={handleCopyCaption}
-              >
-                {copiedCaption ? (
-                  <>
-                    <CheckCircle size={14} weight="bold" /> Đã copy
-                  </>
-                ) : (
-                  <>
-                    <Copy size={14} weight="bold" /> Copy caption
-                  </>
-                )}
-              </button>
-            </div>
-            <div className={s.captionText} aria-label="Caption chia sẻ mẫu">
-              {caption}
-            </div>
-          </div>
-
-          <div className={`${s.actions} ${!canNativeShareFile ? s.actionsSingle : ""}`}>
-            {canNativeShareFile && (
-              <button
-                type="button"
-                className={s.btnPrimary}
-                disabled={rendering || !rendered || sharing}
-                onClick={() => void handleNativeShare()}
-              >
-                <ShareNetwork size={18} weight="bold" />
-                <span>{sharing ? "Đang mở…" : "Chia sẻ ngay"}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className={canNativeShareFile ? s.btnSecondary : s.btnPrimary}
-              disabled={rendering || !rendered}
-              onClick={handleDownload}
-            >
-              <DownloadSimple size={18} weight="bold" />
-              <span>Tải ảnh PNG</span>
-            </button>
-          </div>
+        <div className={s.actions}>
+          <button
+            type="button"
+            className={s.btnPrimary}
+            disabled={rendering || !rendered || sharing}
+            onClick={() => void handleShare()}
+          >
+            <ShareNetwork size={18} weight="bold" />
+            <span>{sharing ? "Đang mở…" : "Chia sẻ ngay"}</span>
+          </button>
+          <button
+            type="button"
+            className={s.btnSecondary}
+            disabled={rendering || !rendered}
+            onClick={handleDownload}
+          >
+            <DownloadSimple size={18} weight="bold" />
+            <span>Tải ảnh PNG</span>
+          </button>
         </div>
       </div>
     </div>
