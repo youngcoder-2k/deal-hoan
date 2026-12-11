@@ -135,7 +135,7 @@ function drawQrCode(
 }
 
 /**
- * Renders the sleek vertical 2:3 (1080x1620) DealHoàn Withdrawal Proof PNG card
+ * Renders the balanced vertical (1080x1680) DealHoàn Withdrawal Proof PNG card
  * with emerald fintech theme, privacy-safe payout rows, and scannable personal referral QR.
  */
 export async function renderWithdrawalShareCardBlob(
@@ -160,17 +160,17 @@ export async function renderWithdrawalShareCardBlob(
   }
 
   const width = 1080;
-  const height = 1620;
-  const padX = 48;
+  const height = 1680;
+  const padX = 56;
   const cardW = width - padX * 2;
-  const eyebrowY = 102;
-  const topOffset = 158;
-  const iconSize = 70;
+  const eyebrowY = 104;
+  const topOffset = 162;
+  const iconSize = 68;
   const mainCardY = topOffset + 104;
 
-  const bottomMargin = 48;
-  const footerH = 296;
-  const footerGap = 28;
+  const bottomMargin = 50;
+  const footerH = 292;
+  const footerGap = 30;
   const footerY = height - bottomMargin - footerH;
   const mainCardBottom = footerY - footerGap;
   const mainCardH = mainCardBottom - mainCardY;
@@ -395,13 +395,13 @@ export async function renderWithdrawalShareCardBlob(
   ctx.fillStyle = grad;
   ctx.fill();
 
-  const qrSize = 232;
-  const qrX = padX + 32;
+  const qrSize = 228;
+  const qrX = padX + 30;
   const qrY = footerY + (footerH - qrSize) / 2;
   drawQrCode(ctx, targetUrl, qrX, qrY, qrSize);
 
-  const textX = qrX + qrSize + 34;
-  const textMaxW = padX + cardW - textX - 28;
+  const textX = qrX + qrSize + 32;
+  const textMaxW = padX + cardW - textX - 26;
 
   const tagText = refCode
     ? `QUÀ CHÀO MỪNG +${formatShareVnd(welcomeReward)}`
