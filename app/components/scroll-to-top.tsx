@@ -2,8 +2,71 @@
 
 import React, { useState, useEffect } from "react";
 
+function scrollPageToTopInstant() {
+  try {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  } catch {
+    window.scrollTo(0, 0);
+  }
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+}
+
+function isReloadNavigation(): boolean {
+  const entry = performance.getEntriesByType?.("navigation")?.[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  return entry?.type === "reload";
+}
+
 export default function ScrollToTop() {
   const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+
+    const resetIfDefault = () => {
+      const reload = isReloadNavigation();
+      if (!window.location.hash || reload) {
+        if (reload && window.location.hash) {
+          window.history.replaceState(
+            null,
+            "",
+            window.location.pathname + window.location.search
+          );
+        }
+        scrollPageToTopInstant();
+      }
+    };
+
+    resetIfDefault();
+    const rafId = window.requestAnimationFrame(resetIfDefault);
+
+    const handlePageShow = () => {
+      resetIfDefault();
+    };
+
+    const handleLoad = () => {
+      resetIfDefault();
+    };
+
+    const handlePageHide = () => {
+      scrollPageToTopInstant();
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("load", handleLoad);
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("load", handleLoad);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
+  }, []);
 
   useEffect(() => {
     let ticking = false;

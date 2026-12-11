@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import ScrollToTop from "@/app/components/scroll-to-top";
+import SupportChatWidget from "@/app/components/support-chat-widget";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
@@ -155,6 +156,8 @@ const siteGraphJsonLd = {
   ],
 };
 
+const scrollResetScript = `try{if("scrollRestoration"in history){history.scrollRestoration="manual";}var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0];var r=n&&n.type==="reload";if(!location.hash||r){if(r&&location.hash){history.replaceState(null,"",location.pathname+location.search);}window.scrollTo({top:0,left:0,behavior:"instant"});document.documentElement.scrollTop=0;}}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -162,6 +165,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${beVietnamPro.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <script dangerouslySetInnerHTML={{ __html: scrollResetScript }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteGraphJsonLd) }}
@@ -170,6 +174,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <InAppBrowserGuard />
         <SiteChrome>{children}</SiteChrome>
         <ScrollToTop />
+        <SupportChatWidget />
         <ServiceWorkerRegister />
       </body>
     </html>
