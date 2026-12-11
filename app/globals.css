@@ -6784,7 +6784,7 @@ select.account-input.select-bank-field:focus {
    ========================================================================== */
 .floating-dock {
   position: fixed;
-  bottom: 24px;
+  bottom: 80px;
   right: 24px;
   z-index: 45;
   display: flex;
@@ -6833,7 +6833,8 @@ select.account-input.select-bank-field:focus {
 }
 
 body.modal-open .floating-dock,
-body.modal-open .scroll-to-top {
+body.modal-open .scroll-to-top,
+body.modal-open .support-chat-root {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
@@ -6863,8 +6864,8 @@ body.modal-open .scroll-to-top {
 
 @media (max-width: 640px) {
   .floating-dock {
-    bottom: 18px;
-    right: 14px;
+    bottom: 74px;
+    right: 18px;
   }
   .scroll-to-top {
     width: 40px;

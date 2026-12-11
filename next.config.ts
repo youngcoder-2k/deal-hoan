@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@sparticuz/chromium", "playwright-core", "nodemailer"],
   outputFileTracingIncludes: {
     "/api/cron/sync-deals": ["./node_modules/@sparticuz/chromium/bin/**/*", "./node_modules/playwright-core/**/*"],
+    "/api/support/chat": ["./data/ai-knowledge.md"],
   },
   images: {
     remotePatterns: [

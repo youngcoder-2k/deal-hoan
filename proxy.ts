@@ -17,5 +17,6 @@ export const config = {
     "/api/referral/:path*",
     "/api/deals/resolve",
     "/api/affiliate/:path*",
+    "/api/support/:path*",
   ],
 };
