@@ -48,7 +48,8 @@ test("voucher page and loading shell share the site header and active voucher ta
   const pending = renderToStaticMarkup(React.createElement(Loading));
   const ready = render([]);
   for (const html of [pending, ready]) {
-    assert.match(html, /class="utility".*href="tel:/);
+    assert.match(html, /class="utility".*Cách hoạt động.*Liên hệ/);
+    assert.doesNotMatch(html, /class="utility"[\s\S]*?(?:href="tel:|facebook\.com)/);
     assert.equal((html.match(/<header\b/g) || []).length, 1);
     const header = html.match(/<header\b.*?<\/header>/)[0];
     const logo = header.match(/<a [^>]*aria-label="Deal Hoàn – Trang chủ"[^>]*>.*?<\/a>/)?.[0];

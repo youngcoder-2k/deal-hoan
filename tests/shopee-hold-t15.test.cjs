@@ -15,10 +15,10 @@ test('parseShopeeDate parses DD-MM-YYYY, DD/MM/YYYY, ISO, and Vietnamese timesta
   assert.equal(d3.toISOString(), '2026-11-03T07:14:00.000Z');
 });
 
-test('Shopee CSV Import: Orders within 15-day hold period must remain in pending (Chờ duyệt)', () => {
+test('Shopee CSV Import: Recent completed orders without "Đã thanh toán" stay pending (Chờ Shopee đối soát)', () => {
   const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
 
-  // Case 1: Đơn mới đặt cách đây 3 ngày (< 15 ngày)
+  // Case 1: Đơn mới đặt cách đây 3 ngày, chưa có trạng thái "Đã thanh toán"
   const recentDate = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
   const recentDateStr = `${recentDate.getFullYear()}-${String(recentDate.getMonth() + 1).padStart(2, '0')}-${String(recentDate.getDate()).padStart(2, '0')} 07:14`;
   const recentCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng
@@ -28,22 +28,21 @@ test('Shopee CSV Import: Orders within 15-day hold period must remain in pending
   assert.equal(report.validOrders.length, 1);
   const ord = report.validOrders[0];
   assert.equal(ord.orderId, '2611039UJRDH19');
-  assert.equal(ord.status, 'pending', 'Đơn hàng mới hoàn thành 3 ngày trước bắt buộc phải ở trạng thái pending (Chờ Shopee đối soát)');
-  assert.equal(ord.isHoldPeriod, true);
+  assert.equal(ord.status, 'pending', 'Đơn chưa có Đã thanh toán phải giữ trạng thái pending (Chờ Shopee đối soát)');
   assert.match(ord.note, /Chờ Shopee đối soát/);
 });
 
-test('Shopee CSV Import: Orders older than 15 days stay pending until Admin settles or Shopee marks Đã thanh toán', () => {
+test('Shopee CSV Import: Orders stay pending regardless of age until Admin settles or Shopee marks Đã thanh toán', () => {
   const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
 
-  // Case 2A: Đơn hoàn thành cách đây 25 ngày nhưng chưa có "Đã thanh toán" -> giữ pending chờ Shopee đối soát
+  // Case 2A: Đơn hoàn thành lâu rồi nhưng chưa có "Đã thanh toán" -> giữ pending chờ Shopee đối soát
   const oldCsv = `Mã đơn hàng,Thời gian đặt hàng,Sub_ID,Tên sản phẩm,Giá trị đơn hàng (VND),Hoa hồng ước tính (VND),Trạng thái đơn hàng
 241010SHP99999,2026-10-10 14:22,dh61f113c93212470f80bb111222333444,Áo Polo Nam,240000,24000,Hoàn thành`;
 
   const report = parseShopeeConversionReport(oldCsv, { userCashbackPercent: 88.0 });
   assert.equal(report.validOrders.length, 1);
   const ord = report.validOrders[0];
-  assert.equal(ord.status, 'pending', 'Không tự động duyệt completed theo T+15 khi Shopee chưa báo Đã thanh toán');
+  assert.equal(ord.status, 'pending', 'Không tự động duyệt completed theo số ngày khi Shopee chưa báo Đã thanh toán');
   assert.match(ord.note, /Chờ Shopee đối soát/);
 
   // Case 2B: Đơn có cột Trạng thái hoa hồng = "Đã thanh toán" -> được phép completed
@@ -74,7 +73,7 @@ ORD_INVALID,2026-10-01,dh61f113c93212470f80bb111222333444,Sạc dự phòng,2000
   assert.equal(report.validOrders[3].cashbackAmount, 0);
 });
 
-test('autoSettleHoldPeriodOrders never auto-promotes pending Shopee orders > 15 days and still reconciles over-capped cashback', async () => {
+test('autoSettleHoldPeriodOrders never auto-promotes pending orders or reverts completed orders by age, and reconciles over-capped cashback', async () => {
   const { autoSettleHoldPeriodOrders } = loadTs({
     '@/lib/supabase/service': { getSupabaseServiceClient: () => mockDb },
     '@/lib/deals/affiliate': { parseUserIdFromSubId: () => '61f113c9-3212-470f-80bb-111222333444' },
@@ -139,7 +138,8 @@ test('autoSettleHoldPeriodOrders never auto-promotes pending Shopee orders > 15 
   };
 
   const result = await autoSettleHoldPeriodOrders({ db: mockDb });
-  assert.equal(result.settledCount, 0, 'Tuyệt đối không tự duyệt completed theo ngày T+15');
+  assert.equal(result.settledCount, 0, 'Tuyệt đối không tự duyệt completed theo số ngày');
+  assert.equal(result.revertedCount, 0, 'Không hoàn giữ đơn đã completed theo quy tắc T+15 cũ');
   assert.equal(result.reconciledCount, 1, 'Đơn pending có cashback vượt trần vẫn phải được chuẩn hóa sau thuế');
 
   // Verify ORD_OLD_15 was NOT promoted to completed

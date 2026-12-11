@@ -3,13 +3,10 @@
 import type { FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
-import { FacebookLogoIcon } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import { HeaderLogo } from "@/app/components/header-logo";
-import { SITE_CONTACT } from "@/lib/content/contact";
 import styles from "../home-redesign.module.css";
 
 export type SiteHeaderSection = "home" | "deals" | "vouchers";
@@ -59,18 +56,9 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
       <div className="utility">
         <div className="container">
           <div className="utility-left">
-            <span>Mua sắm thông minh · Hoàn tiền thật · Tiết kiệm mỗi ngày</span>
+            <span>Mua sắm · Hoàn tiền</span>
           </div>
           <div className="utility-right">
-            <a href={SITE_CONTACT.hotlineHref} className={styles.utilityContact}>
-              <PhoneCallIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Hotline: {SITE_CONTACT.hotlineDisplay}</span>
-            </a>
-            <a href={SITE_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer" className={styles.utilityContact}>
-              <FacebookLogoIcon size={14} weight="fill" aria-hidden="true" />
-              <span>Facebook</span>
-            </a>
-            <span className={styles.utilityDivider} aria-hidden="true" />
             <Link href={home ? "#how" : "/#how"} className={styles.utilityNavLink}>Cách hoạt động</Link>
             <Link href={home ? "#faq" : "/#faq"} className={styles.utilityNavLink}>Câu hỏi thường gặp</Link>
             <Link href={home ? "#contact" : "/#contact"}>Liên hệ</Link>

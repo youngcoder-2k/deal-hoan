@@ -12,8 +12,8 @@ import s from "../home-support.module.css";
 export function HelpHeader() {
   return <header className={s.docsHeader}><div className={s.docsNav}>
     <HeaderLogo />
-    <nav aria-label="Điều hướng cẩm nang"><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><a href={SITE_CONTACT.hotlineHref} className={s.docsNavContact}><PhoneCallIcon size={15} weight="fill" aria-hidden="true" />{SITE_CONTACT.hotlineDisplay}</a><a href={SITE_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer" className={s.docsNavContact}><FacebookLogoIcon size={15} weight="fill" aria-hidden="true" />Facebook</a></nav>
-    <details className={s.mobileNav}><summary aria-label="Mở menu cẩm nang"><ListIcon size={22} /></summary><div><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><Link href="/help">Trợ giúp</Link><a href={SITE_CONTACT.hotlineHref} className={s.mobileNavContact}><PhoneCallIcon size={16} weight="fill" aria-hidden="true" />{SITE_CONTACT.hotlineDisplay}</a><a href={SITE_CONTACT.facebookUrl} target="_blank" rel="noopener noreferrer" className={s.mobileNavContact}><FacebookLogoIcon size={16} weight="fill" aria-hidden="true" />Facebook DealHoàn</a></div></details>
+    <nav aria-label="Điều hướng cẩm nang"><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link></nav>
+    <details className={s.mobileNav}><summary aria-label="Mở menu cẩm nang"><ListIcon size={22} /></summary><div><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><Link href="/help">Trợ giúp</Link></div></details>
     <Link href="/#cashback-empty-title" className={s.docsStart}>Nhận hoàn tiền <ArrowRightIcon size={16} aria-hidden="true" /></Link>
   </div></header>;
 }

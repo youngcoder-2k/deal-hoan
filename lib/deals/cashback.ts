@@ -1,7 +1,6 @@
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import * as cashbackBooster from "@/lib/deals/cashback-booster";
-import { isAdminSettledNote } from "@/lib/deals/shopee-payout";
 import { logAuditEvent } from "@/lib/audit/logger";
 
 export interface CashbackOrderRecord {
@@ -234,17 +233,12 @@ export async function getUserCashbackOrders(userId: string): Promise<CashbackOrd
 
 /**
  * Đối soát an toàn các đơn hàng Shopee đang chờ duyệt:
- * - KHÔNG tự động duyệt T+15 từ 'pending' sang 'completed' để tránh cộng nhầm tiền khả dụng
- *   cho đơn bị hủy/hoàn trả trước khi Shopee thanh toán thật về tài khoản ngân hàng.
- *   (Chỉ Admin bấm "Duyệt khả dụng" trong Đối Soát Giải Ngân hoặc CSV ghi rõ "Đã thanh toán" mới chuyển completed.)
+ * - Không tự động chuyển từ 'pending' sang 'completed' theo số ngày (đã bỏ quy tắc T+15).
+ *   Đơn chỉ chuyển 'completed' khi sàn báo "Đã thanh toán" hoặc Admin duyệt giải ngân.
  * - Chuẩn hóa số dư các đơn pending nếu trước đó bị tính vượt trần sau thuế 11% + % hoàn tiền Admin.
- * - Bảo toàn quỹ nền tảng: Nếu đơn Shopee ở 'completed' nhưng chưa đủ 15 ngày và không phải Admin duyệt tay
- *   thì đưa về 'pending'.
  */
 export async function autoSettleHoldPeriodOrders(options: {
-  holdDays?: number;
   db?: ReturnType<typeof getSupabaseServiceClient>;
-  now?: number;
 } = {}): Promise<{
   settledCount: number;
   revertedCount: number;
@@ -253,15 +247,12 @@ export async function autoSettleHoldPeriodOrders(options: {
   const db = options.db || getSupabaseServiceClient();
   if (!db) return { settledCount: 0, revertedCount: 0, reconciledCount: 0 };
 
-  const holdDays = options.holdDays ?? 15;
-  const HOLD_MS = holdDays * 24 * 60 * 60 * 1000;
-  const now = options.now ?? Date.now();
   const settledCount = 0;
-  let revertedCount = 0;
+  const revertedCount = 0;
   let reconciledCount = 0;
 
   try {
-    // 1. Quét các đơn pending để chuẩn hóa trần hoàn tiền (tuyệt đối KHÔNG tự duyệt completed theo ngày T+15)
+    // Quét các đơn pending để chuẩn hóa trần hoàn tiền sau thuế 11% (không tự động duyệt theo ngày)
     const { data: pendingOrders } = await db
       .from("cashback_orders")
       .select("*")
@@ -331,36 +322,6 @@ export async function autoSettleHoldPeriodOrders(options: {
             });
             if (res.success) reconciledCount++;
           }
-        }
-      }
-    }
-
-    // 2. Bảo toàn quỹ: Nếu đơn Shopee completed nhưng chưa đủ 15 ngày và không phải admin duyệt tay
-    const { data: prematureOrders } = await db
-      .from("cashback_orders")
-      .select("*")
-      .eq("status", "completed")
-      .eq("platform", "Shopee")
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    if (Array.isArray(prematureOrders)) {
-      for (const ord of prematureOrders) {
-        const ordDate = new Date(ord.ordered_at || ord.created_at || "").getTime();
-        const isUnder15Days = !isNaN(ordDate) && (now - ordDate < HOLD_MS);
-        if (isUnder15Days && !isAdminSettledNote(ord.note)) {
-          const res = await recordCashbackOrder({
-            orderId: ord.order_id,
-            subId: ord.sub_id,
-            userId: ord.user_id,
-            platform: ord.platform,
-            orderValue: Number(ord.order_value),
-            status: "pending",
-            note: "Chờ đối soát Shopee T+15 (tự động bảo toàn quỹ)",
-            actorType: "cron",
-            actorId: "autoSettleHoldPeriodOrders",
-          });
-          if (res.success) revertedCount++;
         }
       }
     }

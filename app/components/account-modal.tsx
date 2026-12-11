@@ -782,10 +782,10 @@ export default function AccountModal({
   };
 
   const copyRefCode = async () => {
-    const ok = await copyTextToClipboard(refCode);
+    const ok = await copyTextToClipboard(refLink);
     if (ok) {
       markCopied("code");
-      onNotify("Đã sao chép mã giới thiệu: " + refCode);
+      onNotify("Đã sao chép link mời: " + refLink);
     }
   };
 
@@ -956,13 +956,13 @@ export default function AccountModal({
           </div>
           <h2 id={titleId}>Ví hoàn tiền</h2>
           <details className={s.profile}>
-            <summary aria-label="Tài khoản của bạn"><span className={s.avatar}>{avatarUrl ? <Image unoptimized src={avatarUrl} alt="" width={32} height={32} /> : getInitials(displayName)}</span><span className={s.profileLabel}>Tài khoản của bạn</span><CaretDown size={16} /></summary>
+            <summary aria-label="Tài khoản"><span className={s.avatar}>{avatarUrl ? <Image unoptimized src={avatarUrl} alt="" width={32} height={32} /> : getInitials(displayName)}</span><span className={s.profileLabel}>Tài khoản</span><CaretDown size={16} /></summary>
             <div className={s.accountMenu}>
               <strong>{displayName}</strong><span className={s.email}>{user.email}</span>
-              <button type="button" onClick={copyRefCode}>
+              <button type="button" onClick={copyRefCode} title={`Sao chép link mời: ${refLink}`}>
                 {copiedTarget === "code" ? (
                   <>
-                    <CheckCircle size={18} color="#059669" /> Đã sao chép: {refCode}
+                    <CheckCircle size={18} color="#059669" /> Đã sao chép link mời
                   </>
                 ) : (
                   <>
@@ -1807,10 +1807,10 @@ export default function AccountModal({
           </>}
         </div>
         <footer className={s.footer}>
-          <Link href="/#contact" onClick={onClose}><Headset size={18} /> Hỗ trợ</Link>
+          <Link href="/#contact" onClick={onClose}><Headset size={14} aria-hidden="true" /> Hỗ trợ</Link>
           <div className={s.footerContacts}>
             <a href={SITE_CONTACT.hotlineHref} className={s.footerContactBtn}>
-              <PhoneCall size={15} weight="fill" aria-hidden="true" />
+              <PhoneCall size={13} weight="fill" aria-hidden="true" />
               <span>{SITE_CONTACT.hotlineDisplay}</span>
             </a>
             <a
@@ -1819,7 +1819,7 @@ export default function AccountModal({
               rel="noopener noreferrer"
               className={s.footerContactBtn}
             >
-              <FacebookLogo size={16} weight="fill" aria-hidden="true" />
+              <FacebookLogo size={14} weight="fill" aria-hidden="true" />
               <span>Facebook</span>
             </a>
           </div>

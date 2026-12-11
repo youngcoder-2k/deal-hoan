@@ -1496,8 +1496,8 @@ export default function HomeClient({
               </div>
             </div>
             <footer>
-              Mở <strong>{result || "Shopee Mall"}</strong> trong tab mới · ghi nhận trong 24 giờ · nhận
-              hoàn 10–15 ngày sau khi nhận hàng
+              Mở <strong>{result || "Shopee Mall"}</strong> trong tab mới · ghi nhận trong 24 giờ · duyệt
+              hoàn sau khi sàn đối soát
             </footer>
           </div>
         </div>

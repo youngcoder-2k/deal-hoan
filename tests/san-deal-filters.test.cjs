@@ -44,7 +44,8 @@ const deal = {
 };
 test("the shared site header keeps product search and selects only the deals tab", () => {
   const html = render();
-  assert.match(html, /class="utility".*href="tel:/);
+  assert.match(html, /class="utility".*Cách hoạt động.*Liên hệ/);
+  assert.doesNotMatch(html, /class="utility"[\s\S]*?(?:href="tel:|facebook\.com)/);
   assert.equal((html.match(/<header\b/g) || []).length, 1);
   const header = html.match(/<header\b.*?<\/header>/)[0];
   assert.match(header, /role="search".*aria-label="Tìm sản phẩm, deal hoàn tiền".*>Tìm deal<\/button>/);
@@ -60,12 +61,13 @@ test("schedule renders accessible real-data filters, selected grid and a collaps
   const html = render("19:00", "1k", [deal]);
   assert.match(html, /Săn deal theo giờ/);
   assert.match(html, /Hôm nay, 10\/12/);
-  assert.match(html, /aria-label="Mức giá"/);
-  assert.match(html, /value="1k" selected/);
+  assert.match(html, /role="group" aria-label="Mức giá"/);
+  assert.match(html, /aria-pressed="true"><span>1K<\/span>/);
   assert.match(html, /aria-label="Sắp xếp deal"/);
   assert.match(html, /aria-label="Hiển thị lưới" aria-pressed="true"/);
   assert.match(html, /<details class="moreFilters">/);
-  assert.match(html, /Deal đang mở/);
+  assert.match(html, /1 deal · 19:00/);
+  assert.match(html, /class="mobileSearch"/);
   assert.doesNotMatch(html, /class="heroBanner"|class="controlsCard"/);
 });
 test("product card contract remains intact below the new filters", () => {
@@ -91,7 +93,7 @@ test("first paint uses the real schedule, toolbar and product grid, not the old 
     assert.equal((html.match(/<header\b/g) || []).length, 1);
     assert.match(html, /<main [^>]*>.*aria-current="page".*Săn Deal 1K/);
     assert.match(html, /class="scheduleBanner".*deal-clock.png.*Săn deal theo giờ.*Khung giờ Flash Sale/);
-    assert.match(html, /class="filterToolbar".*Mức giá.*Bộ lọc.*Sắp xếp deal.*Hiển thị lưới/);
+    assert.match(html, /class="filterToolbar".*Mức giá.*Sắp xếp deal.*Bộ lọc.*Hiển thị lưới.*Làm mới danh sách/);
     assert.doesNotMatch(html, /Săn Deal Flash Sale 1K|Bản Tin Mã Back/);
   }
   assert.match(shell, /aria-busy="true"/);

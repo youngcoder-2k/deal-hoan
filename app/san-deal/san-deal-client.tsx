@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { DealHubShell } from "@/app/components/deal-hub-shell";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
-import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
@@ -14,9 +13,10 @@ import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { HeartIcon } from "@phosphor-icons/react/dist/csr/Heart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
+import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import {
   clearAccountCache,
@@ -44,7 +44,7 @@ import {
 } from "@/lib/deals/affiliate";
 import { formatPrice } from "@/lib/deals/format";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { DealSchedule, DealSkeleton, DealToolbar, tierChips } from "./deal-controls";
+import { DealSchedule, DealSkeleton, DealToolbar, sortOptions } from "./deal-controls";
 import s from "./san-deal.module.css";
 
 const FAV_STORAGE_KEY = "dealhoan_flash_favs_v1";
@@ -532,12 +532,19 @@ export default function SanDealClient({
     return items.filter((item) => !hiddenMap[item.id]);
   }, [viewMode, favorites, hiddenList, items, hiddenMap]);
 
-  const live = viewMode === "live" && data.activeDate === countdown.todayDate && slot === countdown.activeSlot;
+  const statusText = fetchError
+    ? "Chưa cập nhật"
+    : viewMode === "favorites"
+      ? `${favorites.length} yêu thích`
+      : viewMode === "hidden"
+        ? `${hiddenList.length} đã ẩn`
+        : `${data.total.toLocaleString("vi-VN")} deal${slot !== "all" ? ` · ${slot}` : ""}`;
 
   return (
     <div className={s.page}>
       <DealHubShell
         section="deals"
+        mainClassName={s.main}
         search={{ value: searchInput, onChange: handleSearchChange, onSubmit: handleHeaderSearchSubmit }}
         account={{
           user, isUserAdmin, isReferredUser, userBalance, authPending,
@@ -551,9 +558,22 @@ export default function SanDealClient({
           onSlot: (next) => { setViewMode("live"); setSlot(next); },
         }} />
         <DealToolbar state={{
-          title: viewMode === "favorites" ? "Deal yêu thích" : viewMode === "hidden" ? "Deal đã ẩn" :
-            slot === "all" ? "Tất cả deal" : live ? "Deal đang mở" : `Deal khung ${slot}`,
-          live, tier, sort, layout, filtered: minAmount > 0 || tier !== "all" || viewMode !== "live",
+          viewMode,
+          tier,
+          tierCounts: data.tierCounts,
+          sort,
+          layout,
+          searchInput,
+          loading,
+          failed: Boolean(fetchError),
+          status: statusText,
+          filtered: minAmount > 0 || viewMode !== "live" || sort === "random",
+          onSubmit: handleHeaderSearchSubmit,
+          onSearch: handleSearchChange,
+          onClearSearch: () => {
+            setSearchInput("");
+            setDebouncedQuery("");
+          },
           onTier: (next) => { setViewMode("live"); setTier(next); },
           onSort: (next) => {
             setViewMode("live");
@@ -561,63 +581,60 @@ export default function SanDealClient({
             if (next === "random" && seed === 0) setSeed(Math.floor(Date.now() % 1_000_000_000));
           },
           onLayout: setLayout,
+          onRefresh: () => void fetchDeals({ page: 1, append: false }),
         }}>
           <div className={s.filterPanel}>
-            <div className={s.panelHeading}><strong>Tùy chọn lọc</strong>
+            <div className={s.panelHeading}>
+              <strong>Tùy chọn lọc</strong>
               <button type="button" onClick={resetAllFilters}>Đặt lại</button>
             </div>
-            {/* Mobile-only Search (desktop uses the main header search bar) */}
-            <div className={s.mobileSearchWrap}>
-              <div className={s.searchWrap}>
-                <MagnifyingGlassIcon size={17} aria-hidden="true" />
-                <input
-                  type="search"
-                  value={searchInput}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  placeholder="Tìm sản phẩm..."
-                  aria-label="Tìm kiếm deal theo tên sản phẩm"
-                />
-                {searchInput && (
+
+            <div className={s.panelMobileSort}>
+              <span className={s.panelSectionLabel}>Sắp xếp</span>
+              <div className={s.chipRow}>
+                {sortOptions.map((opt) => (
                   <button
+                    key={opt.value}
                     type="button"
-                    className={s.clearBtn}
+                    className={`${s.chip} ${viewMode === "live" && sort === opt.value ? s.chipActive : ""}`}
                     onClick={() => {
-                      setSearchInput("");
-                      setDebouncedQuery("");
+                      if (opt.value === "random") {
+                        handleRandomShuffle();
+                      } else {
+                        setViewMode("live");
+                        setSort(opt.value);
+                      }
                     }}
-                    aria-label="Xóa từ khóa tìm kiếm"
                   >
-                    <XIcon size={13} weight="bold" aria-hidden="true" />
+                    <span>{opt.label}</span>
                   </button>
-                )}
+                ))}
               </div>
             </div>
 
-            {/* Price Tier + Quick Action Chips */}
+            <div className={s.panelTabletLayout}>
+              <span className={s.panelSectionLabel}>Hiển thị</span>
+              <div className={s.chipRow}>
+                <button
+                  type="button"
+                  className={`${s.chip} ${layout !== "list" ? s.chipActive : ""}`}
+                  onClick={() => setLayout("grid")}
+                >
+                  <SquaresFourIcon size={14} aria-hidden="true" />
+                  <span>Lưới</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${s.chip} ${layout === "list" ? s.chipActive : ""}`}
+                  onClick={() => setLayout("list")}
+                >
+                  <ListIcon size={14} aria-hidden="true" />
+                  <span>Danh sách</span>
+                </button>
+              </div>
+            </div>
+
             <div className={s.chipRow}>
-              {tierChips.map((chip) => {
-                const isActive = viewMode === "live" && tier === chip.key;
-                const count = data.tierCounts[chip.key] ?? 0;
-                const isEmpty = chip.key !== "all" && count === 0;
-                return (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    className={`${s.chip} ${isActive ? s.chipActive : ""} ${
-                      isEmpty && !isActive ? s.chipDim : ""
-                    }`}
-                    onClick={() => {
-                      setViewMode("live");
-                      setTier(chip.key);
-                    }}
-                  >
-                    <span>{chip.label}</span>
-                  </button>
-                );
-              })}
-
-              <span className={s.chipDivider} aria-hidden="true" />
-
               <button
                 type="button"
                 className={`${s.chip} ${viewMode === "live" && minAmount >= 50 ? s.chipActive : ""}`}
@@ -632,7 +649,7 @@ export default function SanDealClient({
 
               <button
                 type="button"
-                className={`${s.chip} ${viewMode === "live" && sort === "random" ? s.chipActive : ""}`}
+                className={`${s.chip} ${s.panelDesktopShuffle} ${viewMode === "live" && sort === "random" ? s.chipActive : ""}`}
                 onClick={handleRandomShuffle}
                 title="Xáo trộn ngẫu nhiên"
               >
@@ -667,36 +684,38 @@ export default function SanDealClient({
                 </button>
               )}
             </div>
-            <button type="button" className={s.refreshBtn} disabled={loading}
-              onClick={() => void fetchDeals({ page: 1, append: false })}
-              aria-label="Làm mới danh sách">
-              <ArrowClockwiseIcon size={18} className={loading ? s.spin : ""} aria-hidden="true" />
-            </button>
           </div>
         </DealToolbar>
 
-        {/* Summary Bar */}
-        <div className={s.summaryRow}>
-          <div>
-            {viewMode === "favorites" ? (
-              <>
-                <span className={s.summaryStrong}>{favorites.length} deal</span> yêu thích
-              </>
-            ) : viewMode === "hidden" ? (
-              <>
-                <span className={s.summaryStrong}>{hiddenList.length} deal</span> đã ẩn
-              </>
-            ) : (
-              <>
-                <span className={s.summaryStrong}>{data.total.toLocaleString("vi-VN")} deal</span>
-                {slot !== "all" ? ` · ${slot}` : ""}
-              </>
-            )}
+        {(viewMode !== "live" || data.stale) && (
+          <div className={s.summaryRow}>
+            <div>
+              {viewMode === "favorites" ? (
+                <>
+                  <span className={s.summaryStrong}>{favorites.length} deal</span> yêu thích
+                </>
+              ) : viewMode === "hidden" ? (
+                <>
+                  <span className={s.summaryStrong}>{hiddenList.length} deal</span> đã ẩn
+                </>
+              ) : null}
+            </div>
+            <div className={s.summaryActions}>
+              {viewMode !== "live" && (
+                <button
+                  type="button"
+                  className={s.summaryResetBtn}
+                  onClick={() => setViewMode("live")}
+                >
+                  Xem tất cả deal
+                </button>
+              )}
+              {data.stale && (
+                <span className={s.staleBadge}>Đang hiển thị dữ liệu đệm gần nhất</span>
+              )}
+            </div>
           </div>
-          {data.stale && (
-            <span className={s.staleBadge}>Đang hiển thị dữ liệu đệm gần nhất</span>
-          )}
-        </div>
+        )}
 
         {fetchError && <div className={s.fetchError} role="alert">
           {fetchError}

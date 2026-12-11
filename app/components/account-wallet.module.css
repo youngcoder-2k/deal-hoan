@@ -231,24 +231,24 @@
   align-items: center;
   justify-content: center;
   border-top: 1px solid var(--rule);
-  padding: 8px 10px;
+  padding: 4px 10px;
 }
 .footer a {
   display: flex;
   justify-content: center;
   align-items: center;
   position: relative;
-  gap: 7px;
+  gap: 5px;
   color: var(--muted);
-  padding-inline: 22px;
-  min-height: 44px;
-  font-size: 13px;
+  padding-inline: 14px;
+  min-height: 28px;
+  font-size: 12px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 .footer a:hover { color: var(--accent); }
-.footerContactBtn::before { content: ""; position: absolute; left: 0; width: 1px; height: 18px; background: var(--rule); }
+.footerContactBtn::before { content: ""; position: absolute; left: 0; width: 1px; height: 12px; background: var(--rule); }
 .footerContactBtn:last-child svg { color: #1877ed; }
 .footerContacts { display: contents; }
 
@@ -526,10 +526,10 @@
   .footer {
     display: grid;
     grid-template-columns: 1fr 1.32fr 1.06fr;
-    padding: 7px 6px max(8px, env(safe-area-inset-bottom));
+    padding: 3px 6px max(4px, env(safe-area-inset-bottom));
   }
-  .footer a { font-size: clamp(11px, 3.46vw, 14px); gap: 6px; padding: 0; }
-  .footerContactBtn svg { width: 16px; height: 16px; }
+  .footer a { font-size: clamp(11px, 3.1vw, 12.5px); gap: 5px; padding: 0; min-height: 30px; }
+  .footer a svg { width: 13px; height: 13px; }
   .inviteHeading { gap: 0; margin-bottom: 4px; }
   .inviteHeading img { width: min(30vw, 120px); }
   .inviteHeading .sectionTitle { font-size: clamp(17px, 5.35vw, 22px); line-height: 1.3; }
@@ -563,7 +563,7 @@
   .empty h3 { font-size: 20px; }
   .empty p { font-size: 14px; }
   .footer a { gap: 4px; }
-  .footer a svg { width: 14px; }
+  .footer a svg { width: 12px; height: 12px; }
   .empty img { width: min(155px, 23dvh); }
   .inviteHeading img { width: 27vw; }
   .refSteps li { font-size: 13px; gap: 10px; }

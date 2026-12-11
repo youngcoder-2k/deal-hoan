@@ -17,7 +17,6 @@ export interface ParsedShopeeOrder {
   completedAt?: string;
   rawStatus: string;
   rawCommissionStatus?: string;
-  isHoldPeriod?: boolean;
   note?: string;
 }
 
@@ -639,9 +638,6 @@ export function parseShopeeConversionReport(
   let totalNetCommission = 0;
   let totalCashback = 0;
 
-  const HOLD_DAYS = 15;
-  const HOLD_MS = HOLD_DAYS * 24 * 60 * 60 * 1000;
-
   // Gộp các dòng thuộc cùng 1 Mã đơn hàng (Shopee CSV xuất 1 dòng cho mỗi sản phẩm trong đơn)
   for (const [orderId, rawItems] of orderGroups.entries()) {
     // Khử các dòng trùng lặp y hệt (tránh cộng đúp nếu admin paste/nối file trùng dòng)
@@ -696,8 +692,6 @@ export function parseShopeeConversionReport(
     const completedDates = uniqueItems.map((i) => i.completedDate).filter((d): d is Date => d !== null);
     const orderedDate = orderedDates.length > 0 ? new Date(Math.min(...orderedDates.map((d) => d.getTime()))) : null;
     const completedDate = completedDates.length > 0 ? new Date(Math.max(...completedDates.map((d) => d.getTime()))) : null;
-    const refDate = completedDate || orderedDate;
-    const hasPassedHold = refDate ? (Date.now() - refDate.getTime()) >= HOLD_MS : false;
 
     // Xác định trạng thái đơn tổng hợp: chỉ đánh dấu completed khi Shopee ghi rõ "Đã thanh toán"
     const anyPaid = statusItems.some((i) => !i.isCommRejected && i.isCommPaid);
@@ -705,7 +699,6 @@ export function parseShopeeConversionReport(
     const anyOrderCompleted = statusItems.some((i) => !i.isCommRejected && i.isOrderCompleted);
 
     let status: "pending" | "completed" | "rejected" = "pending";
-    let isHoldPeriod = false;
     let orderNote: string | undefined = undefined;
     const completedLabel = formatVnDateShort(completedDate);
     const completedTag = completedLabel ? `Shopee HT ${completedLabel}` : "";
@@ -720,11 +713,8 @@ export function parseShopeeConversionReport(
       status = "completed";
       orderNote = completedTag || undefined;
     } else if (anyOrderCompleted) {
-      // Luôn giữ ở pending cho đến khi Admin duyệt giải ngân (tránh tự duyệt mù theo T+15 trước khi Shopee trả tiền)
+      // Giữ pending cho đến khi Shopee báo "Đã thanh toán" hoặc Admin duyệt giải ngân
       status = "pending";
-      if (!hasPassedHold) {
-        isHoldPeriod = true;
-      }
       orderNote = completedTag ? `${completedTag} · Chờ Shopee đối soát` : "Chờ Shopee đối soát";
     } else {
       status = "pending";
@@ -749,7 +739,6 @@ export function parseShopeeConversionReport(
       completedAt: completedDate ? completedDate.toISOString() : undefined,
       rawStatus: primaryItem.rawStatus,
       rawCommissionStatus: primaryItem.rawCommissionStatus || undefined,
-      isHoldPeriod,
       note: orderNote,
     };
 

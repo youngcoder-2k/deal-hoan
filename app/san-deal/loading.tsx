@@ -5,10 +5,9 @@ import s from "./san-deal.module.css";
 export default function SanDealLoading() {
   return (
     <div className={s.page}>
-      <DealHubShell section="deals" loading>
+      <DealHubShell section="deals" mainClassName={s.main} loading>
         <DealSchedule />
         <DealToolbar />
-        <div className={s.summaryRow} role="status">Đang tải danh sách deal…</div>
         <DealSkeleton />
       </DealHubShell>
     </div>
