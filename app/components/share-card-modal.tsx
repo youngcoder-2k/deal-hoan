@@ -195,7 +195,7 @@ export default function ShareCardModal({
             disabled={rendering || !rendered || sharing}
             onClick={() => void handleShare()}
           >
-            <ShareNetwork size={18} weight="bold" />
+            <ShareNetwork size={15} weight="bold" />
             <span>{sharing ? "Đang mở…" : "Chia sẻ ngay"}</span>
           </button>
           <button
@@ -204,7 +204,7 @@ export default function ShareCardModal({
             disabled={rendering || !rendered}
             onClick={handleDownload}
           >
-            <DownloadSimple size={18} weight="bold" />
+            <DownloadSimple size={15} weight="bold" />
             <span>Tải ảnh PNG</span>
           </button>
         </div>

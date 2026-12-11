@@ -11,14 +11,14 @@
 
 .dialog {
   position: relative;
-  width: min(448px, max(320px, calc((100dvh - 104px) * 4 / 5 + 24px)), 100%);
-  max-height: calc(100dvh - 24px);
-  padding: 12px;
+  width: min(496px, max(336px, calc((100dvh - 80px) * 2 / 3 + 20px)), 100%);
+  max-height: calc(100dvh - 20px);
+  padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
   background: #ffffff;
-  border-radius: 22px;
+  border-radius: 20px;
   border: 1px solid #f0e4dc;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3);
   font-family: var(--font-app), "Be Vietnam Pro", sans-serif;
@@ -26,11 +26,11 @@
 
 .closeBtn {
   position: absolute;
-  top: 20px;
-  right: 20px;
+  top: 18px;
+  right: 18px;
   z-index: 2;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
@@ -52,8 +52,8 @@
 .previewStage {
   width: 100%;
   flex: 0 1 auto;
-  max-height: calc(100dvh - 96px);
-  border-radius: 16px;
+  max-height: calc(100dvh - 76px);
+  border-radius: 14px;
   background: #ecfdf5;
   display: flex;
   align-items: center;
@@ -64,15 +64,15 @@
 .previewImg {
   width: 100%;
   height: auto;
-  max-height: calc(100dvh - 96px);
+  max-height: calc(100dvh - 76px);
   object-fit: contain;
-  border-radius: 16px;
+  border-radius: 14px;
   display: block;
 }
 
 .previewLoading {
   width: 100%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 2 / 3;
   display: grid;
   place-items: center;
   font-size: 13px;
@@ -90,20 +90,20 @@
 }
 
 .btnPrimary {
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: 36px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: linear-gradient(135deg, #fa4b23 0%, #e03812 100%);
   color: #ffffff;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(250, 75, 35, 0.24);
+  box-shadow: 0 4px 12px rgba(250, 75, 35, 0.2);
   transition: transform 0.12s ease, opacity 0.15s ease;
 }
 
@@ -117,18 +117,18 @@
 }
 
 .btnSecondary {
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: 36px;
+  padding: 0 12px;
   border: 1.5px solid #e5d8cf;
-  border-radius: 12px;
+  border-radius: 10px;
   background: #ffffff;
   color: #172131;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 12.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
@@ -149,19 +149,19 @@
   }
 
   .dialog {
-    padding: 10px;
-    border-radius: 20px;
+    padding: 8px;
+    border-radius: 18px;
     max-height: calc(100dvh - 16px);
   }
 
   .closeBtn {
-    top: 18px;
-    right: 18px;
+    top: 16px;
+    right: 16px;
   }
 
   .previewStage,
   .previewImg {
-    max-height: calc(100dvh - 92px);
-    border-radius: 14px;
+    max-height: calc(100dvh - 72px);
+    border-radius: 13px;
   }
 }
