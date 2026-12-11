@@ -387,20 +387,27 @@ export async function POST(request: NextRequest) {
             headers.Authorization = `Bearer ${llm.apiKey}`;
           }
 
+          const requestBody: Record<string, unknown> = {
+            model: llm.model,
+            stream: true,
+            temperature: 0.3,
+            max_tokens: 1200,
+            messages: [
+              { role: "system", content: systemPrompt },
+              ...messages,
+            ],
+          };
+
+          // Qwen3/Qwen4 reasoning models respond ~2x faster when thinking is disabled for short CS Q&A
+          if (/qwen/i.test(llm.model) && process.env.AI_CHAT_ENABLE_THINKING !== "true") {
+            requestBody.chat_template_kwargs = { enable_thinking: false };
+          }
+
           const upstreamRes = await fetch(llm.endpoint, {
             method: "POST",
             headers,
             signal: upstreamController.signal,
-            body: JSON.stringify({
-              model: llm.model,
-              stream: true,
-              temperature: 0.3,
-              max_tokens: 700,
-              messages: [
-                { role: "system", content: systemPrompt },
-                ...messages,
-              ],
-            }),
+            body: JSON.stringify(requestBody),
           });
 
           if (!upstreamRes.ok || !upstreamRes.body) {

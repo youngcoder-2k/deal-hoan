@@ -266,6 +266,31 @@
   margin: 0;
 }
 
+.mdHeading {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #172131;
+  line-height: 1.4;
+}
+
+.mdHr {
+  border: none;
+  border-top: 1px solid rgba(23, 33, 49, 0.08);
+  margin: 4px 0;
+}
+
+.mdQuote {
+  margin: 2px 0;
+  padding: 7px 10px;
+  border-left: 3px solid #fa4b23;
+  border-radius: 0 10px 10px 0;
+  background: #fff6f2;
+  color: #344054;
+  font-size: 12.8px;
+  line-height: 1.48;
+}
+
 .mdList {
   margin: 0;
   padding-left: 18px;

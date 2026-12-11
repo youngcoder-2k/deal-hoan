@@ -42,7 +42,7 @@ function createMessageId(prefix: string): string {
  */
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
   const tokenRe =
-    /(\*\*[^*\n]+?\*\*|`[^`\n]+?`|https?:\/\/[^\s)<>]+|\*[^*\n]+?\*|0975\s?139\s?624)/g;
+    /(\*\*[^*\n]+?\*\*|`[^`\n]+?`|https?:\/\/[^\s)<>]+|(?:www\.)?(?:facebook\.com\/dealhoan|dealhoan\.com(?:\/[^\s)<>.,;!?]*)?)|\*[^*\n]+?\*|0975\s?139\s?624)/gi;
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -65,7 +65,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       );
     } else if (token.startsWith("*") && token.endsWith("*")) {
       nodes.push(<em key={key}>{token.slice(1, -1)}</em>);
-    } else if (/^https?:\/\//.test(token)) {
+    } else if (/^https?:\/\//i.test(token)) {
       const cleanedUrl = token.replace(/[.,;!?]+$/, "");
       const trailing = token.slice(cleanedUrl.length);
       nodes.push(
@@ -76,7 +76,23 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
           rel="noopener noreferrer"
           className={s.mdLink}
         >
-          {cleanedUrl.replace(/^https?:\/\/(www\.)?/, "")}
+          {cleanedUrl.replace(/^https?:\/\/(www\.)?/i, "")}
+        </a>
+      );
+      if (trailing) nodes.push(trailing);
+    } else if (/^(?:www\.)?(?:facebook\.com\/dealhoan|dealhoan\.com)/i.test(token)) {
+      const cleaned = token.replace(/[.,;!?]+$/, "");
+      const trailing = token.slice(cleaned.length);
+      const href = `https://${cleaned.replace(/^www\./i, "")}`;
+      nodes.push(
+        <a
+          key={key}
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={s.mdLink}
+        >
+          {cleaned.replace(/^www\./i, "")}
         </a>
       );
       if (trailing) nodes.push(trailing);
@@ -129,6 +145,34 @@ function renderMessageContent(content: string): React.ReactNode {
     const line = rawLine.trim();
     if (!line) {
       flushList(`list-end-${index}`);
+      return;
+    }
+
+    if (/^[-*_]{3,}$/.test(line)) {
+      flushList(`list-before-hr-${index}`);
+      blocks.push(<hr key={`hr-${index}`} className={s.mdHr} />);
+      return;
+    }
+
+    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      flushList(`list-before-h-${index}`);
+      blocks.push(
+        <p key={`h-${index}`} className={s.mdHeading}>
+          {renderInline(headingMatch[1], `h-${index}`)}
+        </p>
+      );
+      return;
+    }
+
+    const quoteMatch = line.match(/^>\s*(.+)$/);
+    if (quoteMatch) {
+      flushList(`list-before-q-${index}`);
+      blocks.push(
+        <div key={`q-${index}`} className={s.mdQuote}>
+          {renderInline(quoteMatch[1], `q-${index}`)}
+        </div>
+      );
       return;
     }
 
