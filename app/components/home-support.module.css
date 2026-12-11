@@ -53,6 +53,8 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
 .footerContactText { display:flex; flex-direction:column; min-width:0; line-height:1.35; }
 .footerContactText small { color:#ffffff99; font-size:11px; font-weight:500; }
 .footerContactText strong { color:#fff; font-size:14px; font-weight:700; letter-spacing:.01em; overflow-wrap:anywhere; }
+.footerBadge { display:inline-flex; align-items:center; margin-top:14px; padding:6px 10px; border-radius:12px; background:#fff; }
+.footerBadgeImg { display:block; width:146px; height:auto; max-width:100%; }
 .footer nav { min-width:0; }
 .footer h3 { margin:0 0 16px; color:#fff; font-size:16px; font-weight:700; line-height:1.5; }
 .footer ul { margin:0; padding:0; list-style:none; }
@@ -158,6 +160,8 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
  .footer li a, .footer li button { display:flex; min-height:44px; padding:8px 0; line-height:1.5; overflow-wrap:anywhere; }
  .footerDescription { max-width:none; }
  .footerContact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:none; margin-top:16px; }
+ .footerBadge { margin-top:12px; padding:5px 9px; border-radius:10px; }
+ .footerBadgeImg { width:132px; }
  .footerContactLink { padding:10px 9px; gap:8px; min-height:54px; }
  .footerContactIcon { flex-basis:30px; width:30px; height:30px; border-radius:8px; }
  .footerContactText small { font-size:10.5px; }

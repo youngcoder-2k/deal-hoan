@@ -48,6 +48,16 @@ export function HelpFooter() {
           </span>
         </a>
       </div>
+      <div className={s.footerBadge}>
+        <Image
+          src="/brand/bo-cong-thuong.png"
+          width={230}
+          height={86}
+          alt="Đã thông báo Bộ Công Thương"
+          className={s.footerBadgeImg}
+          unoptimized
+        />
+      </div>
     </div>
     <nav aria-label="Sàn hỗ trợ"><h3>Sàn hỗ trợ</h3><ul>{[["Shopee","https://shopee.vn"],["ShopeeFood","https://shopeefood.vn"],["Lazada","https://www.lazada.vn"],["TikTok Shop","https://shop.tiktok.com"]].map(([label,href])=><li key={label}><a href={href} target="_blank" rel="nofollow noopener noreferrer">{label}</a></li>)}</ul></nav>
     <nav aria-label="Cẩm nang DealHoàn"><h3>Cẩm nang</h3><ul>{helpArticles.filter(a=>a.category==="Cẩm nang").map(a=><li key={a.slug}><Link href={`/${a.slug}`}>{a.title}</Link></li>)}<li><Link href="/san-deal">Săn Deal 1K hôm nay</Link></li><li><Link href="/ma-giam-gia">Mã giảm giá &amp; Mã back</Link></li></ul></nav>
