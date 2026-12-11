@@ -7,8 +7,6 @@ import { PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
 import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { X } from "@phosphor-icons/react/dist/csr/X";
-import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
-import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "./support-chat-widget.module.css";
 
@@ -22,7 +20,7 @@ const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Chào bạn! Mình là **Trợ lý AI DealHoàn**.\nMình có thể giải đáp cách mua nhận hoàn tiền, điều kiện rút tiền (từ **10.000đ**), trạng thái đơn hàng hoặc chương trình giới thiệu bạn bè. Bạn cần hỏi gì cứ nhắn nhé!",
+    "Chào bạn! Mình là **Trợ lý AI DealHoàn**. Bạn cần hỏi về hoàn tiền, đơn hàng, rút tiền hay giới thiệu bạn bè cứ nhắn nhé!",
 };
 
 const QUICK_PROMPTS = [
@@ -603,24 +601,6 @@ export default function SupportChatWidget() {
                   <PaperPlaneTilt size={17} weight="fill" />
                 </button>
               </form>
-              <div className={s.contactBar}>
-                <span>Cần hỗ trợ trực tiếp?</span>
-                <div className={s.contactLinks}>
-                  <a href={SITE_CONTACT.hotlineHref} className={s.contactLink}>
-                    <PhoneCall size={13} weight="bold" aria-hidden="true" />
-                    {SITE_CONTACT.hotlineDisplay}
-                  </a>
-                  <a
-                    href={SITE_CONTACT.facebookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={s.contactLink}
-                  >
-                    <FacebookLogo size={13} weight="fill" aria-hidden="true" />
-                    Fanpage
-                  </a>
-                </div>
-              </div>
             </div>
           </section>
         </>

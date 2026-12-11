@@ -390,8 +390,8 @@ export async function POST(request: NextRequest) {
           const requestBody: Record<string, unknown> = {
             model: llm.model,
             stream: true,
-            temperature: 0.3,
-            max_tokens: 1200,
+            temperature: 0.25,
+            max_tokens: 450,
             messages: [
               { role: "system", content: systemPrompt },
               ...messages,
