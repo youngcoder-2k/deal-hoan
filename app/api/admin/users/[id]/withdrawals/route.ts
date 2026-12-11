@@ -2,10 +2,15 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { notifyUserWithdrawalApproved } from "@/lib/email/withdrawal-notification";
+import {
+  notifyUserWithdrawalApproved,
+  awaitEmailWithinBudget,
+} from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export async function GET(
   request: NextRequest,
@@ -133,6 +138,7 @@ export async function PATCH(
               await notifyPromise;
             });
           } catch {}
+          await awaitEmailWithinBudget(notifyPromise, 8000);
         }
         return NextResponse.json({
           success: true,
@@ -288,6 +294,7 @@ export async function PATCH(
           await notifyPromise;
         });
       } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
     }
 
     return NextResponse.json({

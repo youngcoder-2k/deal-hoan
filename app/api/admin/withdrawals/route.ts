@@ -5,10 +5,15 @@ import {
   fetchRealAdminUsers,
 } from "@/lib/auth/admin-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { notifyUserWithdrawalApproved } from "@/lib/email/withdrawal-notification";
+import {
+  notifyUserWithdrawalApproved,
+  awaitEmailWithinBudget,
+} from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export interface AdminWithdrawalItem {
   id: string;
@@ -243,6 +248,7 @@ export async function PATCH(request: NextRequest) {
               await notifyPromise;
             });
           } catch {}
+          await awaitEmailWithinBudget(notifyPromise, 8000);
         }
         return NextResponse.json({
           success: true,
@@ -405,6 +411,7 @@ export async function PATCH(request: NextRequest) {
           await notifyPromise;
         });
       } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
     }
 
     return NextResponse.json({

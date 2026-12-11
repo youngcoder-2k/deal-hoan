@@ -202,33 +202,108 @@ test("notifyUserWithdrawalApproved resolves user email and sends approval email"
   }
 });
 
-test("Wallet withdrawal route triggers admin alert and user receipt non-blocking with after()", async () => {
+test("sendWithdrawalCreatedEmails retries via port 587 STARTTLS on port 465 timeout and sends admin email first", async () => {
+  const attempts = [];
+  const closedPorts = [];
+  const prevPass = process.env.SMTP_PASS;
+  const prevEnabled = process.env.EMAIL_NOTIFICATIONS_ENABLED;
+  const prevPort = process.env.SMTP_PORT;
+
+  try {
+    process.env.SMTP_PASS = "testpass12345678";
+    process.env.SMTP_PORT = "465";
+    delete process.env.EMAIL_NOTIFICATIONS_ENABLED;
+
+    const load = loadTs({
+      "@supabase/supabase-js": { createClient: () => ({}) },
+      nodemailer: {
+        createTransport: (cfg) => ({
+          sendMail: async (options) => {
+            attempts.push({ port: cfg.port, secure: cfg.secure, to: options.to });
+            if (cfg.port === 465) {
+              const err = new Error("Connection timeout");
+              err.code = "ETIMEDOUT";
+              throw err;
+            }
+            return { messageId: `msg-${cfg.port}-${attempts.length}` };
+          },
+          close: () => {
+            closedPorts.push(cfg.port);
+          },
+        }),
+      },
+    });
+
+    const { sendWithdrawalCreatedEmails } = load("lib/email/withdrawal-notification.ts");
+    const res = await sendWithdrawalCreatedEmails(
+      {
+        withdrawalId: "w-retry-1",
+        userId: "user-12345678",
+        userEmail: "buyer@example.com",
+        userName: "Buyer Test",
+        amount: 50000,
+        bankName: "MB Bank",
+        bankAccountNo: "0123456789",
+        bankAccountName: "BUYER TEST",
+      },
+      {
+        withdrawalId: "w-retry-1",
+        userId: "user-12345678",
+        userEmail: "buyer@example.com",
+        userName: "Buyer Test",
+        amount: 50000,
+        bankName: "MB Bank",
+        bankAccountNo: "0123456789",
+        bankAccountName: "BUYER TEST",
+      }
+    );
+
+    assert.equal(res.admin.success, true);
+    assert.equal(res.user.success, true);
+    assert.equal(attempts.length, 4, "Should try 465 then fallback to 587 for each email");
+    assert.match(attempts[0].to, /quangvh\.technical@gmail\.com/, "Admin email must be sent first");
+    assert.equal(attempts[1].port, 587);
+    assert.equal(attempts[1].secure, false);
+    assert.equal(attempts[2].to, "buyer@example.com");
+    assert.equal(attempts[3].port, 587);
+    assert.equal(closedPorts.length, 4, "All SMTP transporters must be closed cleanly");
+  } finally {
+    if (prevPass === undefined) delete process.env.SMTP_PASS;
+    else process.env.SMTP_PASS = prevPass;
+    if (prevEnabled === undefined) delete process.env.EMAIL_NOTIFICATIONS_ENABLED;
+    else process.env.EMAIL_NOTIFICATIONS_ENABLED = prevEnabled;
+    if (prevPort === undefined) delete process.env.SMTP_PORT;
+    else process.env.SMTP_PORT = prevPort;
+  }
+});
+
+test("Wallet withdrawal route awaits admin alert + user receipt within budget and configures Node runtime", async () => {
   const routePath = path.join(process.cwd(), "app", "api", "wallet", "withdraw", "route.ts");
   const routeContent = fs.readFileSync(routePath, "utf-8");
 
   assert.match(
     routeContent,
-    /sendWithdrawalAlertToAdmins/,
-    "Withdrawal route must call sendWithdrawalAlertToAdmins"
+    /export const runtime = "nodejs"/,
+    "Withdrawal route must explicitly run on Node.js runtime for SMTP"
   );
   assert.match(
     routeContent,
-    /sendWithdrawalAlertToAdmins\(.+?\)\.catch/s,
-    "Withdrawal route must call sendWithdrawalAlertToAdmins with non-blocking .catch"
+    /sendWithdrawalCreatedEmails/,
+    "Withdrawal route must call sendWithdrawalCreatedEmails"
   );
   assert.match(
     routeContent,
-    /sendWithdrawalReceiptToUser/,
-    "Withdrawal route must trigger sendWithdrawalReceiptToUser"
+    /awaitEmailWithinBudget/,
+    "Withdrawal route must await email delivery within timeout budget before returning response"
   );
   assert.match(
     routeContent,
     /after\(/,
-    "Withdrawal route must use Next.js after() to keep serverless function alive on Vercel"
+    "Withdrawal route must also register Next.js after() as serverless backup"
   );
 });
 
-test("Admin approval routes trigger user withdrawal success notification non-blocking with after()", async () => {
+test("Admin approval routes await user withdrawal success notification within budget and use after()", async () => {
   const adminWithdrawalsPath = path.join(process.cwd(), "app", "api", "admin", "withdrawals", "route.ts");
   const userWithdrawalsPath = path.join(
     process.cwd(),
@@ -249,6 +324,11 @@ test("Admin approval routes trigger user withdrawal success notification non-blo
   );
   assert.match(
     adminContent,
+    /awaitEmailWithinBudget/,
+    "Global admin approval route must await email delivery within budget"
+  );
+  assert.match(
+    adminContent,
     /after\(/,
     "Global admin approval route must use Next.js after()"
   );
@@ -258,6 +338,11 @@ test("Admin approval routes trigger user withdrawal success notification non-blo
     userContent,
     /notifyUserWithdrawalApproved\(clientToUse,\s*withdrawalId/,
     "User-specific admin approval route must call notifyUserWithdrawalApproved"
+  );
+  assert.match(
+    userContent,
+    /awaitEmailWithinBudget/,
+    "User-specific admin approval route must await email delivery within budget"
   );
   assert.match(
     userContent,

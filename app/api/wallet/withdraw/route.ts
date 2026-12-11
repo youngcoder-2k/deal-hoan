@@ -3,13 +3,15 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
 import {
-  sendWithdrawalAlertToAdmins,
-  sendWithdrawalReceiptToUser,
+  sendWithdrawalCreatedEmails,
+  awaitEmailWithinBudget,
 } from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
 import type { WithdrawalRecord } from "@/lib/deals/withdrawals-store";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 export type { WithdrawalRecord };
 
 export async function GET() {
@@ -187,49 +189,51 @@ export async function POST(request: NextRequest) {
         const userRefCode = String(user.user_metadata?.ref_code || `u_${user.id.slice(0, 8)}`);
         const withdrawalNote = typeof createdReq.note === "string" ? createdReq.note : null;
 
-        // 1. Gửi email thông báo cho các Admin (chạy nền non-blocking, không chặn phản hồi của user)
-        const adminAlertPromise = sendWithdrawalAlertToAdmins({
-          withdrawalId,
-          userId: user.id,
-          userEmail: user.email || undefined,
-          userName,
-          userRefCode,
-          amount,
-          bankName: bank_name,
-          bankAccountNo: bank_account_no,
-          bankAccountName: bank_account_name,
-          createdAt,
-          note: withdrawalNote,
-        }).catch((alertErr) => {
-          console.error("Non-blocking withdrawal alert error:", alertErr);
+        // Gửi email thông báo cho Admin (ưu tiên trước) + email biên nhận cho User.
+        // Chờ trực tiếp trong ngân sách 8s trước khi trả response để tránh Vercel đóng băng Lambda giữa lúc gửi SMTP,
+        // đồng thời vẫn đăng ký after() làm dự phòng nếu SMTP chậm hơn 8s.
+        const emailPromise = sendWithdrawalCreatedEmails(
+          {
+            withdrawalId,
+            userId: user.id,
+            userEmail: user.email || undefined,
+            userName,
+            userRefCode,
+            amount,
+            bankName: bank_name,
+            bankAccountNo: bank_account_no,
+            bankAccountName: bank_account_name,
+            createdAt,
+            note: withdrawalNote,
+          },
+          user.email
+            ? {
+                withdrawalId,
+                userId: user.id,
+                userEmail: user.email,
+                userName,
+                amount,
+                bankName: bank_name,
+                bankAccountNo: bank_account_no,
+                bankAccountName: bank_account_name,
+                createdAt,
+                note: withdrawalNote,
+              }
+            : null
+        ).catch((alertErr) => {
+          console.error("Non-blocking withdrawal email error:", alertErr);
+          return null;
         });
 
-        // 2. Gửi email biên nhận cho chính User vừa yêu cầu rút tiền
-        const userReceiptPromise = user.email
-          ? sendWithdrawalReceiptToUser({
-              withdrawalId,
-              userId: user.id,
-              userEmail: user.email,
-              userName,
-              amount,
-              bankName: bank_name,
-              bankAccountNo: bank_account_no,
-              bankAccountName: bank_account_name,
-              createdAt,
-              note: withdrawalNote,
-            }).catch((receiptErr) => {
-              console.error("Non-blocking user receipt alert error:", receiptErr);
-            })
-          : Promise.resolve();
-
-        // Giữ serverless context sống trên Vercel/Next.js cho đến khi gửi email hoàn tất
         try {
           after(async () => {
-            await Promise.allSettled([adminAlertPromise, userReceiptPromise]);
+            await emailPromise;
           });
         } catch {
           // Fallback nếu gọi ngoài request context
         }
+
+        await awaitEmailWithinBudget(emailPromise, 8000);
 
         return NextResponse.json({
           success: true,
@@ -360,49 +364,49 @@ export async function POST(request: NextRequest) {
     const finalUserRefCode = String(user.user_metadata?.ref_code || `u_${user.id.slice(0, 8)}`);
     const finalNote = finalRecord.note || null;
 
-    // 1. Gửi email thông báo cho các Admin (chạy nền non-blocking, không chặn phản hồi của user)
-    const adminAlertPromise = sendWithdrawalAlertToAdmins({
-      withdrawalId: finalWithdrawalId,
-      userId: user.id,
-      userEmail: user.email || undefined,
-      userName: finalUserName,
-      userRefCode: finalUserRefCode,
-      amount,
-      bankName: bank_name,
-      bankAccountNo: bank_account_no,
-      bankAccountName: bank_account_name,
-      createdAt: finalCreatedAt,
-      note: finalNote,
-    }).catch((alertErr) => {
-      console.error("Non-blocking withdrawal alert error:", alertErr);
+    // Gửi email thông báo cho Admin (ưu tiên trước) + email biên nhận cho User.
+    const emailPromise = sendWithdrawalCreatedEmails(
+      {
+        withdrawalId: finalWithdrawalId,
+        userId: user.id,
+        userEmail: user.email || undefined,
+        userName: finalUserName,
+        userRefCode: finalUserRefCode,
+        amount,
+        bankName: bank_name,
+        bankAccountNo: bank_account_no,
+        bankAccountName: bank_account_name,
+        createdAt: finalCreatedAt,
+        note: finalNote,
+      },
+      user.email
+        ? {
+            withdrawalId: finalWithdrawalId,
+            userId: user.id,
+            userEmail: user.email,
+            userName: finalUserName,
+            amount,
+            bankName: bank_name,
+            bankAccountNo: bank_account_no,
+            bankAccountName: bank_account_name,
+            createdAt: finalCreatedAt,
+            note: finalNote,
+          }
+        : null
+    ).catch((alertErr) => {
+      console.error("Non-blocking withdrawal email error:", alertErr);
+      return null;
     });
 
-    // 2. Gửi email biên nhận cho chính User vừa yêu cầu rút tiền
-    const userReceiptPromise = user.email
-      ? sendWithdrawalReceiptToUser({
-          withdrawalId: finalWithdrawalId,
-          userId: user.id,
-          userEmail: user.email,
-          userName: finalUserName,
-          amount,
-          bankName: bank_name,
-          bankAccountNo: bank_account_no,
-          bankAccountName: bank_account_name,
-          createdAt: finalCreatedAt,
-          note: finalNote,
-        }).catch((receiptErr) => {
-          console.error("Non-blocking user receipt alert error:", receiptErr);
-        })
-      : Promise.resolve();
-
-    // Giữ serverless context sống trên Vercel/Next.js cho đến khi gửi email hoàn tất
     try {
       after(async () => {
-        await Promise.allSettled([adminAlertPromise, userReceiptPromise]);
+        await emailPromise;
       });
     } catch {
       // Fallback nếu gọi ngoài request context
     }
+
+    await awaitEmailWithinBudget(emailPromise, 8000);
 
     return NextResponse.json({
       success: true,

@@ -34,3 +34,15 @@ final result: passed
 - Existing keyboard, focus, hover, lazy-loading and reduced-motion behavior retained; no new control/state logic. Forced network error not tested.
 - Independent-copy rollback restores old source path and original image byte-for-byte; actual workspace keeps new asset.
 - Not pushed/deployed in this request.
+
+---
+
+## Săn Deal filter redesign — 2026-12-10
+final result: passed
+Scoped visual/interaction QA: [design-evidence/san-deal-filters/design-qa.md](design-evidence/san-deal-filters/design-qa.md).
+Existing reports above are retained. Production build/TypeScript passed; 7 tests passed.
+Three pre-existing ESLint errors are documented in the scoped verification report.
+
+## Mã giảm giá — 2026-12-10
+final result: passed
+[Reference comparison, responsive states and checks](design-evidence/ma-giam-gia-ticket-20261210/design-qa.md). Local production preview of voucher files only; other pending work was excluded.

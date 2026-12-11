@@ -85,17 +85,19 @@ function getSiteUrl(): string {
     process.env.SITE_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "https://dealhoan.vn");
+      : "https://dealhoan.com");
   return url.replace(/\/+$/, "");
 }
 
-function createTransporter(settings: EmailNotificationSettings) {
-  const isSsl = settings.smtpPort === 465;
+function createTransporter(settings: EmailNotificationSettings, portOverride?: number) {
+  const port = portOverride ?? settings.smtpPort;
+  const isSsl = port === 465;
 
   return nodemailer.createTransport({
     host: settings.smtpHost,
-    port: settings.smtpPort,
+    port,
     secure: isSsl,
+    requireTLS: !isSsl,
     auth: {
       user: settings.smtpUser,
       pass: settings.smtpPass,
@@ -103,9 +105,73 @@ function createTransporter(settings: EmailNotificationSettings) {
     tls: {
       rejectUnauthorized: false,
     },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
   });
+}
+
+function isRetryableConnectionError(err: unknown): boolean {
+  const code = typeof err === "object" && err && "code" in err ? String((err as { code?: unknown }).code || "") : "";
+  const msg = err instanceof Error ? err.message : String(err || "");
+  return /ETIMEDOUT|ECONNECTION|ESOCKET|ECONNREFUSED|ECONNRESET|Greeting never received|Connection timeout/i.test(
+    `${code} ${msg}`
+  );
+}
+
+async function sendMailReliable(
+  settings: EmailNotificationSettings,
+  mailOptions: {
+    from: string;
+    to: string | string[];
+    subject: string;
+    text: string;
+    html: string;
+  }
+) {
+  const primaryTransporter = createTransporter(settings);
+  try {
+    return await primaryTransporter.sendMail(mailOptions);
+  } catch (primaryErr) {
+    // Nếu cổng 465 SSL bị chặn/timeout trên hạ tầng cloud, tự động thử lại qua cổng 587 STARTTLS
+    if (settings.smtpPort === 465 && isRetryableConnectionError(primaryErr)) {
+      console.warn("[Email Notification] Cổng 465 gặp lỗi kết nối, tự động thử lại qua cổng 587 (STARTTLS)...");
+      const fallbackTransporter = createTransporter(settings, 587);
+      try {
+        return await fallbackTransporter.sendMail(mailOptions);
+      } finally {
+        if (typeof fallbackTransporter.close === "function") {
+          fallbackTransporter.close();
+        }
+      }
+    }
+    throw primaryErr;
+  } finally {
+    if (typeof primaryTransporter.close === "function") {
+      primaryTransporter.close();
+    }
+  }
+}
+
+/**
+ * Chờ promise gửi email hoàn tất trong hạn mức thời gian an toàn trước khi trả HTTP response
+ * để tránh Vercel serverless đóng băng tiến trình trước khi SMTP gửi xong.
+ */
+export async function awaitEmailWithinBudget<T>(
+  promise: Promise<T>,
+  budgetMs = 8000
+): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), budgetMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function buildHtmlTemplate(data: WithdrawalAlertData, adminUrl: string): string {
@@ -425,7 +491,6 @@ export async function sendWithdrawalAlertToAdmins(
       return { success: false, error: "No admin recipient emails configured" };
     }
 
-    const transporter = createTransporter(settings);
     const siteUrl = getSiteUrl();
     const adminUrl = `${siteUrl}/admin?tab=withdrawals`;
 
@@ -440,7 +505,7 @@ export async function sendWithdrawalAlertToAdmins(
       html: buildHtmlTemplate(data, adminUrl),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await sendMailReliable(settings, mailOptions);
     console.log(
       `[Email Notification] ✅ Đã gửi email thông báo rút tiền tới [${recipients.join(
         ", "
@@ -641,7 +706,6 @@ export async function sendWithdrawalSuccessAlertToUser(
       return { success: false, error: "Invalid user email" };
     }
 
-    const transporter = createTransporter(settings);
     const siteUrl = getSiteUrl();
     const formattedAmount = formatVnd(data.amount);
     const subject = `[DealHoàn] 🎉 Yêu cầu rút tiền ${formattedAmount} của bạn đã thành công!`;
@@ -654,7 +718,7 @@ export async function sendWithdrawalSuccessAlertToUser(
       html: buildUserSuccessHtml(data, siteUrl),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await sendMailReliable(settings, mailOptions);
     console.log(
       `[User Email Notification] ✅ Đã gửi email thông báo rút tiền thành công tới user [${data.userEmail}] - MessageId: ${info.messageId}`
     );
@@ -1001,7 +1065,6 @@ export async function sendWithdrawalReceiptToUser(
       return { success: false, error: "Invalid user email" };
     }
 
-    const transporter = createTransporter(settings);
     const siteUrl = getSiteUrl();
     const formattedAmount = formatVnd(data.amount);
     const subject = `[DealHoàn] Tiếp nhận yêu cầu rút tiền: ${formattedAmount}`;
@@ -1014,7 +1077,7 @@ export async function sendWithdrawalReceiptToUser(
       html: buildUserReceiptHtml(data, siteUrl),
     };
 
-    const info = await transporter.sendMail(mailOptions);
+    const info = await sendMailReliable(settings, mailOptions);
     console.log(
       `[User Receipt Email] ✅ Đã gửi email xác nhận nhận lệnh rút tiền tới [${data.userEmail}] - MessageId: ${info.messageId}`
     );
@@ -1025,4 +1088,31 @@ export async function sendWithdrawalReceiptToUser(
     console.error("[User Receipt Email] ❌ Lỗi khi gửi email biên nhận cho user:", errorMsg);
     return { success: false, error: errorMsg };
   }
+}
+
+/**
+ * Gửi tuần tự email thông báo cho Admin (ưu tiên trước) rồi tới email biên nhận cho User
+ * để tránh mở 2 kết nối SSL đồng thời tới Gmail trên cùng 1 tài khoản.
+ */
+export async function sendWithdrawalCreatedEmails(
+  adminData: WithdrawalAlertData,
+  userData?: UserWithdrawalReceiptData | null
+): Promise<{
+  admin: { success: boolean; messageId?: string; error?: string };
+  user: { success: boolean; messageId?: string; error?: string };
+}> {
+  const admin = await sendWithdrawalAlertToAdmins(adminData).catch((err: unknown) => ({
+    success: false,
+    error: err instanceof Error ? err.message : String(err),
+  }));
+
+  const user =
+    userData && userData.userEmail && userData.userEmail.includes("@")
+      ? await sendWithdrawalReceiptToUser(userData).catch((err: unknown) => ({
+          success: false,
+          error: err instanceof Error ? err.message : String(err),
+        }))
+      : { success: false, error: "Skipped: missing user email" };
+
+  return { admin, user };
 }
