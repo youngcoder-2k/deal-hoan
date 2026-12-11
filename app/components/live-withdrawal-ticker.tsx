@@ -95,15 +95,17 @@ export default function LiveWithdrawalTicker({
 
   if (items.length === 0) {
     return (
-      <div className="live" aria-label="Cam kết rút tiền minh bạch DealHoàn">
+      <div className="live" aria-label="Hoạt động hoàn tiền trực tiếp">
         <b>
           <i />
-          MINH BẠCH
+          LIVE
         </b>
-        <div className="live-ticker live-ticker-static">
-          <span>
-            Hoàn tiền thật · Rút miễn phí về ngân hàng từ <strong>10.000đ</strong>
-          </span>
+        <div className="live-ticker">
+          <div className="live-ticker-items">
+            <span>
+              Rút tiền hoàn miễn phí về ngân hàng từ <strong>10.000đ</strong>
+            </span>
+          </div>
         </div>
       </div>
     );
@@ -114,20 +116,20 @@ export default function LiveWithdrawalTicker({
   return (
     <div
       className="live"
-      aria-label="Lịch sử rút tiền thành công thực tế tại DealHoàn"
+      aria-label="Hoạt động rút tiền trực tiếp"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
       <b>
         <i />
-        ĐÃ RÚT
+        LIVE
       </b>
       <div className="live-ticker">
         <div
           className="live-ticker-items"
           onTransitionEnd={handleTransitionEnd}
           style={{
-            transform: `translateY(calc(${index} * -1 * var(--ticker-row-h, 24px)))`,
+            transform: `translateY(${index * -22}px)`,
             transition: animate
               ? `transform ${TRANSITION_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
               : "none",
@@ -135,11 +137,8 @@ export default function LiveWithdrawalTicker({
         >
           {trackItems.map((item, i) => (
             <span key={`${item.id}-${i}`}>
-              {item.displayName} rút <strong>{formatVnd(item.amount)}</strong> về{" "}
+              {item.displayName} vừa rút <strong>{formatVnd(item.amount)}</strong> về{" "}
               {item.bankShort}
-              {item.dateLabel ? (
-                <small className="live-ticker-date"> · {item.dateLabel}</small>
-              ) : null}
             </span>
           ))}
         </div>

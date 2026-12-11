@@ -1110,37 +1110,21 @@ h2,
   animation: live-pulse 1.6s ease-in-out infinite;
 }
 .live-ticker {
-  --ticker-row-h: 24px;
-  min-width: 0;
-  width: auto;
-  max-width: 520px;
-  height: var(--ticker-row-h);
+  width: 340px;
+  height: 22px;
   overflow: hidden;
   text-align: left;
-}
-.live-ticker-static span {
-  display: block;
-  height: var(--ticker-row-h);
-  line-height: var(--ticker-row-h);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .live-ticker-items {
   will-change: transform;
 }
 .live-ticker-items span {
   display: block;
-  height: var(--ticker-row-h);
-  line-height: var(--ticker-row-h);
+  height: 22px;
+  line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.live-ticker-date {
-  color: #8a94a6;
-  font-size: 12px;
-  font-weight: 500;
 }
 .stats {
   gap: 32px;
@@ -4273,17 +4257,11 @@ select.account-input.select-bank-field:focus {
   /* Live Ticker & Stats */
   .live {
     margin: 14px auto 0;
-    padding: 4px 6px;
-    gap: 7px;
+    padding: 4px 10px 4px 6px;
     font-size: 11.5px;
   }
   .live-ticker {
-    --ticker-row-h: 22px;
-    width: auto;
-    max-width: calc(100vw - 96px);
-  }
-  .live-ticker-date {
-    font-size: 11px;
+    width: min(270px, calc(100vw - 72px));
   }
   .stats {
     display: flex;
