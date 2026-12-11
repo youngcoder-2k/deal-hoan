@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import HomeDiscovery from "./components/home-discovery";
+import LiveWithdrawalTicker from "./components/live-withdrawal-ticker";
 import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cashback-hero";
 import TopToast, { type ToastData } from "./components/top-toast";
 import styles from "./home-redesign.module.css";
@@ -18,6 +19,7 @@ import { setupHomeMotion, homeScrollBehavior } from "@/lib/ui/home-motion";
 import type { User } from "@supabase/supabase-js";
 import { formatPrice, formatSold, formatCashbackPercent } from "@/lib/deals/format";
 import type { Deal, DealBundle, Coupon, CouponCategory, Platform } from "@/lib/deals/types";
+import type { PublicWithdrawalTickerItem } from "@/lib/deals/public-withdrawals";
 import { getDailyShopeeCoupons } from "@/lib/deals/coupons-static";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -222,6 +224,7 @@ export default function HomeClient({
   source,
   flashEndTime,
   flashSlot,
+  recentWithdrawals = [],
 }: {
   flashDeals: Deal[];
   hotDeals: Deal[];
@@ -229,6 +232,7 @@ export default function HomeClient({
   source: DealBundle["source"];
   flashEndTime?: number;
   flashSlot?: string;
+  recentWithdrawals?: PublicWithdrawalTickerItem[];
 }) {
   const router = useRouter();
   const pageRef = useRef<HTMLElement>(null);
@@ -1015,31 +1019,7 @@ export default function HomeClient({
       </section>
       <section className={styles.socialProof} aria-label="Cộng đồng DealHoàn">
         <div className="container">
-          <div className="live" aria-label="Hoạt động hoàn tiền trực tiếp">
-            <b>
-              <i />
-              LIVE
-            </b>
-            <div className="live-ticker">
-              <div className="live-ticker-items">
-                <span>
-                  Minh T. vừa nhận hoàn <strong>86.000đ</strong> từ Shopee
-                </span>
-                <span>
-                  Hằng N. vừa nhận hoàn <strong>42.500đ</strong> từ ShopeeFood
-                </span>
-                <span>
-                  Quốc B. vừa nhận hoàn <strong>129.000đ</strong> từ Shopee
-                </span>
-                <span>
-                  Thảo V. vừa nhận hoàn <strong>58.000đ</strong> từ Shopee
-                </span>
-                <span>
-                  Minh T. vừa nhận hoàn <strong>86.000đ</strong> từ Shopee
-                </span>
-              </div>
-            </div>
-          </div>
+          <LiveWithdrawalTicker initialItems={recentWithdrawals} />
         </div>
       </section>
       {/* Tạm thời ẩn phần Deal chớp nhoáng */}

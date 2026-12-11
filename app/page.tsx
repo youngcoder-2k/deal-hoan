@@ -1,5 +1,6 @@
 import HomeClient from "./home-client";
 import { getDeals, getActiveFlashSaleSession, getVouchers } from "@/lib/deals";
+import { getPublicCompletedWithdrawals } from "@/lib/deals/public-withdrawals";
 import { SEED_FLASH } from "@/lib/deals/seed";
 import { pickFlash } from "@/lib/deals/select-flash";
 
@@ -62,10 +63,11 @@ const homeFaqJsonLd = {
 };
 
 export default async function Home() {
-  const [deals, flashSession, vouchers] = await Promise.all([
+  const [deals, flashSession, vouchers, recentWithdrawals] = await Promise.all([
     getDeals(),
     getActiveFlashSaleSession().catch(() => null),
     getVouchers().catch(() => []),
+    getPublicCompletedWithdrawals(50).catch(() => []),
   ]);
 
   const rawFlash = Array.isArray(deals?.flash) && deals.flash.length > 0 ? deals.flash : pickFlash(SEED_FLASH);
@@ -85,6 +87,7 @@ export default async function Home() {
         source={deals?.source || "live"}
         flashEndTime={flashSession?.endTime ? flashSession.endTime * 1000 : undefined}
         flashSlot={flashSession?.timeSlot}
+        recentWithdrawals={recentWithdrawals}
       />
     </>
   );
