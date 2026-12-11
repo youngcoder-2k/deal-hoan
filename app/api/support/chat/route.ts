@@ -90,50 +90,80 @@ function sanitizeMessages(raw: unknown): IncomingChatMessage[] {
   return cleaned.slice(-MAX_MESSAGES);
 }
 
-function resolveLlmConfig(): {
-  enabled: boolean;
+const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+const DEFAULT_AI_CHAT_MODEL = "gemini-3.5-flash-lite";
+
+interface LlmTarget {
+  label: string;
   endpoint: string;
   apiKey: string;
   model: string;
-} {
-  const apiKey = (
+}
+
+function toCompletionsEndpoint(rawBaseUrl: string): string {
+  const clean = rawBaseUrl.trim().replace(/\/+$/, "");
+  return /\/chat\/completions$/i.test(clean) ? clean : `${clean}/chat/completions`;
+}
+
+function resolveLlmTargets(): LlmTarget[] {
+  const targets: LlmTarget[] = [];
+
+  const primaryKey = (
     process.env.AI_CHAT_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_AI_API_KEY ||
     process.env.OPENAI_API_KEY ||
     process.env.OPENROUTER_API_KEY ||
     process.env.LLM_API_KEY ||
     ""
   ).trim();
 
-  const rawBaseUrl = (
+  const primaryBaseUrl = (
     process.env.AI_CHAT_BASE_URL ||
     process.env.OPENAI_BASE_URL ||
     process.env.LLM_BASE_URL ||
-    "https://api.openai.com/v1"
-  )
-    .trim()
-    .replace(/\/+$/, "");
+    GEMINI_OPENAI_BASE_URL
+  ).trim();
 
-  const model = (
+  const primaryModel = (
     process.env.AI_CHAT_MODEL ||
     process.env.OPENAI_MODEL ||
     process.env.LLM_MODEL ||
-    "gpt-4o-mini"
+    DEFAULT_AI_CHAT_MODEL
   ).trim();
 
   const allowNoKey =
     process.env.AI_CHAT_ALLOW_NO_KEY === "true" &&
     Boolean(process.env.AI_CHAT_BASE_URL?.trim());
 
-  const endpoint = /\/chat\/completions$/i.test(rawBaseUrl)
-    ? rawBaseUrl
-    : `${rawBaseUrl}/chat/completions`;
+  if (primaryKey || allowNoKey) {
+    targets.push({
+      label: "primary",
+      endpoint: toCompletionsEndpoint(primaryBaseUrl),
+      apiKey: primaryKey,
+      model: primaryModel,
+    });
+  }
 
-  return {
-    enabled: Boolean(apiKey) || allowNoKey,
-    endpoint,
-    apiKey,
-    model,
-  };
+  const fallbackModel = (process.env.AI_CHAT_FALLBACK_MODEL || "").trim();
+  const fallbackBaseUrl = (process.env.AI_CHAT_FALLBACK_BASE_URL || "").trim();
+  const fallbackKey = (process.env.AI_CHAT_FALLBACK_API_KEY || "").trim();
+
+  if (fallbackModel || fallbackBaseUrl || fallbackKey) {
+    const resolvedKey = fallbackKey || primaryKey;
+    const resolvedBase = fallbackBaseUrl || primaryBaseUrl;
+    const resolvedModel = fallbackModel || DEFAULT_AI_CHAT_MODEL;
+    if (resolvedKey && resolvedBase) {
+      targets.push({
+        label: "fallback",
+        endpoint: toCompletionsEndpoint(resolvedBase),
+        apiKey: resolvedKey,
+        model: resolvedModel,
+      });
+    }
+  }
+
+  return targets;
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -337,7 +367,7 @@ export async function POST(request: NextRequest) {
     loadUserSupportContext(),
   ]);
 
-  const llm = resolveLlmConfig();
+  const targets = resolveLlmTargets();
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -363,14 +393,10 @@ export async function POST(request: NextRequest) {
         enqueue({ done: true, mode: "fallback" });
       };
 
-      try {
-        if (!llm.enabled) {
-          await sendFallback();
-          controller.close();
-          return;
-        }
-
-        const systemPrompt = buildSupportSystemPrompt(knowledge, userCtx);
+      const tryStreamTarget = async (
+        target: LlmTarget,
+        systemPrompt: string
+      ): Promise<boolean> => {
         const upstreamController = new AbortController();
         const timeoutId = setTimeout(() => upstreamController.abort(), UPSTREAM_TIMEOUT_MS);
         const onClientAbort = () => upstreamController.abort();
@@ -383,12 +409,12 @@ export async function POST(request: NextRequest) {
             "Content-Type": "application/json",
             Accept: "text/event-stream, application/json",
           };
-          if (llm.apiKey) {
-            headers.Authorization = `Bearer ${llm.apiKey}`;
+          if (target.apiKey) {
+            headers.Authorization = `Bearer ${target.apiKey}`;
           }
 
           const requestBody: Record<string, unknown> = {
-            model: llm.model,
+            model: target.model,
             stream: true,
             temperature: 0.25,
             max_tokens: 450,
@@ -399,11 +425,11 @@ export async function POST(request: NextRequest) {
           };
 
           // Qwen3/Qwen4 reasoning models respond ~2x faster when thinking is disabled for short CS Q&A
-          if (/qwen/i.test(llm.model) && process.env.AI_CHAT_ENABLE_THINKING !== "true") {
+          if (/qwen/i.test(target.model) && process.env.AI_CHAT_ENABLE_THINKING !== "true") {
             requestBody.chat_template_kwargs = { enable_thinking: false };
           }
 
-          const upstreamRes = await fetch(llm.endpoint, {
+          const upstreamRes = await fetch(target.endpoint, {
             method: "POST",
             headers,
             signal: upstreamController.signal,
@@ -412,13 +438,9 @@ export async function POST(request: NextRequest) {
 
           if (!upstreamRes.ok || !upstreamRes.body) {
             console.warn(
-              `[support-chat] Upstream LLM returned ${upstreamRes.status}; falling back to KB.`
+              `[support-chat] Upstream LLM (${target.label}:${target.model}) returned ${upstreamRes.status}.`
             );
-            if (!request.signal.aborted) {
-              await sendFallback();
-            }
-            controller.close();
-            return;
+            return false;
           }
 
           const contentType = upstreamRes.headers.get("content-type") || "";
@@ -496,26 +518,46 @@ export async function POST(request: NextRequest) {
             }
           }
 
-          if (!emittedText && !request.signal.aborted) {
-            await sendFallback();
-          } else {
-            enqueue({ done: true, mode: "llm" });
-          }
+          return emittedText;
         } catch (err) {
           if (!request.signal.aborted) {
             console.warn(
-              "[support-chat] Upstream LLM error, falling back to KB:",
+              `[support-chat] Upstream LLM (${target.label}:${target.model}) error:`,
               err instanceof Error ? err.message : String(err)
             );
-            if (!emittedText) {
-              await sendFallback();
-            } else {
-              enqueue({ done: true, mode: "llm" });
-            }
           }
+          return emittedText;
         } finally {
           clearTimeout(timeoutId);
           request.signal.removeEventListener("abort", onClientAbort);
+        }
+      };
+
+      try {
+        if (targets.length === 0) {
+          await sendFallback();
+          controller.close();
+          return;
+        }
+
+        const systemPrompt = buildSupportSystemPrompt(knowledge, userCtx);
+        let succeeded = false;
+
+        for (const target of targets) {
+          if (request.signal.aborted) break;
+          succeeded = await tryStreamTarget(target, systemPrompt);
+          if (succeeded) break;
+        }
+
+        if (request.signal.aborted) {
+          controller.close();
+          return;
+        }
+
+        if (succeeded) {
+          enqueue({ done: true, mode: "llm" });
+        } else {
+          await sendFallback();
         }
 
         controller.close();
