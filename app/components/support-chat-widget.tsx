@@ -612,7 +612,7 @@ export default function SupportChatWidget() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={open ? "Đóng trợ lý AI DealHoàn" : "Mở trợ lý AI DealHoàn"}
-        title={open ? "Đóng trợ lý AI" : "Hỏi trợ lý AI DealHoàn"}
+        title={open ? "Đóng trợ lý AI" : "Trợ lý AI DealHoàn"}
       >
         {open ? (
           <X size={20} weight="bold" aria-hidden="true" />
@@ -622,7 +622,7 @@ export default function SupportChatWidget() {
               <ChatCircleDots size={22} weight="fill" />
               <span className={s.launcherPulse} />
             </span>
-            <span className={s.launcherLabel}>Hỏi AI</span>
+            <span className={s.launcherLabel}>Trợ lý AI</span>
           </>
         )}
       </button>
