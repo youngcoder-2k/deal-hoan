@@ -23,11 +23,9 @@ function toTitleCaseIfAllCaps(input: string): string {
 }
 
 /**
- * Masks a real user's name for public withdrawal display without leaking PII.
- * - "Nguyễn Văn An" -> "Nguyễn *** An"
- * - "NGUYEN VAN AN" -> "Nguyen *** An"
- * - "Trung Quân" -> "Trung Q."
- * - single word / email -> "mi***9"
+ * Formats a real user's display name for the public withdrawal ticker.
+ * Prefers Google display name (keeping Vietnamese accents), falling back to
+ * title-cased bank account name or email username (without domain).
  */
 export function formatPublicMaskedName(
   fullName?: string | null,
@@ -39,29 +37,12 @@ export function formatPublicMaskedName(
   const chosen = toTitleCaseIfAllCaps(rawPrimary || rawBank);
 
   if (chosen) {
-    const words = chosen.split(/\s+/).filter(Boolean);
-    if (words.length >= 3) {
-      return `${words[0]} *** ${words[words.length - 1]}`;
-    }
-    if (words.length === 2) {
-      const lastInitial = words[1].charAt(0).toUpperCase();
-      return `${words[0]} ${lastInitial}.`;
-    }
-    const single = words[0];
-    if (single.length >= 5) {
-      return `${single.slice(0, 2)}***${single.slice(-1)}`;
-    }
-    if (single.length >= 2) {
-      return `${single.slice(0, 1)}***`;
-    }
+    return chosen;
   }
 
   const localEmail = String(email || "").split("@")[0]?.trim() || "";
-  if (localEmail.length >= 4) {
-    return `${localEmail.slice(0, 2)}***${localEmail.slice(-1)}`;
-  }
-  if (localEmail.length >= 1) {
-    return `${localEmail.slice(0, 1)}***`;
+  if (localEmail) {
+    return localEmail;
   }
 
   return "Thành viên DealHoàn";

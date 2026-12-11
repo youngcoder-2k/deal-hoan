@@ -4,12 +4,12 @@ const loadTs = require("./helpers/load-ts.cjs");
 
 const mod = loadTs({})("lib/deals/public-withdrawals.ts");
 
-test("formatPublicMaskedName masks Vietnamese names and bank names cleanly without exposing PII", () => {
-  assert.equal(mod.formatPublicMaskedName("Nguyễn Văn An", "NGUYEN VAN AN", "an@gmail.com"), "Nguyễn *** An");
-  assert.equal(mod.formatPublicMaskedName("", "NGUYEN THI HUONG", "huong@gmail.com"), "Nguyen *** Huong");
-  assert.equal(mod.formatPublicMaskedName("Trung Quân", "", ""), "Trung Q.");
-  assert.equal(mod.formatPublicMaskedName("", "TRAN MAI", ""), "Tran M.");
-  assert.equal(mod.formatPublicMaskedName("", "", "minhanh99@gmail.com"), "mi***9");
+test("formatPublicMaskedName formats full Vietnamese names cleanly", () => {
+  assert.equal(mod.formatPublicMaskedName("Nguyễn Văn An", "NGUYEN VAN AN", "an@gmail.com"), "Nguyễn Văn An");
+  assert.equal(mod.formatPublicMaskedName("", "NGUYEN THI HUONG", "huong@gmail.com"), "Nguyen Thi Huong");
+  assert.equal(mod.formatPublicMaskedName("Trung Quân", "", ""), "Trung Quân");
+  assert.equal(mod.formatPublicMaskedName("", "TRAN MAI", ""), "Tran Mai");
+  assert.equal(mod.formatPublicMaskedName("", "", "minhanh99@gmail.com"), "minhanh99");
   assert.equal(mod.formatPublicMaskedName("", "", ""), "Thành viên DealHoàn");
 });
 

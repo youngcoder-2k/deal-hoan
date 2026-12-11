@@ -1110,7 +1110,9 @@ h2,
   animation: live-pulse 1.6s ease-in-out infinite;
 }
 .live-ticker {
-  width: 340px;
+  width: auto;
+  min-width: 340px;
+  max-width: 560px;
   height: 22px;
   overflow: hidden;
   text-align: left;
