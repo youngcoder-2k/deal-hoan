@@ -65,7 +65,6 @@ export default function HomeSupport({ onStart, onAccount, signedIn, accountPendi
           <button type="button" className={s.storyPrimary} onClick={onStart}>Trải nghiệm ngay <ArrowRightIcon size={20} aria-hidden="true" /></button>
           <Link className={s.storySecondary} href="/how-to">Cách nhận hoàn <ArrowRightIcon size={20} aria-hidden="true" /></Link>
         </div>
-        <p className={s.webNote}>Dùng ngay trên website, không cần cài đặt.</p>
       </div>
       <div className={s.storyVisual} data-motion="right" data-motion-delay="120">
         <Image unoptimized src={storyPhone} className={s.phone} alt="Minh hoạ DealHoàn trên điện thoại: biết trước khoản hoàn, mua trên sàn quen thuộc, theo dõi tiền chờ xác nhận và đã duyệt." sizes="(max-width: 767px) 100vw, 55vw" placeholder="blur" />

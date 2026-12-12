@@ -9,6 +9,13 @@ import { helpArticles } from "@/lib/content/help";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "../home-support.module.css";
 
+const FOOTER_PARTNERS = [
+  { label: "Shopee", href: "https://shopee.vn", logo: "/brand/shopee.svg", tone: "light" as const, size: 19 },
+  { label: "ShopeeFood", href: "https://shopeefood.vn", logo: "/brand/shopeefood-icon.png", tone: "food" as const, size: 28 },
+  { label: "Lazada", href: "https://www.lazada.vn", logo: "/brand/lazada-icon.png", tone: "light" as const, size: 20 },
+  { label: "TikTok Shop", href: "https://shop.tiktok.com", logo: "/brand/tiktok-white.svg", tone: "dark" as const, size: 17 },
+];
+
 export function HelpHeader() {
   return <header className={s.docsHeader}><div className={s.docsNav}>
     <HeaderLogo />
@@ -59,8 +66,31 @@ export function HelpFooter() {
         />
       </div>
     </div>
-    <nav aria-label="Sàn hỗ trợ"><h3>Sàn hỗ trợ</h3><ul>{[["Shopee","https://shopee.vn"],["ShopeeFood","https://shopeefood.vn"],["Lazada","https://www.lazada.vn"],["TikTok Shop","https://shop.tiktok.com"]].map(([label,href])=><li key={label}><a href={href} target="_blank" rel="nofollow noopener noreferrer">{label}</a></li>)}</ul></nav>
+    <nav aria-label="Đối tác">
+      <h3>Đối tác</h3>
+      <ul className={s.partnerList}>
+        {FOOTER_PARTNERS.map((partner) => (
+          <li key={partner.label}>
+            <a href={partner.href} target="_blank" rel="nofollow noopener noreferrer" className={s.partnerLink}>
+              <span
+                className={`${s.partnerLogo} ${
+                  partner.tone === "food"
+                    ? s.partnerLogoFood
+                    : partner.tone === "dark"
+                      ? s.partnerLogoDark
+                      : s.partnerLogoLight
+                }`}
+                aria-hidden="true"
+              >
+                <Image src={partner.logo} width={partner.size} height={partner.size} alt="" unoptimized />
+              </span>
+              <span className={s.partnerName}>{partner.label}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
     <nav aria-label="Cẩm nang DealHoàn"><h3>Cẩm nang</h3><ul>{helpArticles.filter(a=>a.category==="Cẩm nang").map(a=><li key={a.slug}><Link href={`/${a.slug}`}>{a.title}</Link></li>)}<li><Link href="/san-deal">Săn Deal 1K hôm nay</Link></li><li><Link href="/ma-giam-gia">Mã giảm giá &amp; Mã back</Link></li></ul></nav>
     <nav aria-label="Hỗ trợ DealHoàn"><h3>Hỗ trợ</h3><ul><li><Link href="/help">Trung tâm trợ giúp</Link></li><li><Link href="/how-to">Cách thức hoạt động</Link></li><li><Link href="/docs">Tất cả hướng dẫn</Link></li><li><Link href="/terms">Điều khoản sử dụng</Link></li><li><Link href="/privacy">Chính sách bảo mật</Link></li><li><Link href="/account-deletion">Xóa tài khoản</Link></li><li><Link href="/cach-rut-tien-hoan">Hướng dẫn rút tiền</Link></li><li><Link href="/app">Dùng trên điện thoại</Link></li></ul></nav>
-  </div><div className={s.footerBottom}><p>© 2026 DealHoàn · Tiền hoàn dự kiến phụ thuộc điều kiện chương trình và kết quả đối soát của sàn, đối tác.</p></div></footer>;
+  </div><div className={s.footerBottom}><p>© 2026 DealHoàn · Tất cả quyền được bảo lưu.</p></div></footer>;
 }

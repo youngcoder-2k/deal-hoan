@@ -39,7 +39,7 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
 .outlineButton:hover { background:#ffffff1c; color:#fff; text-decoration:none; }
 .button:disabled { cursor:wait; opacity:.7; }
 .footer { padding:48px 24px 24px; background:#1f1f1f; color:#ffffffb3; }
-.footerInner { max-width:1280px; margin:0 auto; padding-bottom:32px; display:grid; grid-template-columns:1.4fr .7fr 1.05fr 1.05fr; gap:40px; }
+.footerInner { max-width:1280px; margin:0 auto; padding-bottom:32px; display:grid; grid-template-columns:1.35fr .85fr 1fr 1fr; gap:40px; }
 .footerBrand { display:inline-flex; align-items:center; gap:8px; margin-bottom:12px; color:#fff; font-size:28px; font-weight:800; text-decoration:none; }
 .footerBrand:hover { color:#fff; text-decoration:none; }
 .footerBrand img { object-fit:contain; border-radius:10px; }
@@ -61,6 +61,17 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
 .footer li { margin-bottom:10px; }
 .footer li a, .footer li button { display:inline-flex; align-items:center; gap:7px; padding:0; border:0; color:#ffffffb3; background:none; font:inherit; font-size:14px; line-height:1.6; text-decoration:none; text-align:left; cursor:pointer; }
 .footer li a:hover, .footer li button:hover { color:#fff; text-decoration:underline; text-underline-offset:3px; }
+.footer .partnerList { display:flex; flex-direction:column; gap:10px; max-width:210px; }
+.footer .partnerList li { margin:0; }
+.footer .partnerLink { display:flex; align-items:center; gap:10px; width:100%; padding:8px 11px; border:1px solid #ffffff1a; border-radius:11px; background:#ffffff0a; color:#ffffffe6; font-size:14px; font-weight:600; line-height:1.35; text-decoration:none; transition:background .2s,border-color .2s,color .2s,transform .2s; }
+.footer .partnerLink:hover { background:#ffffff14; border-color:#ffffff33; color:#fff; text-decoration:none; transform:translateY(-1px); }
+.partnerLogo { display:grid; place-items:center; flex:0 0 28px; width:28px; height:28px; border-radius:8px; overflow:hidden; }
+.partnerLogo img { display:block; object-fit:contain; }
+.partnerLogoLight { background:#fff; padding:4px; }
+.partnerLogoFood { background:#ee4d2d; }
+.partnerLogoFood img { width:100%; height:100%; object-fit:cover; }
+.partnerLogoDark { background:#111319; border:1px solid #ffffff26; padding:5px; }
+.partnerName { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .footerBottom { max-width:1280px; margin:24px auto 0; padding-top:20px; border-top:1px solid #ffffff1a; color:#ffffff80; text-align:center; font-size:12px; line-height:1.7; }
 .footerBottom p { margin:0; }
 /* The same navigation and article chrome is shared by all help routes. */
@@ -118,7 +129,7 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
 @media(max-width:1024px) { .section { padding:56px 20px; } .heading h2 { font-size:32px; } .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .cta { margin-inline:20px; } .footerInner { grid-template-columns:repeat(2,minmax(0,1fr)); gap:32px; } .articleBody { gap:32px; grid-template-columns:220px minmax(0,1fr); } }
 @media(max-width:768px) { .section { padding:44px 16px; } .heading { margin-bottom:28px; } .eyebrow { font-size:12px; } .heading h2 { font-size:24px; line-height:1.5; letter-spacing:-.5px; } .heading p { font-size:14px; } .grid { grid-template-columns:minmax(0,1fr); gap:14px; } .card { padding:24px 20px; } .card h3 { font-size:17px; } .card p { font-size:14px; } .faqList summary { padding:16px 18px; font-size:14px; gap:12px; } .faqAnswer { padding:0 18px 16px; font-size:14px; } .cta { padding:36px 18px; margin:0 14px 36px; border-radius:16px; } .cta h2 { font-size:22px; } .cta p { margin-bottom:20px; font-size:14px; } .button { padding:12px 22px; font-size:14px; } .footer { padding:36px 16px 24px; } .footerInner { gap:28px 20px; } .footerInner > div:first-child { grid-column:1/-1; } .footerBrand { font-size:25px; } .footer h3 { font-size:14px; } .footer li a,.footer li button { font-size:13px; } .docsNav { padding:10px 16px; gap:12px; } .docsNav nav { display:none; } .docsStart { padding:9px 10px; font-size:12px; } .mobileNav { display:block; position:relative; } .mobileNav summary { list-style:none; display:grid; place-items:center; min-width:36px; min-height:40px; cursor:pointer; } .mobileNav summary::-webkit-details-marker { display:none; } .mobileNav div { position:absolute; top:48px; right:0; z-index:50; width:215px; padding:8px; border:1px solid #f0e0d6; border-radius:12px; background:#fff; box-shadow:0 12px 24px #31201415; } .mobileNav a { display:block; padding:12px; color:#333; font-size:14px; text-decoration:none; } .articleHero { padding:40px 20px 32px; } .articleHero h1 { font-size:28px; } .articleBody { display:block; padding:24px 24px 56px; } .toc { position:static; margin-bottom:32px; } .articleContent h2 { font-size:22px; } .related { grid-template-columns:1fr; } .hub { padding:32px 16px 56px; } }
 @media(max-width:480px) { .cta h2 { font-size:20px; } .footerInner { grid-template-columns:repeat(2,minmax(0,1fr)); } .footerInner nav:last-child { grid-column:1/-1; } .docsNav { gap:8px; } }
-@media(prefers-reduced-motion:reduce) { a.card, .button, .faqList summary svg, .footerContactLink, .articleContactCard { transition:none; } a.card:hover,.whiteButton:hover,.footerContactLink:hover,.articleContactCard:hover { transform:none; } }
+@media(prefers-reduced-motion:reduce) { a.card, .button, .faqList summary svg, .footerContactLink, .partnerLink, .articleContactCard { transition:none; } a.card:hover,.whiteButton:hover,.footerContactLink:hover,.partnerLink:hover,.articleContactCard:hover { transform:none; } }
 
 /* Compact benefit title row; other guide-card icons keep their existing layout. */
 .benefitHeading { display:flex; align-items:center; gap:10px; margin-bottom:12px; min-width:0; }
@@ -158,6 +169,8 @@ a.card:hover { transform:translateY(-6px); border-color:#fff0eb; box-shadow:0 12
  .footer ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:20px; row-gap:4px; }
  .footer li { min-width:0; margin:0; }
  .footer li a, .footer li button { display:flex; min-height:44px; padding:8px 0; line-height:1.5; overflow-wrap:anywhere; }
+ .footer .partnerList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:none; }
+ .footer .partnerLink { min-height:46px; padding:8px 10px; gap:9px; font-size:13px; }
  .footerDescription { max-width:none; }
  .footerContact { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-width:none; margin-top:16px; }
  .footerBadge { margin-top:12px; padding:5px 9px; border-radius:10px; }
