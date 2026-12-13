@@ -319,7 +319,8 @@
 .receiptFooter button svg { transition: rotate .35s; }
 .receiptFooter button:hover { color: #b92f0e; }
 .receiptFooter button:hover svg { rotate: 60deg; }
-.socialProof { background: #fff; border-bottom: 1px solid #f3ece7; padding-top: 16px; }
+.socialProof { background: #fff; border-bottom: 1px solid #f3ece7; padding: 16px 0; }
+.socialProof :global(.live) { margin: 0 auto; }
 .socialProof :global(.platforms) { padding-top: 28px; }
 .searchEmpty { grid-column: 1 / -1; padding: 32px 20px; text-align: center; border: 1px solid #eee4de; border-radius: 16px; background: #fff; color: var(--cashback-muted); }
 .searchEmpty p { margin: 0 0 14px; }
@@ -421,6 +422,7 @@
   .receiptFooter > span { font-size: 9px; }
   .receiptFooter button { min-height: 40px; font-size: 10px; gap: 4px; }
   .receiptFooter button svg { width: 17px; }
+  .socialProof { padding: 12px 0; }
 }
 @media (max-width: 374px) {
   .story .heroIllustration { width: 115px; right: -2px; }
