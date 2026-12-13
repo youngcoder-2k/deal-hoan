@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { PublicWithdrawalTickerItem } from "@/lib/deals/public-withdrawals";
 
-const STEP_INTERVAL_MS = 3200;
+const STEP_INTERVAL_MS = 4400;
 const TRANSITION_MS = 480;
 
 function formatVnd(amount: number): string {
