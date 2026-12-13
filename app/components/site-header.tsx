@@ -1,10 +1,19 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
+import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
+import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
+import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
+import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
+import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import { HeaderLogo } from "@/app/components/header-logo";
 import styles from "../home-redesign.module.css";
@@ -45,11 +54,40 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
   const home = section === "home";
   const vouchers = section === "vouchers";
   const user = account?.user;
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuId = useId();
 
   function warmWallet() {
     void import("@/app/components/account-modal");
     account?.fetchUserBalance();
   }
+
+  function closeMobileMenu() {
+    setMobileMenuOpen(false);
+  }
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    const mq = window.matchMedia("(min-width: 641px)");
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      if (event.matches) setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    mq.addEventListener("change", onMediaChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      mq.removeEventListener("change", onMediaChange);
+    };
+  }, [mobileMenuOpen]);
+
+  const userDisplayName = String(
+    user?.user_metadata?.full_name ?? user?.email ?? "Tài khoản"
+  );
+  const userFirstName = userDisplayName.split(" ")[0];
+  const userInitial = userDisplayName.charAt(0).toUpperCase() || "U";
 
   return (
     <>
@@ -65,6 +103,14 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
           </div>
         </div>
       </div>
+
+      {mobileMenuOpen && (
+        <div
+          className={styles.mobileMenuBackdrop}
+          aria-hidden="true"
+          onClick={closeMobileMenu}
+        />
+      )}
 
       <header className={styles.header}>
         <div className="container nav">
@@ -86,7 +132,7 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
               <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
             </Link>
           </nav>
-          <div className="account">
+          <div className={`account ${styles.desktopAccount}`}>
             {home && (
               <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal 1K & Mã giảm giá Shopee">
                 <DealHubSwapIcon size={14} />
@@ -111,11 +157,9 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                 >
                   <WalletAvatarSwap
                     avatarUrl={user.user_metadata?.avatar_url}
-                    fallbackInitial={(user.user_metadata?.full_name || user.email || "U").charAt(0).toUpperCase()}
+                    fallbackInitial={userInitial}
                   />
-                  <span className="account-name">
-                    {String(user.user_metadata?.full_name ?? user.email ?? "Tài khoản").split(" ")[0]}
-                  </span>
+                  <span className="account-name">{userFirstName}</span>
                   <span className="account-balance-tag">
                     {account.userBalance !== null ? formatHeaderBalance(account.userBalance) : "Ví tiền"}
                   </span>
@@ -132,7 +176,139 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
               </button>
             )}
           </div>
+          <button
+            type="button"
+            className={styles.mobileMenuBtn}
+            aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls={mobileMenuId}
+            onClick={() => {
+              if (!mobileMenuOpen && account && user) {
+                warmWallet();
+              }
+              setMobileMenuOpen((prev) => !prev);
+            }}
+          >
+            {mobileMenuOpen ? (
+              <XIcon size={22} weight="bold" aria-hidden="true" />
+            ) : (
+              <ListIcon size={23} weight="bold" aria-hidden="true" />
+            )}
+          </button>
         </div>
+
+        {mobileMenuOpen && (
+          <div id={mobileMenuId} className={styles.mobileMenuPanel} role="region" aria-label="Menu di động">
+            <div className={styles.mobileMenuSection}>
+              {account && user ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.mobileMenuAccountCard}
+                    onClick={() => {
+                      closeMobileMenu();
+                      account.openAccountDialog();
+                    }}
+                  >
+                    <WalletAvatarSwap
+                      avatarUrl={user.user_metadata?.avatar_url}
+                      fallbackInitial={userInitial}
+                    />
+                    <span className={styles.mobileMenuAccountMeta}>
+                      <strong>{userDisplayName}</strong>
+                      <small>
+                        {account.isReferredUser
+                          ? "Ví hoàn tiền, quà chào mừng & rút tiền"
+                          : "Ví hoàn tiền, mời bạn nhận 5% & rút tiền"}
+                      </small>
+                    </span>
+                    <span className={styles.mobileMenuBalance}>
+                      {account.userBalance !== null ? formatHeaderBalance(account.userBalance) : "Ví tiền"}
+                    </span>
+                    <CaretRightIcon size={16} weight="bold" className={styles.mobileMenuChevron} aria-hidden="true" />
+                  </button>
+                  {account.isUserAdmin && (
+                    <Link
+                      href="/admin"
+                      className={`${styles.mobileMenuItem} ${styles.mobileMenuAdminItem}`}
+                      onClick={closeMobileMenu}
+                    >
+                      <span className={styles.mobileMenuItemIcon} aria-hidden="true">
+                        <GearSixIcon size={18} weight="bold" />
+                      </span>
+                      <span className={styles.mobileMenuItemLabel}>Quản trị hệ thống</span>
+                      <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
+                    </Link>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.mobileMenuLoginBtn}
+                  disabled={loading || account?.authPending}
+                  onClick={() => {
+                    closeMobileMenu();
+                    account?.signInWithGoogle();
+                  }}
+                >
+                  <SignInIcon size={18} weight="bold" aria-hidden="true" />
+                  <span>{account?.authPending ? "Đang mở đăng nhập…" : "Đăng nhập tài khoản"}</span>
+                </button>
+              )}
+            </div>
+
+            <nav className={styles.mobileMenuNav} aria-label="Điều hướng di động">
+              <Link
+                href="/san-deal"
+                className={`${styles.mobileMenuItem} ${styles.mobileMenuItemHighlight}`}
+                onClick={closeMobileMenu}
+              >
+                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
+                  <DealHubSwapIcon size={18} />
+                </span>
+                <span className={styles.mobileMenuItemLabel}>Săn Deal &amp; Mã</span>
+                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/ma-giam-gia"
+                className={styles.mobileMenuItem}
+                onClick={closeMobileMenu}
+              >
+                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
+                  <TagIcon size={18} weight="bold" />
+                </span>
+                <span className={styles.mobileMenuItemLabel}>Mã giảm giá &amp; Mã back</span>
+                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/docs"
+                className={styles.mobileMenuItem}
+                onClick={closeMobileMenu}
+              >
+                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
+                  <BookOpenIcon size={18} weight="bold" />
+                </span>
+                <span className={styles.mobileMenuItemLabel}>Cẩm nang &amp; Hướng dẫn</span>
+                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
+              </Link>
+            </nav>
+
+            <div className={styles.mobileMenuLinks}>
+              <Link href={home ? "#how" : "/#how"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
+                <SparkleIcon size={15} weight="bold" aria-hidden="true" />
+                <span>Cách hoạt động</span>
+              </Link>
+              <Link href={home ? "#faq" : "/#faq"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
+                <QuestionIcon size={15} weight="bold" aria-hidden="true" />
+                <span>Câu hỏi thường gặp</span>
+              </Link>
+              <Link href={home ? "#contact" : "/#contact"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
+                <PhoneCallIcon size={15} weight="bold" aria-hidden="true" />
+                <span>Liên hệ hỗ trợ</span>
+              </Link>
+            </div>
+          </div>
+        )}
       </header>
     </>
   );
