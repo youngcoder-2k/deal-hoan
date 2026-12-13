@@ -308,6 +308,9 @@ export function SiteChrome({ children }: { children: ReactNode }) {
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`,
+          queryParams: {
+            prompt: "select_account",
+          },
         },
       });
     } finally {

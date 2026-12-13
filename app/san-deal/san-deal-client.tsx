@@ -377,6 +377,9 @@ export default function SanDealClient({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=/san-deal`,
+        queryParams: {
+          prompt: "select_account",
+        },
       },
     });
     if (error) {

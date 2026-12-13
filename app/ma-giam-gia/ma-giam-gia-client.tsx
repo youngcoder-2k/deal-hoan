@@ -306,6 +306,9 @@ export default function MaGiamGiaClient({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=/ma-giam-gia`,
+        queryParams: {
+          prompt: "select_account",
+        },
       },
     });
     if (error) {

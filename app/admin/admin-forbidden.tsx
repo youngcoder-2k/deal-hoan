@@ -32,6 +32,9 @@ export default function AdminForbiddenView({
         provider: "google",
         options: {
           redirectTo: `${window.location.origin}/admin`,
+          queryParams: {
+            prompt: "select_account",
+          },
         },
       });
       if (error) {
