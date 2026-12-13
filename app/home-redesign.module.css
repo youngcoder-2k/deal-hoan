@@ -268,68 +268,6 @@
     flex-shrink: 0;
     color: #9ca3af;
   }
-  .mobileMenuAiBtn {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 48px;
-    padding: 9px 12px;
-    border: 1px solid #ffd5c2;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #fff5f0 0%, #ffece3 100%);
-    color: #172131;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
-  }
-  .mobileMenuAiBtn:hover {
-    border-color: #ffb999;
-    transform: translateY(-1px);
-  }
-  .mobileMenuAiIcon {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #fa4b23 0%, #e03812 100%);
-    color: #ffffff;
-    flex-shrink: 0;
-  }
-  .mobileMenuAiDot {
-    position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 8px;
-    height: 8px;
-    border-radius: 999px;
-    background: #22c55e;
-    border: 1.5px solid #ffffff;
-  }
-  .mobileMenuAiLabel {
-    flex: 1;
-    min-width: 0;
-    font-size: 14.5px;
-    font-weight: 700;
-    color: #172131;
-  }
-  .mobileMenuAiBadge {
-    flex-shrink: 0;
-    padding: 3px 8px;
-    border-radius: 99px;
-    background: #dcfce7;
-    color: #15803d;
-    font-size: 11px;
-    font-weight: 800;
-  }
-  .mobileMenuAiChevron {
-    flex-shrink: 0;
-    color: #e84118;
-  }
 }
 @keyframes mobileMenuSlide {
   from {

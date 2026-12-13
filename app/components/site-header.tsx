@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
-import { ChatCircleDotsIcon } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
@@ -286,23 +285,6 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
             </nav>
-
-            <button
-              type="button"
-              className={styles.mobileMenuAiBtn}
-              onClick={() => {
-                closeMobileMenu();
-                window.dispatchEvent(new CustomEvent("dealhoan:open-support-chat"));
-              }}
-            >
-              <span className={styles.mobileMenuAiIcon} aria-hidden="true">
-                <ChatCircleDotsIcon size={18} weight="fill" />
-                <span className={styles.mobileMenuAiDot} />
-              </span>
-              <span className={styles.mobileMenuAiLabel}>Trợ lý AI</span>
-              <span className={styles.mobileMenuAiBadge}>24/7</span>
-              <CaretRightIcon size={16} weight="bold" className={styles.mobileMenuAiChevron} aria-hidden="true" />
-            </button>
           </div>
         )}
       </header>
