@@ -411,6 +411,28 @@
   }
 }
 
+.streamCursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.16em;
+  border-radius: 2px;
+  background: #fa4b23;
+  animation: cursorBlink 0.9s ease-in-out infinite;
+}
+
+@keyframes cursorBlink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+}
+
 .errorBox {
   align-self: stretch;
   padding: 9px 12px;
@@ -549,7 +571,8 @@
 @media (prefers-reduced-motion: reduce) {
   .panel,
   .launcher,
-  .typingDots span {
+  .typingDots span,
+  .streamCursor {
     animation: none;
     transition: none;
   }
