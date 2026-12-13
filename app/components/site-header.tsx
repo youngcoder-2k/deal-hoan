@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
+import { ChatCircleDotsIcon } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
+import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
@@ -216,11 +218,6 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                     />
                     <span className={styles.mobileMenuAccountMeta}>
                       <strong>{userDisplayName}</strong>
-                      <small>
-                        {account.isReferredUser
-                          ? "Ví hoàn tiền, quà chào mừng & rút tiền"
-                          : "Ví hoàn tiền, mời bạn nhận 5% & rút tiền"}
-                      </small>
                     </span>
                     <span className={styles.mobileMenuBalance}>
                       {account.userBalance !== null ? formatHeaderBalance(account.userBalance) : "Ví tiền"}
@@ -230,13 +227,13 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                   {account.isUserAdmin && (
                     <Link
                       href="/admin"
-                      className={`${styles.mobileMenuItem} ${styles.mobileMenuAdminItem}`}
+                      className={`${styles.mobileMenuRow} ${styles.mobileMenuAdminRow}`}
                       onClick={closeMobileMenu}
                     >
-                      <span className={styles.mobileMenuItemIcon} aria-hidden="true">
-                        <GearSixIcon size={18} weight="bold" />
+                      <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconAdmin}`} aria-hidden="true">
+                        <GearSixIcon size={17} weight="bold" />
                       </span>
-                      <span className={styles.mobileMenuItemLabel}>Quản trị hệ thống</span>
+                      <span className={styles.mobileMenuItemLabel}>Quản trị</span>
                       <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
                     </Link>
                   )}
@@ -252,7 +249,7 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                   }}
                 >
                   <SignInIcon size={18} weight="bold" aria-hidden="true" />
-                  <span>{account?.authPending ? "Đang mở đăng nhập…" : "Đăng nhập tài khoản"}</span>
+                  <span>{account?.authPending ? "Đang mở…" : "Đăng nhập"}</span>
                 </button>
               )}
             </div>
@@ -260,53 +257,70 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
             <nav className={styles.mobileMenuNav} aria-label="Điều hướng di động">
               <Link
                 href="/san-deal"
-                className={`${styles.mobileMenuItem} ${styles.mobileMenuItemHighlight}`}
+                className={styles.mobileMenuRow}
                 onClick={closeMobileMenu}
               >
-                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
-                  <DealHubSwapIcon size={18} />
+                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconDeals}`} aria-hidden="true">
+                  <FlameIcon size={17} weight="fill" />
                 </span>
-                <span className={styles.mobileMenuItemLabel}>Săn Deal &amp; Mã</span>
+                <span className={styles.mobileMenuItemLabel}>Săn Deal 1K</span>
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
               <Link
                 href="/ma-giam-gia"
-                className={styles.mobileMenuItem}
+                className={styles.mobileMenuRow}
                 onClick={closeMobileMenu}
               >
-                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
-                  <TagIcon size={18} weight="bold" />
+                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconVoucher}`} aria-hidden="true">
+                  <TagIcon size={17} weight="fill" />
                 </span>
-                <span className={styles.mobileMenuItemLabel}>Mã giảm giá &amp; Mã back</span>
+                <span className={styles.mobileMenuItemLabel}>Mã giảm giá</span>
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
               <Link
                 href="/docs"
-                className={styles.mobileMenuItem}
+                className={styles.mobileMenuRow}
                 onClick={closeMobileMenu}
               >
-                <span className={styles.mobileMenuItemIcon} aria-hidden="true">
-                  <BookOpenIcon size={18} weight="bold" />
+                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconGuide}`} aria-hidden="true">
+                  <BookOpenIcon size={17} weight="fill" />
                 </span>
-                <span className={styles.mobileMenuItemLabel}>Cẩm nang &amp; Hướng dẫn</span>
+                <span className={styles.mobileMenuItemLabel}>Hướng dẫn</span>
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
             </nav>
 
             <div className={styles.mobileMenuLinks}>
-              <Link href={home ? "#how" : "/#how"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
-                <SparkleIcon size={15} weight="bold" aria-hidden="true" />
+              <Link href={home ? "#how" : "/#how"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
+                <SparkleIcon size={16} weight="bold" aria-hidden="true" />
                 <span>Cách hoạt động</span>
               </Link>
-              <Link href={home ? "#faq" : "/#faq"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
-                <QuestionIcon size={15} weight="bold" aria-hidden="true" />
-                <span>Câu hỏi thường gặp</span>
+              <Link href={home ? "#faq" : "/#faq"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
+                <QuestionIcon size={16} weight="bold" aria-hidden="true" />
+                <span>Hỏi đáp</span>
               </Link>
-              <Link href={home ? "#contact" : "/#contact"} className={styles.mobileMenuSubLink} onClick={closeMobileMenu}>
-                <PhoneCallIcon size={15} weight="bold" aria-hidden="true" />
-                <span>Liên hệ hỗ trợ</span>
+              <Link href={home ? "#contact" : "/#contact"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
+                <PhoneCallIcon size={16} weight="bold" aria-hidden="true" />
+                <span>Liên hệ</span>
               </Link>
             </div>
+
+            <button
+              type="button"
+              className={styles.mobileMenuAiBtn}
+              onClick={() => {
+                closeMobileMenu();
+                window.dispatchEvent(new CustomEvent("dealhoan:open-support-chat"));
+              }}
+            >
+              <span className={styles.mobileMenuAiIcon} aria-hidden="true">
+                <ChatCircleDotsIcon size={18} weight="fill" />
+                <span className={styles.mobileMenuAiDot} />
+              </span>
+              <span className={styles.mobileMenuAiLabel}>Trợ lý AI</span>
+              <span className={styles.mobileMenuAiBadge}>24/7</span>
+              <CaretRightIcon size={16} weight="bold" className={styles.mobileMenuAiChevron} aria-hidden="true" />
+            </button>
           </div>
         )}
       </header>
