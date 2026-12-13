@@ -10,10 +10,7 @@ import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { PhoneCallIcon } from "@phosphor-icons/react/dist/csr/PhoneCall";
-import { QuestionIcon } from "@phosphor-icons/react/dist/csr/Question";
 import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
-import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
@@ -289,21 +286,6 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
             </nav>
-
-            <div className={styles.mobileMenuLinks}>
-              <Link href={home ? "#how" : "/#how"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
-                <SparkleIcon size={16} weight="bold" aria-hidden="true" />
-                <span>Cách hoạt động</span>
-              </Link>
-              <Link href={home ? "#faq" : "/#faq"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
-                <QuestionIcon size={16} weight="bold" aria-hidden="true" />
-                <span>Hỏi đáp</span>
-              </Link>
-              <Link href={home ? "#contact" : "/#contact"} className={styles.mobileMenuQuickTile} onClick={closeMobileMenu}>
-                <PhoneCallIcon size={16} weight="bold" aria-hidden="true" />
-                <span>Liên hệ</span>
-              </Link>
-            </div>
 
             <button
               type="button"
