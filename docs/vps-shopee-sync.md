@@ -3,7 +3,8 @@
 Hướng dẫn thiết lập worker trên VPS đặt tại Việt Nam (như **VPS Nhân Hòa**) để định kỳ tải file CSV báo cáo chuyển đổi từ `affiliate.shopee.vn` và đẩy thẳng vào DealHoàn (`POST /api/admin/shopee/sync`).
 
 - **Cookie chỉ lưu trên VPS của bạn** (không gửi cho bên thứ 3).
-- **Dùng lại 100% logic parser CSV chuẩn của DealHoàn** (hỗ trợ cả **Shopee** và **ShopeeFood**, gộp đơn nhiều sản phẩm, giữ đơn Admin đã duyệt).
+- **Dùng lại 100% logic parser chuẩn của DealHoàn** (hỗ trợ cả **Shopee** từ CSV `tenant=0` lẫn **ShopeeFood** từ API `tenant=2`, gộp đơn nhiều sản phẩm, giữ đơn Admin đã duyệt).
+- **Tự động lấy cả đơn ShopeeFood (`tenant=2`):** Trang web `affiliate.shopee.vn/report/conversion_report` và nút Xuất CSV mặc định của Shopee **chỉ chứa đơn hàng thương mại điện tử (`tenant=0`)**, không có đơn ShopeeFood. Worker sẽ tự gọi `https://affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2` ngay trong phiên trình duyệt đã đăng nhập trên VPS để đồng bộ đầy đủ đơn ShopeeFood về DealHoàn.
 - Khi phiên hết hạn (~7 ngày) hoặc Shopee yêu cầu xác minh, worker sẽ **tự dừng an toàn**, chụp ảnh màn hình lỗi vào `output/` và gửi cảnh báo Telegram (nếu cấu hình) để bạn tự làm mới cookie.
 
 ---
@@ -90,14 +91,18 @@ ssh root@IP_VPS_NHAN_HOA "chmod 600 ~/dealhoan-worker/.secrets/shopee-cookies.js
 ```bash
 cd ~/dealhoan-worker
 
-# (A) Kiểm tra kết nối VPS -> DealHoàn bằng 1 file CSV có sẵn (nếu muốn test nhanh API):
+# (A) Kiểm tra kết nối VPS -> DealHoàn bằng file CSV/JSON có sẵn (nếu muốn test nhanh API):
 # node scripts/vps-shopee-sync.mjs --csv /duong/dan/file.csv
+# node scripts/vps-shopee-sync.mjs --json /duong/dan/shopeefood-orders.json
 
 # (B) Kiểm tra cookie & mở thử trang báo cáo Shopee (không tải file):
 node scripts/vps-shopee-sync.mjs --check
 
-# (C) Chạy đồng bộ thật lần đầu (kèm --debug để lưu ảnh kiểm tra nếu cần):
+# (C) Chạy đồng bộ thật lần đầu (cả Shopee CSV + ShopeeFood tenant=2):
 node scripts/vps-shopee-sync.mjs --debug
+
+# (D) Chỉ chạy riêng đồng bộ đơn ShopeeFood (tenant=2, 60 ngày gần nhất):
+# node scripts/vps-shopee-sync.mjs --food-only
 ```
 
 Khi thấy dòng:

@@ -77,6 +77,7 @@ test("POST /api/admin/shopee/sync allows Bearer CRON_SECRET only for CSV ingesti
       },
       "@/lib/deals/order-sync": {
         syncShopeeOrders: async () => ({ code: 200, body: { success: true } }),
+        syncShopeeFoodOrders: async () => ({ code: 200, body: { success: true } }),
       },
       "@/lib/deals/cashback": {
         loadAllAuthUserIds: async () => new Set(["11111111-1111-4111-8111-111111111111"]),
@@ -148,6 +149,60 @@ test("POST /api/admin/shopee/sync allows Bearer CRON_SECRET only for CSV ingesti
     assert.equal(auditLogs.length, 1);
     assert.equal(auditLogs[0].action, "vps_shopee_csv_sync");
     assert.match(savedConfig.lastSyncResult, /^VPS đồng bộ CSV:/);
+
+    // 4. Valid ShopeeFood tenant=2 JSON push with Bearer CRON_SECRET records platform="ShopeeFood"
+    const foodReq = new Request("https://dealhoan.com/api/admin/shopee/sync", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer vps_test_secret_abcdef",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        shopeeFoodReport: {
+          code: 0,
+          data: {
+            list: [
+              {
+                checkout_id: "1899001122",
+                purchase_time: 1786100000,
+                conversion_status: 1,
+                capped_commission: 900000000,
+                utm_content: "dh11111111111141118111111111111111----",
+                tenant: 2,
+                orders: [
+                  {
+                    order_id: "1899001122",
+                    order_sn: "",
+                    display_order_status: 1,
+                    items: [
+                      {
+                        item_name: "Trà Đào Cam Sả",
+                        shop_name: "Highlands Coffee",
+                        actual_amount: 10000000000,
+                        item_commission: 900000000,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        source: "vps_nhanhoa_shopee",
+      }),
+    });
+    const foodRes = await route.POST(foodReq);
+    assert.equal(foodRes.status, 200);
+    assert.equal(foodRes.body.success, true);
+    assert.equal(foodRes.body.importedCount, 1);
+    assert.equal(foodRes.body.foodImportedCount, 1);
+    assert.equal(recordedCalls.length, 2);
+    assert.equal(recordedCalls[1].platform, "ShopeeFood");
+    assert.equal(recordedCalls[1].orderId, "1899001122");
+    assert.equal(recordedCalls[1].commissionAmount, 9000);
+    assert.equal(recordedCalls[1].orderValue, 100000);
+    assert.equal(auditLogs[1].action, "vps_shopeefood_sync");
+    assert.equal(auditLogs[1].targetId, "ShopeeFood");
   } finally {
     if (prevSecret === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = prevSecret;
@@ -300,4 +355,132 @@ test("uploadShopeeCsvToDealHoan retries transient 502 and aggregates chunk summa
     unmatchedCount: 0,
     failedCount: 0,
   });
+});
+
+test("buildShopeeFoodReportApiUrl, extractShopeeFoodOrdersFromPayload, and uploadShopeeFoodReportToDealHoan handle tenant=2 sync", async () => {
+  const {
+    buildShopeeFoodReportApiUrl,
+    extractShopeeFoodOrdersFromPayload,
+    uploadShopeeFoodReportToDealHoan,
+  } = await loadVpsHelpers();
+
+  const apiUrl = new URL(
+    buildShopeeFoodReportApiUrl({
+      startTimeSec: 1785000000,
+      endTimeSec: 1786000000,
+      page: 2,
+      pageSize: 150, // clamped to 100
+    })
+  );
+  assert.equal(apiUrl.origin + apiUrl.pathname, "https://affiliate.shopee.vn/api/v3/report/list");
+  assert.equal(apiUrl.searchParams.get("version"), "1");
+  assert.equal(apiUrl.searchParams.get("tenant"), "2");
+  assert.equal(apiUrl.searchParams.get("page_num"), "2");
+  assert.equal(apiUrl.searchParams.get("page_size"), "100");
+  assert.equal(apiUrl.searchParams.get("purchase_time_s"), "1785000000");
+  assert.equal(apiUrl.searchParams.get("purchase_time_e"), "1786000000");
+
+  const extracted = extractShopeeFoodOrdersFromPayload(
+    JSON.stringify({ code: 0, data: { list: [{ checkout_id: "A" }, { checkout_id: "B" }, { checkout_id: "C" }] } })
+  );
+  assert.equal(extracted.length, 3);
+
+  const postedBodies = [];
+  let attempt = 0;
+  const res = await uploadShopeeFoodReportToDealHoan({
+    siteUrl: "https://dealhoan.com",
+    cronSecret: "secret_food_123",
+    list: extracted,
+    maxChunkItems: 2,
+    fetcher: async (_url, init) => {
+      attempt++;
+      const parsed = JSON.parse(init.body);
+      postedBodies.push(parsed);
+      if (attempt === 1) {
+        return new Response(JSON.stringify({ error: "temporary 503" }), { status: 503 });
+      }
+      const n = parsed.shopeeFoodReport.data.list.length;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          importedCount: n,
+          totalRows: n,
+          unmatchedOrders: [],
+          failedOrders: [],
+          warnings: [],
+        }),
+        { status: 200 }
+      );
+    },
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.chunks, 2);
+  assert.equal(res.importedCount, 3);
+  assert.equal(res.totalRows, 3);
+  assert.equal(postedBodies.length, 3); // chunk1 fail + chunk1 retry + chunk2 ok
+  assert.equal(postedBodies[1].skipConfigUpdate, true);
+  assert.equal(postedBodies[2].skipConfigUpdate, false);
+});
+
+test("syncShopeeFoodOrders queries affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2 and records ShopeeFood orders", async () => {
+  const { syncShopeeFoodOrders } = loadTs({
+    "./cashback": { recordCashbackOrder: async () => ({ success: true }) },
+    "./order-sync-config": { loadOrderSyncConfig: async () => ({ autoSyncEnabled: true, shopeeCookie: "" }) },
+  })("lib/deals/order-sync.ts");
+
+  const seenUrls = [];
+  const recorded = [];
+  const res = await syncShopeeFoodOrders({
+    cookie: "SPC_ST=test_cookie",
+    daysBack: 30,
+    fetcher: async (url) => {
+      seenUrls.push(String(url));
+      return Response.json({
+        code: 0,
+        data: {
+          total_count: 1,
+          list: [
+            {
+              checkout_id: "1880001234",
+              purchase_time: 1786100000,
+              conversion_status: 2,
+              capped_commission: 650000000,
+              utm_content: "dh11111111111141118111111111111111----",
+              tenant: 2,
+              orders: [
+                {
+                  order_id: "1880001234",
+                  order_sn: "",
+                  display_order_status: 2,
+                  items: [
+                    {
+                      item_name: "Bánh Mì Thập Cẩm",
+                      shop_name: "Bánh Mì Huynh Hoa",
+                      actual_amount: 7200000000,
+                      item_commission: 650000000,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+    },
+    record: async (params) => {
+      recorded.push(params);
+      return { success: true };
+    },
+  });
+
+  assert.equal(res.code, 200);
+  assert.equal(res.body.processed, 1);
+  assert.equal(seenUrls.length, 1);
+  assert.ok(seenUrls[0].includes("/api/v3/report/list"));
+  assert.ok(seenUrls[0].includes("tenant=2"));
+  assert.equal(recorded[0].platform, "ShopeeFood");
+  assert.equal(recorded[0].orderId, "1880001234");
+  assert.equal(recorded[0].commissionAmount, 6500);
+  assert.equal(recorded[0].orderValue, 72000);
 });

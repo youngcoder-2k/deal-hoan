@@ -489,23 +489,23 @@ export default function AdminUsersClient({
 
     try {
       setIsUploadingCsv(true);
-      setCsvUploadProgress("Đang đọc file CSV...");
+      setCsvUploadProgress("Đang đọc file báo cáo...");
       setCsvUploadResult(null);
 
       const text = await file.text();
       if (!text.trim()) {
-        setCsvUploadResult({ success: false, message: "File CSV rỗng, không có dữ liệu đơn hàng." });
+        setCsvUploadResult({ success: false, message: "File báo cáo rỗng, không có dữ liệu đơn hàng." });
         return;
       }
       if (text.includes("\u0000")) {
         setCsvUploadResult({
           success: false,
-          message: "File không phải định dạng CSV văn bản hợp lệ (có thể là file Excel nhị phân .xlsx). Vui lòng tải file CSV từ Shopee Affiliate.",
+          message: "File không phải định dạng CSV/JSON văn bản hợp lệ (có thể là file Excel nhị phân .xlsx). Vui lòng tải file CSV hoặc JSON ShopeeFood từ Shopee Affiliate.",
         });
         return;
       }
 
-      // Parse CSV ngay trên trình duyệt để chỉ gửi dữ liệu đơn gọn nhẹ theo từng lô nhỏ,
+      // Parse CSV hoặc JSON ShopeeFood (tenant=2) ngay trên trình duyệt để gửi theo từng lô nhỏ,
       // tránh lỗi vượt giới hạn dung lượng 4.5MB hoặc timeout serverless gây "Failed to fetch"
       const report = parseShopeeConversionReport(text, {
         userCashbackPercent: boosterSettings.userCashbackPercent,
@@ -2882,21 +2882,21 @@ export default function AdminUsersClient({
               <input
                 ref={csvFileInputRef}
                 type="file"
-                accept=".csv,.txt"
+                accept=".csv,.txt,.json"
                 onChange={handleCsvUpload}
                 className="hidden"
               />
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {/* Shopee */}
+                {/* Shopee & ShopeeFood */}
                 <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
                       <CloudArrowUp size={17} weight="bold" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">File CSV</div>
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee &amp; Food</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">CSV / JSON</div>
                     </div>
                   </div>
 
@@ -2914,7 +2914,7 @@ export default function AdminUsersClient({
                     ) : (
                       <>
                         <FileCsv size={15} weight="bold" />
-                        <span>Import CSV</span>
+                        <span>Import CSV/JSON</span>
                       </>
                     )}
                   </button>

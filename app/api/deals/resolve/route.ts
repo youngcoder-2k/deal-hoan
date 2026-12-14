@@ -17,7 +17,9 @@ import {
   generateAccessTradeTikTokLink,
   buildCustomShortUrl,
   extractUrlFromText,
+  extractShopeeFoodRestaurantId,
   formatSubIdForUser,
+  DEFAULT_SHOPEE_AFFILIATE_ID,
 } from "@/lib/deals/affiliate";
 import { resolveLazadaProduct } from "@/lib/deals/lazada-affiliate";
 import {
@@ -27,6 +29,7 @@ import {
 import type { Platform } from "@/lib/deals/types";
 import { resolveProductLocally, type CalculatedProduct } from "@/lib/deals/resolve";
 import { lookupAccessTradeProduct } from "@/lib/deals/providers/accesstrade";
+import { lookupAddLiveTagShopeeFoodStore } from "@/lib/deals/providers/addlivetag";
 import { lookupHoanNgayProduct, getShopeeCategoryRate } from "@/lib/deals/providers/hoanngay";
 import { boostCashbackRate, getBoosterSettings } from "@/lib/deals/cashback-booster";
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
@@ -398,6 +401,12 @@ export async function POST(request: NextRequest) {
       ? lookupHoanNgayProduct(canonicalUrl).catch(() => null)
       : Promise.resolve(null);
 
+    // 1b. For ShopeeFood, concurrently look up real restaurant profile (brand_id, name, logo)
+    const initialFoodRestaurantId = isFoodResolved ? extractShopeeFoodRestaurantId(canonicalUrl) : null;
+    const foodStoreDirectPromise = initialFoodRestaurantId
+      ? lookupAddLiveTagShopeeFoodStore(initialFoodRestaurantId).catch(() => null)
+      : Promise.resolve(null);
+
     // 2. Concurrently expand shortlink or fetch OpenGraph metadata with quick 2500ms timeout
     //    Note: `shopeefood.vn/u/<code>` serves real restaurant og:title & og:image ONLY with a mobile UA,
     //    whereas expanded `shopeefood.vn/now-food/shop/<id>` is an empty CSR SPA shell.
@@ -448,10 +457,11 @@ export async function POST(request: NextRequest) {
       return null;
     })();
 
-    // Await both tasks in parallel
-    const [hoanNgayDirect, metaResult] = await Promise.all([
+    // Await concurrent tasks in parallel
+    const [hoanNgayDirect, metaResult, foodStoreDirect] = await Promise.all([
       hoanNgayDirectPromise,
       metadataPromise,
+      foodStoreDirectPromise,
     ]);
 
     if (metaResult) {
@@ -618,6 +628,16 @@ export async function POST(request: NextRequest) {
     const isCurrentShopee = isShopeeUrl(canonicalUrl) || isShopee;
     const isCurrentTikTok = isTikTokUrl(canonicalUrl) || isTikTok;
 
+    // If restaurantId was only discovered after unpacking metadata HTML, fetch store profile now
+    const resolvedFoodRestaurantId = isCurrentShopeeFood
+      ? extractShopeeFoodRestaurantId(canonicalUrl)
+      : null;
+    const foodStore =
+      foodStoreDirect ||
+      (resolvedFoodRestaurantId && resolvedFoodRestaurantId !== initialFoodRestaurantId
+        ? await lookupAddLiveTagShopeeFoodStore(resolvedFoodRestaurantId).catch(() => null)
+        : null);
+
     // Apply Shopee discount metadata only to Shopee; retry canonical links if needed.
     let hoanNgayProduct = hoanNgayDirect;
     if (!isCurrentShopeeFood) {
@@ -696,11 +716,11 @@ export async function POST(request: NextRequest) {
         : "estimated";
 
     const finalName = isCurrentShopeeFood
-      ? (ogTitle || baseProduct.name || "Quán ngon ShopeeFood")
+      ? (ogTitle || foodStore?.name || baseProduct.name || "Quán ngon ShopeeFood")
       : (hoanNgayProduct?.name || atProduct?.name || ogTitle || baseProduct.name);
 
     const finalImage = isCurrentShopeeFood
-      ? (ogImage || (baseProduct.imageUrl && !baseProduct.imageUrl.includes("unsplash.com") && baseProduct.imageUrl !== "/brand/shopeefood-logo.png" ? baseProduct.imageUrl : null) || "/brand/shopeefood-icon.png")
+      ? (ogImage || foodStore?.imageUrl || (baseProduct.imageUrl && !baseProduct.imageUrl.includes("unsplash.com") && baseProduct.imageUrl !== "/brand/shopeefood-logo.png" ? baseProduct.imageUrl : null) || "/brand/shopeefood-icon.png")
       : (hoanNgayProduct?.imageUrl || atProduct?.imageUrl || ogImage || baseProduct.imageUrl);
 
     const finalPrice = isCurrentShopeeFood
@@ -832,8 +852,9 @@ export async function POST(request: NextRequest) {
     let trackedLink: string;
     if (isCurrentShopeeFood) {
       trackedLink = buildShopeeFoodAffiliateUrl(canonicalUrl, {
-        affiliateId: "17333200656",
+        affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
         subId,
+        brandId: foodStore?.brandId || undefined,
       });
     } else if (isShopee) {
       const cleanShopeeLink =
@@ -841,7 +862,7 @@ export async function POST(request: NextRequest) {
           ? `https://shopee.vn/product/${hoanNgayProduct.shopId}/${hoanNgayProduct.itemId}`
           : cleanShopeeUrl(canonicalUrl);
       trackedLink = buildShopeeAffiliateUrl(cleanShopeeLink, {
-        affiliateId: "17333200656",
+        affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
         subId,
       });
     } else if (isCurrentTikTok) {
@@ -884,7 +905,7 @@ export async function POST(request: NextRequest) {
       savingsPercent,
       isVerifiedPrice,
       priceType,
-      cap: isCurrentShopeeFood ? 500000 : hoanNgayProduct?.cap,
+      cap: isCurrentShopeeFood ? 25000 : hoanNgayProduct?.cap,
       isExactCashback: isCurrentShopeeFood ? false : hasRealCommission,
       cashbackRate,
       matchedVouchers,

@@ -4,7 +4,7 @@ import { isAuthorizedBearerCron } from "@/lib/cron/auth";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import type { ShopeeSyncConfig } from "@/lib/deals/shopee-sync-config";
 import { loadOrderSyncConfig, saveOrderSyncConfig, publicOrderSyncConfig } from "@/lib/deals/order-sync-config";
-import { syncShopeeOrders } from "@/lib/deals/order-sync";
+import { syncShopeeOrders, syncShopeeFoodOrders } from "@/lib/deals/order-sync";
 import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
@@ -78,12 +78,29 @@ export async function POST(request: NextRequest) {
 
     const hasOrdersBatch = Array.isArray(body.orders);
     const hasCsvContent = typeof body.csvContent === "string" && body.csvContent.trim().length > 0;
+    const hasShopeeFoodReport =
+      body.shopeeFoodReport !== undefined &&
+      body.shopeeFoodReport !== null &&
+      (typeof body.shopeeFoodReport === "object" ||
+        (typeof body.shopeeFoodReport === "string" && body.shopeeFoodReport.trim().length > 0));
+    const hasReportJson =
+      body.reportJson !== undefined &&
+      body.reportJson !== null &&
+      (typeof body.reportJson === "object" ||
+        (typeof body.reportJson === "string" && body.reportJson.trim().length > 0));
 
-    // Nguyên tắc đặc quyền tối thiểu: Bearer CRON_SECRET (từ VPS worker) chỉ được phép nạp CSV/orders,
+    // Nguyên tắc đặc quyền tối thiểu: Bearer CRON_SECRET (từ VPS worker) chỉ được phép nạp CSV/JSON/orders,
     // tuyệt đối không được chỉnh sửa cấu hình Admin hay lưu bí mật hệ thống.
-    if (isBearerCron && !auth.isAuthorized && !hasOrdersBatch && !hasCsvContent) {
+    if (
+      isBearerCron &&
+      !auth.isAuthorized &&
+      !hasOrdersBatch &&
+      !hasCsvContent &&
+      !hasShopeeFoodReport &&
+      !hasReportJson
+    ) {
       return NextResponse.json(
-        { error: "Token đồng bộ tự động chỉ được phép nạp báo cáo đơn hàng CSV." },
+        { error: "Token đồng bộ tự động chỉ được phép nạp báo cáo đơn hàng CSV/JSON." },
         { status: 403 }
       );
     }
@@ -128,9 +145,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Nạp đơn hàng trực tiếp từ file CSV Shopee Affiliate (hỗ trợ cả dạng lô orders đã parse gọn từ client lẫn csvContent nguyên bản)
-    if (hasOrdersBatch || hasCsvContent) {
-      const { parseShopeeConversionReport } = await import("@/lib/deals/shopee-import");
+    // Nạp đơn hàng trực tiếp từ file CSV/JSON Shopee & ShopeeFood Affiliate (hỗ trợ cả orders batch, csvContent, shopeeFoodReport tenant=2, reportJson)
+    if (hasOrdersBatch || hasCsvContent || hasShopeeFoodReport || hasReportJson) {
+      const { parseShopeeConversionReport, parseShopeeApiReport } = await import("@/lib/deals/shopee-import");
       const { recordCashbackOrder, loadAllAuthUserIds } = await import("@/lib/deals/cashback");
       const { getBoosterSettings } = await import("@/lib/deals/cashback-booster");
       const { isAdminSettledNote, buildAdminSettlementNote } = await import("@/lib/deals/shopee-payout");
@@ -157,6 +174,7 @@ export async function POST(request: NextRequest) {
       let validOrders: NormalizedImportOrder[] = [];
       let unmatchedOrders: Array<{
         orderId: string;
+        platform?: "Shopee" | "ShopeeFood";
         subId: string;
         productName: string;
         commissionAmount: number;
@@ -166,7 +184,36 @@ export async function POST(request: NextRequest) {
       let totalRows = 0;
       let warnings: string[] = [];
 
-      if (hasCsvContent) {
+      if (hasShopeeFoodReport || hasReportJson) {
+        const rawJsonSource = hasShopeeFoodReport ? body.shopeeFoodReport : body.reportJson;
+        let parsedPayload: unknown = rawJsonSource;
+        if (typeof rawJsonSource === "string") {
+          try {
+            parsedPayload = JSON.parse(rawJsonSource);
+          } catch {
+            return NextResponse.json({ error: "Nội dung báo cáo JSON không hợp lệ." }, { status: 400 });
+          }
+        }
+        const report = parseShopeeApiReport(parsedPayload, {
+          userCashbackPercent: boosterSettings.userCashbackPercent,
+          forcePlatform: hasShopeeFoodReport ? "ShopeeFood" : undefined,
+        });
+        validOrders = report.validOrders.map((o) => ({
+          ...o,
+          platform: o.platform === "ShopeeFood" || hasShopeeFoodReport ? "ShopeeFood" : "Shopee",
+        }));
+        unmatchedOrders = report.unmatchedOrders.map((u) => ({
+          orderId: u.orderId,
+          platform: u.platform === "ShopeeFood" || hasShopeeFoodReport ? "ShopeeFood" : "Shopee",
+          subId: u.subId || "(trống)",
+          productName: u.productName,
+          commissionAmount: u.commissionAmount,
+          orderedAt: u.orderedAt,
+          status: u.status,
+        }));
+        totalRows = report.totalRows;
+        warnings = report.warnings;
+      } else if (hasCsvContent) {
         const report = parseShopeeConversionReport(body.csvContent, {
           userCashbackPercent: boosterSettings.userCashbackPercent,
         });
@@ -176,6 +223,7 @@ export async function POST(request: NextRequest) {
         }));
         unmatchedOrders = report.unmatchedOrders.map((u) => ({
           orderId: u.orderId,
+          platform: u.platform === "ShopeeFood" ? "ShopeeFood" : "Shopee",
           subId: u.subId || "(trống)",
           productName: u.productName,
           commissionAmount: u.commissionAmount,
@@ -338,6 +386,15 @@ export async function POST(request: NextRequest) {
       if (failedOrders.length > 0) extraNotices.push(`${failedOrders.length} đơn lưu lỗi`);
       const suffix = extraNotices.length > 0 ? ` (${extraNotices.join(", ")})` : "";
 
+      const foodImportedCount = syncedOrders.filter((o) => o.platform === "ShopeeFood").length;
+      const syncLabel = hasShopeeFoodReport
+        ? isCronIngestion
+          ? "VPS đồng bộ ShopeeFood"
+          : "Nạp ShopeeFood JSON"
+        : isCronIngestion
+          ? "VPS đồng bộ CSV"
+          : "Nạp CSV";
+
       if (body.skipConfigUpdate !== true) {
         const summary = body.summary as
           | { importedCount?: number; totalRows?: number; unmatchedCount?: number; failedCount?: number }
@@ -353,7 +410,7 @@ export async function POST(request: NextRequest) {
         try {
           await saveOrderSyncConfig({
             lastSyncAt: new Date().toISOString(),
-            lastSyncResult: `${isCronIngestion ? "VPS đồng bộ CSV" : "Nạp CSV"}: ${finalImported}/${finalTotal} đơn${summarySuffix}`,
+            lastSyncResult: `${syncLabel}: ${finalImported}/${finalTotal} đơn${summarySuffix}`,
             lastOrdersCount: finalImported,
           });
         } catch (cfgErr) {
@@ -378,20 +435,27 @@ export async function POST(request: NextRequest) {
 
         void logAuditEvent({
           category: "order_sync",
-          action: isCronIngestion ? "vps_shopee_csv_sync" : "shopee_csv_import",
+          action: hasShopeeFoodReport
+            ? isCronIngestion
+              ? "vps_shopeefood_sync"
+              : "shopeefood_json_import"
+            : isCronIngestion
+              ? "vps_shopee_csv_sync"
+              : "shopee_csv_import",
           status: logFailed > 0 ? (logImported > 0 ? "partial" : "failed") : "success",
           level: logFailed > 0 ? "warn" : "info",
           actorType: isCronIngestion ? "cron" : "admin",
           actorId: isCronIngestion ? cronActorId : (auth.user?.email || "admin"),
           targetType: "sync_batch",
-          targetId: "Shopee",
-          summary: `${isCronIngestion ? "VPS đồng bộ CSV Shopee" : "Nạp CSV Shopee"}: ${logImported}/${logTotal} đơn (${rejectedImportedCount} đơn hủy, ${logUnmatched} thiếu Sub_ID, ${logFailed} lỗi)`,
+          targetId: hasShopeeFoodReport ? "ShopeeFood" : "Shopee",
+          summary: `${syncLabel}: ${logImported}/${logTotal} đơn (${foodImportedCount > 0 ? `${foodImportedCount} ShopeeFood, ` : ""}${rejectedImportedCount} đơn hủy, ${logUnmatched} thiếu Sub_ID, ${logFailed} lỗi)`,
           errorMessage:
             failedOrders.length > 0
               ? failedOrders.slice(0, 5).map((f) => `${f.orderId}: ${f.error}`).join(" | ")
               : null,
           metadata: {
             importedCount: logImported,
+            foodImportedCount,
             totalRows: logTotal,
             rejectedCount: rejectedImportedCount,
             unmatchedCount: logUnmatched,
@@ -403,8 +467,11 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `Đã nạp ${importedCount}/${totalRows} đơn hàng từ file CSV Shopee!${suffix}`,
+        message: hasShopeeFoodReport
+          ? `Đã nạp ${importedCount}/${totalRows} đơn hàng ShopeeFood!${suffix}`
+          : `Đã nạp ${importedCount}/${totalRows} đơn hàng từ báo cáo Shopee!${suffix}`,
         importedCount,
+        foodImportedCount,
         totalRows,
         syncedOrders,
         unmatchedOrders,
@@ -414,9 +481,20 @@ export async function POST(request: NextRequest) {
     }
 
     const cookie = typeof body.cookie === "string" ? body.cookie.trim() : undefined;
-    if (cookie) await saveOrderSyncConfig({ shopeeCookie:cookie });
-    const result = await syncShopeeOrders({ cookie });
-    return NextResponse.json(result.body, { status:result.code });
+    if (cookie) await saveOrderSyncConfig({ shopeeCookie: cookie });
+    const [result, foodResult] = await Promise.all([
+      syncShopeeOrders({ cookie, tenant: 0 }),
+      syncShopeeFoodOrders({ cookie }),
+    ]);
+    const combinedSuccess = Boolean(result.body.success || foodResult.body.success);
+    return NextResponse.json(
+      {
+        ...result.body,
+        success: combinedSuccess,
+        shopeeFood: foodResult.body,
+      },
+      { status: combinedSuccess ? 200 : result.code }
+    );
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Internal error";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -9,6 +9,7 @@ import {
   isShopeeFoodUrl,
   unshortenShopeeFoodUrl,
   isTrackableShopeeFoodUrl,
+  extractShopeeFoodRestaurantId,
   isLazadaUrl,
   cleanLazadaUrl,
   isTikTokUrl,
@@ -19,6 +20,7 @@ import {
   DEFAULT_SHOPEE_AFFILIATE_ID,
 } from "@/lib/deals/affiliate";
 import { generateLazadaAffiliateLink } from "@/lib/deals/lazada-affiliate";
+import { lookupAddLiveTagShopeeFoodStore } from "@/lib/deals/providers/addlivetag";
 import {
   generateRioHubTikTokLink,
   isRioHubConfigured,
@@ -47,11 +49,16 @@ export async function POST(request: NextRequest) {
     // 1. SHOPEEFOOD
     if (isShopeeFoodUrl(rawUrl)) {
       const expanded = await unshortenShopeeFoodUrl(rawUrl).catch(() => rawUrl);
+      const restaurantId = extractShopeeFoodRestaurantId(expanded);
+      const foodStore = restaurantId
+        ? await lookupAddLiveTagShopeeFoodStore(restaurantId, { timeoutMs: 1500 }).catch(() => null)
+        : null;
       const cleanUrl = cleanShopeeUrl(expanded);
       const trackable = isTrackableShopeeFoodUrl(cleanUrl);
       const affiliateUrl = buildShopeeFoodAffiliateUrl(cleanUrl, {
         affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
         subId,
+        brandId: foodStore?.brandId || undefined,
       });
       const customShortLink = buildCustomShortUrl(cleanUrl, {
         baseUrl: origin,

@@ -4,6 +4,8 @@ const ADDLIVETAG_SHOPEE_PRODUCT_ENDPOINT =
   "https://data.addlivetag.com/product-data/product-data.php";
 const ADDLIVETAG_TIKTOK_PRODUCT_ENDPOINT =
   "https://data.addlivetag.com/tiktok/product.php";
+const ADDLIVETAG_SHOPEEFOOD_STORE_ENDPOINT =
+  "https://data.addlivetag.com/shopeefood/store.php";
 
 export function getAddLiveTagApiKey(): string {
   return process.env.ADDLIVETAG_API_KEY?.trim() || "";
@@ -359,6 +361,96 @@ export async function lookupAddLiveTagTikTokProduct(
         typeof info.productLink === "string" && info.productLink.startsWith("http")
           ? info.productLink
           : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type AddLiveTagShopeeFoodStoreResult = {
+  restaurantId: string;
+  deliveryId?: string;
+  brandId: number;
+  name: string;
+  address?: string;
+  imageUrl: string | null;
+  webUrl?: string;
+  hasContract: boolean;
+};
+
+/**
+ * Fetches cached ShopeeFood store profile (real brand_id, name, logo) by numeric restaurant_id
+ * from `https://data.addlivetag.com/shopeefood/store.php`.
+ * Returns null gracefully when the restaurant is not yet indexed or network fails.
+ */
+export async function lookupAddLiveTagShopeeFoodStore(
+  restaurantId: string | number,
+  options?: {
+    fetcher?: typeof fetch;
+    timeoutMs?: number;
+  }
+): Promise<AddLiveTagShopeeFoodStoreResult | null> {
+  const cleanId = String(restaurantId ?? "").trim();
+  if (!/^\d+$/.test(cleanId) || Number(cleanId) <= 0) return null;
+
+  const endpoint = new URL(ADDLIVETAG_SHOPEEFOOD_STORE_ENDPOINT);
+  endpoint.searchParams.set("restaurant_id", cleanId);
+
+  const doFetch = options?.fetcher ?? fetch;
+  try {
+    const res = await doFetch(endpoint.toString(), {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "DealHoan/1.0",
+      },
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 2000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+
+    const body = (await res.json().catch(() => null)) as {
+      status?: string;
+      count?: number;
+      data?: Array<{
+        delivery_id?: number | string;
+        restaurant_id?: number | string;
+        brand_id?: number | string;
+        name?: string;
+        address?: string;
+        url?: string;
+        logo_mms_img_id?: string;
+        banner_mms_img_id?: string;
+        has_contract?: boolean;
+      }>;
+    } | null;
+
+    if (body?.status !== "ok" || !Array.isArray(body.data) || body.data.length === 0) {
+      return null;
+    }
+
+    const row =
+      body.data.find((d) => String(d?.restaurant_id ?? "") === cleanId) || body.data[0];
+    if (!row) return null;
+
+    const brandNum = Number(row.brand_id ?? 0);
+    const brandId = Number.isFinite(brandNum) && brandNum > 0 ? Math.trunc(brandNum) : 0;
+    const imgId = String(row.logo_mms_img_id || row.banner_mms_img_id || "").trim();
+    const imageUrl = imgId
+      ? imgId.startsWith("http")
+        ? imgId
+        : `https://down-vn.img.susercontent.com/${imgId}`
+      : null;
+
+    return {
+      restaurantId: cleanId,
+      deliveryId: row.delivery_id !== undefined && row.delivery_id !== null ? String(row.delivery_id) : undefined,
+      brandId,
+      name: String(row.name || "").trim(),
+      address: typeof row.address === "string" && row.address.trim() ? row.address.trim() : undefined,
+      imageUrl,
+      webUrl: typeof row.url === "string" && row.url.startsWith("http") ? row.url : undefined,
+      hasContract: Boolean(row.has_contract),
     };
   } catch {
     return null;

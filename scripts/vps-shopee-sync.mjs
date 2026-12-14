@@ -8,13 +8,17 @@
  * 2. Mở https://affiliate.shopee.vn/report/conversion bằng Chromium (Playwright).
  * 3. Nếu phiên hết hạn hoặc Shopee yêu cầu xác minh/CAPTCHA -> DỪNG AN TOÀN, chụp ảnh debug và gửi
  *    thông báo Telegram (nếu cấu hình) để bạn tự làm mới cookie.
- * 4. Bấm Xuất dữ liệu (Export CSV) tải báo cáo chuyển đổi gốc của Shopee.
- * 5. Gửi CSV lên DealHoàn (/api/admin/shopee/sync) bằng Authorization: Bearer <CRON_SECRET>.
+ * 4. Bấm Xuất dữ liệu (Export CSV) tải báo cáo chuyển đổi Shopee sàn thường (tenant=0).
+ * 5. Gọi trực tiếp API nội bộ `https://affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2`
+ *    ngay trong phiên trình duyệt đang đăng nhập để lấy đầy đủ đơn ShopeeFood (báo cáo web CSV mặc định KHÔNG có đơn ShopeeFood).
+ * 6. Gửi CSV Shopee + JSON ShopeeFood lên DealHoàn (/api/admin/shopee/sync) bằng Authorization: Bearer <CRON_SECRET>.
  *
  * Các chế độ chạy:
- *   node scripts/vps-shopee-sync.mjs                  # Chạy đồng bộ tự động đầy đủ
+ *   node scripts/vps-shopee-sync.mjs                  # Đồng bộ cả Shopee (CSV) + ShopeeFood (tenant=2)
+ *   node scripts/vps-shopee-sync.mjs --food-only      # Chỉ đồng bộ đơn ShopeeFood (tenant=2)
  *   node scripts/vps-shopee-sync.mjs --check          # Chỉ kiểm tra cookie & trạng thái đăng nhập
  *   node scripts/vps-shopee-sync.mjs --csv file.csv   # Test đẩy thẳng 1 file CSV lên DealHoàn
+ *   node scripts/vps-shopee-sync.mjs --json file.json # Test đẩy thẳng 1 file JSON ShopeeFood lên DealHoàn
  *   node scripts/vps-shopee-sync.mjs --debug          # Lưu thêm ảnh màn hình các bước vào output/
  *
  * Xem hướng dẫn cài đặt đầy đủ tại: docs/vps-shopee-sync.md
@@ -24,10 +28,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  buildShopeeFoodReportApiUrl,
   detectShopeeAuthOrChallenge,
+  extractShopeeFoodOrdersFromPayload,
   parseDotEnv,
   parseShopeeCookieJson,
   uploadShopeeCsvToDealHoan,
+  uploadShopeeFoodReportToDealHoan,
 } from "./vps-shopee-helpers.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -51,10 +58,18 @@ const flagValue = (name) => {
 const hasFlag = (name) => args.includes(name);
 
 const CHECK_ONLY = hasFlag("--check");
+const FOOD_ONLY = hasFlag("--food-only");
+const SKIP_FOOD = hasFlag("--skip-food");
 const DEBUG = hasFlag("--debug") || process.env.VPS_SYNC_DEBUG === "1";
 const HEADFUL = hasFlag("--headful") || process.env.VPS_SYNC_HEADFUL === "1";
 const DIRECT_CSV_PATH = flagValue("--csv");
+const DIRECT_JSON_PATH = flagValue("--json");
 const SAVE_CSV_PATH = flagValue("--save-csv") || process.env.SHOPEE_SAVE_CSV_PATH || "";
+const SAVE_FOOD_JSON_PATH = flagValue("--save-food-json") || process.env.SHOPEEFOOD_SAVE_JSON_PATH || "";
+const FOOD_SYNC_DAYS = Math.max(
+  1,
+  Math.min(90, Number(flagValue("--food-days") || process.env.SHOPEEFOOD_SYNC_DAYS || 60) || 60)
+);
 
 const DEALHOAN_URL = (
   process.env.DEALHOAN_URL ||
@@ -64,7 +79,7 @@ const DEALHOAN_URL = (
 const CRON_SECRET = (process.env.CRON_SECRET || "").trim();
 const COOKIE_FILE = resolve(ROOT, process.env.SHOPEE_COOKIE_FILE || ".secrets/shopee-cookies.json");
 const REPORT_URL =
-  process.env.SHOPEE_REPORT_URL || "https://affiliate.shopee.vn/report/conversion";
+  process.env.SHOPEE_REPORT_URL || "https://affiliate.shopee.vn/report/conversion_report";
 const OUTPUT_DIR = resolve(ROOT, process.env.VPS_SYNC_OUTPUT_DIR || "output");
 const SOURCE_NAME = (process.env.VPS_SYNC_SOURCE || "vps_shopee_sync").trim();
 
@@ -220,8 +235,86 @@ async function exportShopeeConversionCsv(page) {
   );
 }
 
+/**
+ * Truy vấn trực tiếp API báo cáo đơn ShopeeFood (`tenant=2`) ngay trong phiên trình duyệt
+ * đang đăng nhập `affiliate.shopee.vn` (cookie ở lại hoàn toàn trên VPS, không gửi bên thứ 3).
+ *
+ * Lưu ý: Nút "Xuất dữ liệu" trên giao diện web `affiliate.shopee.vn/report/conversion_report`
+ * chỉ xuất đơn Shopee sàn thường (`tenant=0`), KHÔNG bao gồm đơn ShopeeFood (`tenant=2`).
+ */
+async function fetchShopeeFoodOrdersInPage(page, daysBack = 60) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const startSec = nowSec - daysBack * 86400;
+  const pageSize = 100;
+  const maxPages = 20;
+  const allItems = [];
+  let totalCount = null;
+
+  for (let pageNum = 1; pageNum <= maxPages; pageNum++) {
+    const apiUrl = buildShopeeFoodReportApiUrl({
+      startTimeSec: startSec,
+      endTimeSec: nowSec,
+      page: pageNum,
+      pageSize,
+      tenant: 2,
+    });
+
+    const resp = await page.evaluate(async (url) => {
+      try {
+        const r = await fetch(url, {
+          method: "GET",
+          credentials: "include",
+          headers: {
+            Accept: "application/json, text/plain, */*",
+          },
+        });
+        const text = await r.text();
+        return { ok: r.ok, status: r.status, text };
+      } catch (err) {
+        return { ok: false, status: 0, text: "", error: err instanceof Error ? err.message : String(err) };
+      }
+    }, apiUrl);
+
+    if (!resp.ok) {
+      throw new Error(
+        `Không gọi được API ShopeeFood (tenant=2) trang ${pageNum}: HTTP ${resp.status}${resp.error ? ` (${resp.error})` : ""}`
+      );
+    }
+
+    let json;
+    try {
+      json = JSON.parse(resp.text);
+    } catch {
+      throw new Error(
+        `API ShopeeFood (tenant=2) trả về không phải JSON (có thể phiên cookie đã hết hạn): ${resp.text.slice(0, 160)}`
+      );
+    }
+
+    if (json?.code !== undefined && json.code !== 0) {
+      throw new Error(
+        `API ShopeeFood (tenant=2) báo lỗi code=${json.code}: ${json.msg || json.message || "unknown"}`
+      );
+    }
+
+    const list = Array.isArray(json?.data?.list) ? json.data.list : [];
+    const pageTotal = Number(json?.data?.total_count ?? json?.data?.total);
+    if (Number.isFinite(pageTotal) && pageTotal >= 0) {
+      totalCount = pageTotal;
+    }
+
+    allItems.push(...list);
+    log(`🍜 Đã tải trang ${pageNum} ShopeeFood (tenant=2): +${list.length} đơn (tổng đã gom: ${allItems.length}${totalCount !== null ? `/${totalCount}` : ""}).`);
+
+    if (list.length < pageSize) break;
+    if (totalCount !== null && pageNum * pageSize >= totalCount) break;
+    await page.waitForTimeout(300);
+  }
+
+  return { list: allItems, totalCount: totalCount ?? allItems.length };
+}
+
 async function main() {
-  // Chế độ 1: Đẩy thẳng file CSV có sẵn lên DealHoàn (tiện test token & mạng từ VPS)
+  // Chế độ 1A: Đẩy thẳng file CSV có sẵn lên DealHoàn (tiện test token & mạng từ VPS)
   if (DIRECT_CSV_PATH) {
     const resolvedCsv = resolve(process.cwd(), DIRECT_CSV_PATH);
     if (!existsSync(resolvedCsv)) {
@@ -237,6 +330,27 @@ async function main() {
     });
     log(
       `✅ Hoàn tất! Đã nạp ${result.importedCount}/${result.totalRows} đơn (${result.chunks} gói, ${result.unmatchedCount} chưa khớp Sub_ID, ${result.failedCount} lỗi).`
+    );
+    return;
+  }
+
+  // Chế độ 1B: Đẩy thẳng file JSON ShopeeFood (tenant=2) có sẵn lên DealHoàn
+  if (DIRECT_JSON_PATH) {
+    const resolvedJson = resolve(process.cwd(), DIRECT_JSON_PATH);
+    if (!existsSync(resolvedJson)) {
+      throw new Error(`Không tìm thấy file JSON: ${resolvedJson}`);
+    }
+    log(`📤 Đang đẩy file JSON ShopeeFood trực tiếp lên ${DEALHOAN_URL}...`);
+    const rawJson = readFileSync(resolvedJson, "utf8");
+    const list = extractShopeeFoodOrdersFromPayload(rawJson);
+    const result = await uploadShopeeFoodReportToDealHoan({
+      siteUrl: DEALHOAN_URL,
+      cronSecret: CRON_SECRET,
+      list,
+      source: SOURCE_NAME,
+    });
+    log(
+      `✅ Hoàn tất ShopeeFood! Đã nạp ${result.importedCount}/${result.totalRows} đơn (${result.chunks} gói, ${result.unmatchedCount} chưa khớp Sub_ID, ${result.failedCount} lỗi).`
     );
     return;
   }
@@ -313,34 +427,90 @@ async function main() {
       return;
     }
 
-    const download = await exportShopeeConversionCsv(page);
-    const downloadPath = await download.path();
-    if (!downloadPath) {
-      throw new Error("Playwright không lấy được đường dẫn file CSV vừa tải.");
+    let shopeeResult = null;
+    if (!FOOD_ONLY) {
+      const download = await exportShopeeConversionCsv(page);
+      const downloadPath = await download.path();
+      if (!downloadPath) {
+        throw new Error("Playwright không lấy được đường dẫn file CSV vừa tải.");
+      }
+
+      const csvContent = readFileSync(downloadPath, "utf8");
+      const suggestedName = download.suggestedFilename() || "shopee-conversion.csv";
+      log(`📄 Đã tải ${suggestedName} (${Buffer.byteLength(csvContent, "utf8")} bytes).`);
+
+      if (SAVE_CSV_PATH) {
+        const target = resolve(ROOT, SAVE_CSV_PATH);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, csvContent, "utf8");
+        log(`💾 Đã lưu bản sao CSV tại: ${target}`);
+      }
+
+      log(`📤 Đang gửi CSV Shopee lên ${DEALHOAN_URL}/api/admin/shopee/sync...`);
+      shopeeResult = await uploadShopeeCsvToDealHoan({
+        siteUrl: DEALHOAN_URL,
+        cronSecret: CRON_SECRET,
+        csvContent,
+        source: SOURCE_NAME,
+      });
     }
 
-    const csvContent = readFileSync(downloadPath, "utf8");
-    const suggestedName = download.suggestedFilename() || "shopee-conversion.csv";
-    log(`📄 Đã tải ${suggestedName} (${Buffer.byteLength(csvContent, "utf8")} bytes).`);
-
-    if (SAVE_CSV_PATH) {
-      const target = resolve(ROOT, SAVE_CSV_PATH);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, csvContent, "utf8");
-      log(`💾 Đã lưu bản sao CSV tại: ${target}`);
+    let foodResult = null;
+    let foodError = null;
+    if (!SKIP_FOOD) {
+      try {
+        log(`🍜 Đang đồng bộ đơn ShopeeFood (tenant=2, ${FOOD_SYNC_DAYS} ngày gần nhất)...`);
+        const foodData = await fetchShopeeFoodOrdersInPage(page, FOOD_SYNC_DAYS);
+        if (SAVE_FOOD_JSON_PATH) {
+          const target = resolve(ROOT, SAVE_FOOD_JSON_PATH);
+          mkdirSync(dirname(target), { recursive: true });
+          writeFileSync(
+            target,
+            JSON.stringify({ code: 0, data: { total_count: foodData.totalCount, list: foodData.list } }, null, 2),
+            "utf8"
+          );
+          log(`💾 Đã lưu bản sao JSON ShopeeFood tại: ${target}`);
+        }
+        if (foodData.list.length > 0) {
+          log(`📤 Đang gửi ${foodData.list.length} đơn ShopeeFood lên ${DEALHOAN_URL}/api/admin/shopee/sync...`);
+          foodResult = await uploadShopeeFoodReportToDealHoan({
+            siteUrl: DEALHOAN_URL,
+            cronSecret: CRON_SECRET,
+            list: foodData.list,
+            source: SOURCE_NAME,
+          });
+        } else {
+          foodResult = { success: true, chunks: 0, importedCount: 0, totalRows: 0, unmatchedCount: 0, failedCount: 0, warnings: [] };
+          log("🍜 Không có đơn ShopeeFood (tenant=2) nào trong khoảng thời gian đã chọn.");
+        }
+      } catch (err) {
+        foodError = err instanceof Error ? err.message : String(err);
+        log(`⚠️ Lỗi đồng bộ ShopeeFood (tenant=2): ${foodError}`);
+        if (FOOD_ONLY) throw err;
+      }
     }
 
-    log(`📤 Đang gửi dữ liệu lên ${DEALHOAN_URL}/api/admin/shopee/sync...`);
-    const result = await uploadShopeeCsvToDealHoan({
-      siteUrl: DEALHOAN_URL,
-      cronSecret: CRON_SECRET,
-      csvContent,
-      source: SOURCE_NAME,
-    });
+    const parts = [];
+    if (shopeeResult) {
+      parts.push(
+        `Shopee: ${shopeeResult.importedCount}/${shopeeResult.totalRows} đơn (${shopeeResult.unmatchedCount} thiếu Sub_ID, ${shopeeResult.failedCount} lỗi)`
+      );
+    }
+    if (foodResult) {
+      parts.push(
+        `ShopeeFood: ${foodResult.importedCount}/${foodResult.totalRows} đơn (${foodResult.unmatchedCount} thiếu Sub_ID, ${foodResult.failedCount} lỗi)`
+      );
+    } else if (foodError) {
+      parts.push(`ShopeeFood lỗi: ${foodError}`);
+    }
 
-    const summary = `✅ [DealHoàn VPS] Đồng bộ Shopee thành công: ${result.importedCount}/${result.totalRows} đơn (${result.unmatchedCount} chưa khớp Sub_ID, ${result.failedCount} lỗi).`;
+    const hasFailures =
+      Boolean(foodError) ||
+      (shopeeResult?.failedCount || 0) > 0 ||
+      (foodResult?.failedCount || 0) > 0;
+    const summary = `${hasFailures ? "⚠️" : "✅"} [DealHoàn VPS] Đồng bộ hoàn tất — ${parts.join(" | ")}`;
     log(summary);
-    if (TELEGRAM_NOTIFY_SUCCESS || result.failedCount > 0) {
+    if (TELEGRAM_NOTIFY_SUCCESS || hasFailures) {
       await sendTelegram(summary);
     }
   } finally {

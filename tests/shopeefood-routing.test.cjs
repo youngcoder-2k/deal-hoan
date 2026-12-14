@@ -115,6 +115,9 @@ test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affilia
     '@phosphor-icons/react/dist/csr/Ticket': { TicketIcon: iconStub },
     '@phosphor-icons/react/dist/csr/CaretRight': { CaretRightIcon: iconStub },
     '@phosphor-icons/react/dist/csr/X': { XIcon: iconStub },
+    '@phosphor-icons/react/dist/csr/Play': { PlayIcon: iconStub },
+    '@phosphor-icons/react/dist/csr/PlayCircle': { PlayCircleIcon: iconStub },
+    [path.resolve(__dirname, '../app/components/guide-video.module.css')]: cssProxy,
     [path.resolve(__dirname, '../app/components/coupon-sheet.module.css')]: cssProxy,
     [path.resolve(__dirname, '../app/home-redesign.module.css')]: cssProxy,
     '@/lib/deals/format': {
@@ -248,4 +251,93 @@ test('ShopeeFood shortlinks (vn.shp.ee, s.shopee.vn, spf.shopee.vn, shopeefood.v
     'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=1285682'
   );
   assert.equal(new URL(upgradedShop).searchParams.get('sub_id'), 'dhnew123');
+});
+
+test('ShopeeFood enriches real brandId, unwraps MMP/apprl links, and rejects AppS/AccS share tokens in sub_id', async () => {
+  const load = loadTs({});
+  const {
+    isShopeeFoodUrl,
+    extractShopeeFoodRestaurantId,
+    toShopeeFoodUniversalUrl,
+    buildShopeeFoodAffiliateUrl,
+    resolveShopeeShortlink,
+    parseUserIdFromSubId,
+  } = load('lib/deals/affiliate.ts');
+  const { lookupAddLiveTagShopeeFoodStore } = load('lib/deals/providers/addlivetag.ts');
+
+  // 1. Real brandId enrichment via options.brandId
+  assert.equal(extractShopeeFoodRestaurantId('https://shopeefood.vn/now-food/shop/181027?shareChannel=copy_link'), '181027');
+  assert.equal(extractShopeeFoodRestaurantId('https://shopeefood.shopee.vn/now-food/dish/994427/290603726'), '994427');
+  assert.equal(
+    toShopeeFoodUniversalUrl('https://shopeefood.vn/now-food/shop/181027', { brandId: 3360 }),
+    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=3360&restaurantId=181027'
+  );
+  const affWithBrand = buildShopeeFoodAffiliateUrl('https://shopeefood.vn/now-food/shop/181027', {
+    subId: '1f162a51-8baa-404e-b16a-ca4e2d2c4b8d',
+    brandId: 3360,
+  });
+  assert.equal(
+    new URL(affWithBrand).searchParams.get('origin_link'),
+    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=3360&restaurantId=181027'
+  );
+
+  // 2. Shopee MMP uls_click URL with utm_medium=affiliate_food and base64 mmp_sub1
+  const innerReactPath =
+    'reactPath?navigate_url=' +
+    encodeURIComponent('https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=8934&restaurantId=1170300') +
+    '&path=shopee/TRANSFER_PAGE';
+  const mmpUrl = `https://mmp.shopee.vn/mmp/v1/uls_click?brandId=0&restaurantId=1170300&utm_medium=affiliate_food&mmp_sub1=${encodeURIComponent(
+    Buffer.from(innerReactPath, 'utf8').toString('base64')
+  )}`;
+  assert.equal(isShopeeFoodUrl(mmpUrl), true);
+  assert.equal(
+    toShopeeFoodUniversalUrl(mmpUrl),
+    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=8934&restaurantId=1170300'
+  );
+
+  // 3. Double-encoded apprl TRANSFER_PAGE inside deepLinkUrl
+  const apprlEncoded = encodeURIComponent(
+    'rn/@shopee-rn/platform/TRANSFER_PAGE?url=' +
+      encodeURIComponent('https://shopeefood.shopee.vn/now-food/dish/994427/290603726')
+  );
+  const apprlFetcher = async () =>
+    new Response(
+      `<html><script>var CONFIG={httpUrl:"https:\\/\\/apps.apple.com\\/vn\\/app\\/id959841449",deepLinkUrl:"shopeevn:\\/\\/main?apprl=${apprlEncoded}&push=1"};</script></html>`,
+      { status: 200, headers: { 'content-type': 'text/html' } }
+    );
+  const resolvedApprl = await resolveShopeeShortlink('https://spf.shopee.vn/apprl123', { fetcher: apprlFetcher });
+  assert.equal(resolvedApprl, 'https://shopeefood.shopee.vn/now-food/dish/994427/290603726');
+
+  // 4. parseUserIdFromSubId parses Format A ("dh<32hex>----") and REJECTS Format B ("<hex32>-AppS-ios-1480")
+  assert.equal(
+    parseUserIdFromSubId('dh1f162a518baa404eb16aca4e2d2c4b8d----'),
+    '1f162a51-8baa-404e-b16a-ca4e2d2c4b8d'
+  );
+  assert.equal(parseUserIdFromSubId('0123456789abcdef0123456789abcdef-AppS-ios-1480'), null);
+  assert.equal(parseUserIdFromSubId('9876543210987654-AccS-webapp'), null);
+  assert.equal(parseUserIdFromSubId('----'), null);
+
+  // 5. lookupAddLiveTagShopeeFoodStore maps real store.php response
+  const storeRes = await lookupAddLiveTagShopeeFoodStore('181027', {
+    fetcher: async () =>
+      Response.json({
+        status: 'ok',
+        count: 1,
+        data: [
+          {
+            delivery_id: 15918,
+            restaurant_id: 181027,
+            brand_id: 3360,
+            name: 'Ding Tea - Big C Thăng Long',
+            address: '222 Trần Duy Hưng, Hà Nội',
+            url: 'https://shopeefood.vn/ha-noi/ding-tea-big-c-thang-long',
+            logo_mms_img_id: 'vn-11134513-7ra0g-m78vurcq6r4ob9',
+            has_contract: true,
+          },
+        ],
+      }),
+  });
+  assert.equal(storeRes.brandId, 3360);
+  assert.equal(storeRes.name, 'Ding Tea - Big C Thăng Long');
+  assert.equal(storeRes.imageUrl, 'https://down-vn.img.susercontent.com/vn-11134513-7ra0g-m78vurcq6r4ob9');
 });

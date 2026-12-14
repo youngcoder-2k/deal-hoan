@@ -446,3 +446,198 @@ export async function uploadShopeeCsvToDealHoan({
     warnings,
   };
 }
+
+/**
+ * Builds Shopee Affiliate's live `/api/v3/report/list` URL for ShopeeFood (`tenant=2`).
+ * Shopee's web UI (`/report/conversion_report`) and its Export CSV only return `tenant=0`
+ * (marketplace e-commerce), so ShopeeFood orders MUST be queried with `tenant=2`.
+ *
+ * @param {{
+ *   startTimeSec: number;
+ *   endTimeSec: number;
+ *   page?: number;
+ *   pageSize?: number;
+ *   tenant?: number;
+ * }} params
+ */
+export function buildShopeeFoodReportApiUrl({
+  startTimeSec,
+  endTimeSec,
+  page = 1,
+  pageSize = 100,
+  tenant = 2,
+}) {
+  const safePage = Math.max(1, Math.trunc(Number(page) || 1));
+  const safeSize = Math.max(1, Math.min(100, Math.trunc(Number(pageSize) || 100)));
+  const url = new URL("https://affiliate.shopee.vn/api/v3/report/list");
+  url.searchParams.set("version", "1");
+  url.searchParams.set("tenant", String(tenant));
+  url.searchParams.set("purchase_time_s", String(Math.trunc(startTimeSec)));
+  url.searchParams.set("purchase_time_e", String(Math.trunc(endTimeSec)));
+  url.searchParams.set("page_num", String(safePage));
+  url.searchParams.set("page_size", String(safeSize));
+  return url.toString();
+}
+
+/**
+ * Normalizes a raw ShopeeFood JSON string or API response object into a checkout array.
+ * Supports `{ code, data: { list: [...] } }`, `{ list: [...] }`, or `[...]`.
+ *
+ * @param {string | Record<string, unknown> | unknown[]} raw
+ * @returns {unknown[]}
+ */
+export function extractShopeeFoodOrdersFromPayload(raw) {
+  let parsed = raw;
+  if (typeof raw === "string") {
+    const clean = raw.replace(/^\uFEFF/, "").trim();
+    if (!clean) return [];
+    parsed = JSON.parse(clean);
+  }
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === "object") {
+    const obj = /** @type {Record<string, unknown>} */ (parsed);
+    if (obj.data && typeof obj.data === "object" && Array.isArray(/** @type {Record<string, unknown>} */ (obj.data).list)) {
+      return /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (obj.data).list);
+    }
+    if (Array.isArray(obj.list)) return obj.list;
+  }
+  return [];
+}
+
+/**
+ * Uploads ShopeeFood `tenant=2` checkout objects to DealHoàn's `/api/admin/shopee/sync` endpoint
+ * in safe chunks with Bearer CRON_SECRET and transient retry.
+ *
+ * @param {{
+ *   siteUrl: string;
+ *   cronSecret: string;
+ *   list: unknown[];
+ *   source?: string;
+ *   maxChunkItems?: number;
+ *   fetcher?: typeof fetch;
+ * }} params
+ */
+export async function uploadShopeeFoodReportToDealHoan({
+  siteUrl,
+  cronSecret,
+  list,
+  source = "vps_shopee_sync",
+  maxChunkItems = 50,
+  fetcher = fetch,
+}) {
+  const base = String(siteUrl || "").replace(/\/+$/, "");
+  if (!base) throw new Error("Thiếu DEALHOAN_URL.");
+  if (!cronSecret) throw new Error("Thiếu CRON_SECRET.");
+
+  const items = Array.isArray(list) ? list : [];
+  if (items.length === 0) {
+    return {
+      success: true,
+      chunks: 0,
+      importedCount: 0,
+      totalRows: 0,
+      unmatchedCount: 0,
+      failedCount: 0,
+      warnings: [],
+    };
+  }
+
+  const chunkSize = Math.max(1, Math.min(200, Math.trunc(maxChunkItems) || 50));
+  const chunks = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    chunks.push(items.slice(i, i + chunkSize));
+  }
+
+  const endpoint = `${base}/api/admin/shopee/sync`;
+  let totalImported = 0;
+  let totalRows = 0;
+  let totalUnmatched = 0;
+  let totalFailed = 0;
+  const warnings = [];
+
+  for (let i = 0; i < chunks.length; i++) {
+    const isLast = i === chunks.length - 1;
+    const payload = {
+      shopeeFoodReport: { data: { list: chunks[i] } },
+      source,
+      skipConfigUpdate: !isLast,
+      ...(isLast && chunks.length > 1
+        ? {
+            summary: {
+              importedCount: totalImported,
+              totalRows,
+              unmatchedCount: totalUnmatched,
+              failedCount: totalFailed,
+            },
+          }
+        : {}),
+    };
+
+    let lastErr = null;
+    let body = null;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetcher(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${cronSecret}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(90_000),
+        });
+
+        const rawText = await res.text();
+        try {
+          body = JSON.parse(rawText);
+        } catch {
+          throw new Error(`HTTP ${res.status}: Phản hồi không phải JSON (${rawText.slice(0, 180)})`);
+        }
+
+        if (!res.ok || !body?.success) {
+          const msg = body?.error || body?.message || `HTTP ${res.status}`;
+          if (res.status === 401 || res.status === 403 || res.status === 400) {
+            throw Object.assign(new Error(msg), { noRetry: true });
+          }
+          throw new Error(msg);
+        }
+
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (err && typeof err === "object" && "noRetry" in err && err.noRetry) {
+          throw err;
+        }
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, attempt * 2000));
+        }
+      }
+    }
+
+    if (lastErr) {
+      throw new Error(
+        `Upload ShopeeFood chunk ${i + 1}/${chunks.length} thất bại sau 3 lần thử: ${
+          lastErr instanceof Error ? lastErr.message : String(lastErr)
+        }`
+      );
+    }
+
+    totalImported += Number(body?.importedCount || 0);
+    totalRows += Number(body?.totalRows || 0);
+    totalUnmatched += Array.isArray(body?.unmatchedOrders) ? body.unmatchedOrders.length : 0;
+    totalFailed += Array.isArray(body?.failedOrders) ? body.failedOrders.length : 0;
+    if (Array.isArray(body?.warnings)) warnings.push(...body.warnings);
+  }
+
+  return {
+    success: true,
+    chunks: chunks.length,
+    importedCount: totalImported,
+    totalRows,
+    unmatchedCount: totalUnmatched,
+    failedCount: totalFailed,
+    warnings,
+  };
+}

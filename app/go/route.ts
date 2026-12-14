@@ -5,6 +5,8 @@ import {
   isShopeeUrl,
   isShopeeFoodUrl,
   unshortenShopeeFoodUrl,
+  extractShopeeFoodRestaurantId,
+  DEFAULT_SHOPEE_AFFILIATE_ID,
   cleanShopeeUrl,
   isLazadaUrl,
   cleanLazadaUrl,
@@ -15,6 +17,7 @@ import {
 import { generateLazadaAffiliateLink } from "@/lib/deals/lazada-affiliate";
 import { generateRioHubTikTokLink, isRioHubConfigured } from "@/lib/deals/riohub-affiliate";
 import { lookupFastShopeeProduct } from "@/lib/deals/providers/fast-shopee";
+import { lookupAddLiveTagShopeeFoodStore } from "@/lib/deals/providers/addlivetag";
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 
 export const dynamic = "force-dynamic";
@@ -122,12 +125,17 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
-  // 1. ShopeeFood: Unshorten & route directly to ShopeeFood app/web without an_redir 404
+  // 1. ShopeeFood: Unshorten, enrich real brandId if available, and route via official s.shopee.vn/an_redir
   if (isShopeeFoodUrl(targetUrl)) {
     const expanded = await unshortenShopeeFoodUrl(targetUrl).catch(() => targetUrl);
+    const restaurantId = extractShopeeFoodRestaurantId(expanded);
+    const foodStore = restaurantId
+      ? await lookupAddLiveTagShopeeFoodStore(restaurantId, { timeoutMs: 1500 }).catch(() => null)
+      : null;
     const affiliateUrl = buildShopeeFoodAffiliateUrl(expanded, {
-      affiliateId: "17333200656",
+      affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
       subId,
+      brandId: foodStore?.brandId || undefined,
     });
     if (isZalo) {
       return new NextResponse(renderZaloRedirectHtml(affiliateUrl, "ShopeeFood"), {
@@ -161,7 +169,7 @@ export async function GET(request: NextRequest) {
     }
 
     const affiliateUrl = buildShopeeAffiliateUrl(cleanTarget, {
-      affiliateId: "17333200656",
+      affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
       subId,
     });
     if (isZalo) {

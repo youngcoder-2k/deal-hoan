@@ -188,6 +188,22 @@ export function isShopeeFoodUrl(rawUrl: string): boolean {
     ) {
       return true;
     }
+    // Shopee MMP click gateway for ShopeeFood (`mmp.shopee.vn/mmp/v1/uls_click?...&utm_medium=affiliate_food...`)
+    if (host.startsWith("mmp.")) {
+      try {
+        const extracted = extractUrlFromText(rawUrl);
+        const full = extracted.startsWith("http://") || extracted.startsWith("https://") ? extracted : `https://${extracted}`;
+        const u = new URL(full);
+        const utmMedium = (u.searchParams.get("utm_medium") || "").toLowerCase();
+        if (
+          utmMedium === "affiliate_food" ||
+          u.searchParams.has("restaurantId") ||
+          u.searchParams.has("storeId")
+        ) {
+          return true;
+        }
+      } catch {}
+    }
   }
   // Unwrap nested origin_link / url if already wrapped in an_redir or universal gateway
   try {
@@ -273,6 +289,20 @@ function extractEmbeddedShopeeDestination(html: string): string | null {
           }
         } catch {}
       }
+      // Handle double-encoded `shopeevn://main?apprl=rn%2F...TRANSFER_PAGE%3Furl%3Dhttps%253A%252F%252F...`
+      const apprlMatch = deepRaw.match(/[?&]apprl=([^"&'\s]+)/i);
+      if (apprlMatch?.[1]) {
+        try {
+          const apprlDecoded = decodeURIComponent(apprlMatch[1]);
+          const innerUrlMatch = apprlDecoded.match(/[?&](?:url|navigate_url)=([^"&'\s]+)/i);
+          if (innerUrlMatch?.[1]) {
+            const innerDecoded = decodeURIComponent(innerUrlMatch[1]);
+            if (innerDecoded.startsWith("http") && !isShopeeErrorOrGateUrl(innerDecoded) && !isShopeeShortlinkUrl(innerDecoded)) {
+              return innerDecoded;
+            }
+          }
+        } catch {}
+      }
     }
   }
   // 2. Direct ShopeeFood or universal-link/now-food URL embedded in ULS bridge HTML / scripts
@@ -296,7 +326,11 @@ function extractEmbeddedShopeeDestination(html: string): string | null {
       }
     } catch {}
   }
-  // 4. Encoded shopeefood.vn / now-food inside deepLinkUrl (e.g. shopeevn://...now-food%2Fshop%2F123456)
+  // 4. Encoded shopeefood.vn / now-food inside deepLinkUrl (e.g. shopeevn://...now-food%2Fshop%2F123456 or dish/rest/item)
+  const encodedDishPath = html.match(/(?:now-food|shopeefood)(?:%2F|\/)dish(?:%2F|\/)(\d+)(?:%2F|\/)(\d+)/i);
+  if (encodedDishPath) {
+    return `https://shopeefood.shopee.vn/now-food/dish/${encodedDishPath[1]}/${encodedDishPath[2]}`;
+  }
   const encodedFoodPath = html.match(/(?:now-food|shopeefood)(?:%2F|\/)(?:shop|presale-deals-detail)(?:%2F|\/)([0-9A-Za-z_-]+)/i);
   if (encodedFoodPath) {
     const seg = encodedFoodPath[0].replace(/%2F/gi, "/").replace(/^shopeefood\//i, "now-food/");
@@ -388,13 +422,44 @@ export async function unshortenShopeeFoodUrl(
 }
 
 /**
+ * Extracts a numeric ShopeeFood restaurantId from a canonical or share URL when present.
+ */
+export function extractShopeeFoodRestaurantId(rawUrl?: string): string | null {
+  if (!rawUrl || !rawUrl.trim()) return null;
+  try {
+    const extracted = extractUrlFromText(rawUrl);
+    const full = extracted.startsWith("http://") || extracted.startsWith("https://")
+      ? extracted
+      : `https://${extracted}`;
+    const parsed = new URL(full);
+    if (parsed.searchParams.has("origin_link")) {
+      const nested = parsed.searchParams.get("origin_link");
+      if (nested && nested !== rawUrl) {
+        try {
+          return extractShopeeFoodRestaurantId(decodeURIComponent(nested));
+        } catch {
+          return extractShopeeFoodRestaurantId(nested);
+        }
+      }
+    }
+    const qRest = parsed.searchParams.get("restaurantId") || parsed.searchParams.get("restaurant_id");
+    if (qRest && /^\d+$/.test(qRest) && Number(qRest) > 0) return qRest;
+    const mShop = parsed.pathname.match(/\/now-food\/(?:shop|dish)\/(\d+)(?:\/|$)/i);
+    if (mShop?.[1]) return mShop[1];
+  } catch {}
+  return null;
+}
+
+/**
  * Converts any ShopeeFood, Now.vn, or Shopee universal food link into a canonical working link:
  * - `/now-food/*` routes (e.g. `/now-food/presale-deals-detail/:id`, `/now-food/shop/:id`) belong to
- *   `shopee.vn/universal-link/now-food/...` (opening them on `shopeefood.vn/now-food/...` renders a
- *   blank page on web AND cannot be tracked by `s.shopee.vn/an_redir`).
+ *   `shopeefood.shopee.vn/now-food/...` so `s.shopee.vn/an_redir` injects `utm_medium=affiliate_food`.
  * - City/slug web restaurant pages (`shopeefood.vn/<city>/<slug>`) remain on `shopeefood.vn`.
  */
-export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
+export function toShopeeFoodUniversalUrl(
+  rawUrl?: string,
+  options?: { brandId?: string | number | null }
+): string {
   if (!rawUrl || !rawUrl.trim()) return DEFAULT_SHOPEEFOOD_URL;
   try {
     const extracted = extractUrlFromText(rawUrl);
@@ -411,14 +476,52 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
       const nested = parsed.searchParams.get("origin_link");
       if (nested && nested !== extracted) {
         try {
-          return toShopeeFoodUniversalUrl(decodeURIComponent(nested));
+          return toShopeeFoodUniversalUrl(decodeURIComponent(nested), options);
         } catch {
-          return toShopeeFoodUniversalUrl(nested);
+          return toShopeeFoodUniversalUrl(nested, options);
         }
       }
     }
 
     const host = parsed.hostname.toLowerCase();
+
+    // Unwrap Shopee MMP uls_click URLs (`mmp.shopee.vn/mmp/v1/uls_click?...`) to canonical landing-page
+    if (host.startsWith("mmp.") && matchesDomain(host, "shopee.vn")) {
+      const mmpSub1 = parsed.searchParams.get("mmp_sub1");
+      if (mmpSub1) {
+        try {
+          const decoded = Buffer.from(mmpSub1, "base64").toString("utf8");
+          const navMatch = decoded.match(/[?&](?:navigate_url|url)=([^&\s]+)/i);
+          if (navMatch?.[1]) {
+            const inner = decodeURIComponent(navMatch[1]);
+            if (inner.startsWith("http")) {
+              return toShopeeFoodUniversalUrl(inner, options);
+            }
+          }
+        } catch {}
+      }
+      const restId = parsed.searchParams.get("restaurantId");
+      const storeId = parsed.searchParams.get("storeId");
+      const merchantId = parsed.searchParams.get("merchantId");
+      const brandIdParam = parsed.searchParams.get("brandId");
+      const effectiveBrandId =
+        options?.brandId !== undefined && options?.brandId !== null && String(options.brandId).trim() !== ""
+          ? String(options.brandId).trim()
+          : (brandIdParam && /^\d+$/.test(brandIdParam) ? brandIdParam : "0");
+      if (restId && /^\d+$/.test(restId)) {
+        const lp = new URLSearchParams();
+        lp.set("brandId", effectiveBrandId);
+        lp.set("restaurantId", restId);
+        return `https://shopeefood.shopee.vn/now-food/affiliate/landing-page?${lp.toString()}`;
+      }
+      if (storeId && /^\d+$/.test(storeId)) {
+        const lp = new URLSearchParams();
+        lp.set("brandId", effectiveBrandId);
+        if (merchantId && /^\d+$/.test(merchantId)) lp.set("merchantId", merchantId);
+        lp.set("storeId", storeId);
+        return `https://shopeefood.shopee.vn/now-food/affiliate/landing-page?${lp.toString()}`;
+      }
+    }
 
     // Never mangle an unexpanded shortlink host (e.g. spf.shopee.vn/<code>) onto another host
     if (host === "spf.shopee.vn" || host === "s.shopee.vn" || host === "vn.shp.ee" || matchesDomain(host, "shp.ee") || matchesDomain(host, "shope.ee")) {
@@ -441,6 +544,16 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
       ) {
         cleanSearch.set(key, val);
       }
+    }
+    const explicitBrandId =
+      options?.brandId !== undefined &&
+      options?.brandId !== null &&
+      /^\d+$/.test(String(options.brandId).trim()) &&
+      Number(options.brandId) > 0
+        ? String(options.brandId).trim()
+        : null;
+    if (explicitBrandId && (!cleanSearch.get("brandId") || cleanSearch.get("brandId") === "0")) {
+      cleanSearch.set("brandId", explicitBrandId);
     }
     const searchStr = cleanSearch.toString();
 
@@ -474,7 +587,7 @@ export function toShopeeFoodUniversalUrl(rawUrl?: string): string {
       if (shopMatch || dishMatch) {
         const restaurantId = (shopMatch?.[1] || dishMatch?.[1])!;
         const dishItemId = dishMatch?.[2];
-        const brandId = cleanSearch.get("brandId") || "0";
+        const brandId = explicitBrandId || cleanSearch.get("brandId") || "0";
         const itemId = dishItemId || cleanSearch.get("itemId") || "";
         const landingParams = new URLSearchParams();
         landingParams.set("brandId", brandId);
@@ -532,9 +645,10 @@ export function buildShopeeFoodAffiliateUrl(
   options?: {
     affiliateId?: string;
     subId?: string;
+    brandId?: string | number | null;
   }
 ): string {
-  const targetUrl = toShopeeFoodUniversalUrl(rawUrl);
+  const targetUrl = toShopeeFoodUniversalUrl(rawUrl, { brandId: options?.brandId });
   const affiliateId = options?.affiliateId || DEFAULT_SHOPEE_AFFILIATE_ID;
   const subId = options?.subId ? toShopeeSubId(options.subId) : "";
 
@@ -920,15 +1034,25 @@ export function parseUserIdFromSubId(subId?: string | null): string | null {
   if (!subId) return null;
   const clean = subId.trim();
   if (!clean || clean === "dealhoan" || clean === "calc") return null;
+  // Shopee in-app share links emit `<16-17 digits or 32 hex>-AppS-<platform>-<build>` or `-AccS-...`.
+  // That leading ID is a Shopee share token, NEVER a DealHoàn customer userId.
+  if (/-(?:AppS|AccS)(?:-|$)/i.test(clean)) return null;
   const uuid = clean.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
   if (uuid) return uuid[0].toLowerCase();
-  const first = clean.split("-")[0];
-  const match = first.match(/^(?:dh|u_?)?([0-9a-f]{8,32})$/i);
-  if (!match) return null;
-  const hex = match[1].toLowerCase();
-  if (hex.length === 32) {
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  // Shopee joins up to 5 sub_ids with "-" (e.g. "dh1f162a518baa404eb16aca4e2d2c4b8d----" or "-dh...").
+  // Inspect all non-empty segments so DealHoàn user IDs in sub_id1..5 are matched reliably.
+  const segments = clean.split("-").map((s) => s.trim()).filter(Boolean);
+  for (const seg of segments) {
+    const match = seg.match(/^(?:dh|u_?)?([0-9a-f]{8,32})$/i);
+    if (!match) continue;
+    const hex = match[1].toLowerCase();
+    // Require explicit dh/u_ prefix for non-first segments so numeric Shopee tags never false-match
+    if (seg !== segments[0] && !/^(?:dh|u_?)/i.test(seg)) continue;
+    if (hex.length === 32) {
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+    return hex;
   }
-  return hex;
+  return null;
 }
 
