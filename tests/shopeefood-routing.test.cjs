@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const loadTs = require('./helpers/load-ts.cjs');
 
-test('ShopeeFood universal URL maps /now-food/ to shopeefood.shopee.vn and wraps via s.shopee.vn/an_redir', () => {
+test('ShopeeFood universal URL normalizes to shopeefood.vn and attaches App ShopeeFood affiliate_food params', () => {
   const load = loadTs({});
   const {
     toShopeeFoodUniversalUrl,
@@ -12,88 +12,111 @@ test('ShopeeFood universal URL maps /now-food/ to shopeefood.shopee.vn and wraps
     isShopeeShortlinkUrl,
   } = load('lib/deals/affiliate.ts');
 
-  // 1. Presale deals detail URL maps to shopeefood.shopee.vn/now-food/... (triggers utm_medium=affiliate_food)
+  // 1. Presale deals detail URL maps to shopeefood.vn/now-food/... (App ShopeeFood Universal Link)
   const rawDeal = 'https://shopeefood.vn/now-food/presale-deals-detail/3304425207541760?brandId=8934&merchantId=0&restaurantId=1170300&shareChannel=copy_link&stm_medium=referral&uls_trackid=57252ls500jv';
   const cleanDeal = toShopeeFoodUniversalUrl(rawDeal);
-  assert.ok(cleanDeal.startsWith('https://shopeefood.shopee.vn/now-food/presale-deals-detail/3304425207541760'), 'Must map /now-food/presale-deals-detail to shopeefood.shopee.vn');
+  assert.ok(cleanDeal.startsWith('https://shopeefood.vn/now-food/presale-deals-detail/3304425207541760'), 'Must keep /now-food/presale-deals-detail on shopeefood.vn');
   assert.ok(cleanDeal.includes('restaurantId=1170300'), 'Must preserve restaurantId');
   assert.ok(cleanDeal.includes('brandId=8934'), 'Must preserve brandId');
   assert.ok(!cleanDeal.includes('shareChannel'), 'Must strip shareChannel tracking junk');
   assert.ok(!cleanDeal.includes('uls_trackid'), 'Must strip uls_trackid tracking junk');
   assert.equal(isTrackableShopeeFoodUrl(cleanDeal), true);
-  assert.equal(isShopeeShortlinkUrl(cleanDeal), false, 'Canonical shopeefood.shopee.vn URL must not be treated as shortlink');
+  assert.equal(isShopeeShortlinkUrl(cleanDeal), false, 'Canonical shopeefood.vn URL must not be treated as shortlink');
 
-  // 2. Official ShopeeFood affiliate landing-page URL strips old affiliate params and keeps itemId/restaurantId
+  // 2. Official ShopeeFood affiliate landing-page URL strips old affiliate params and moves onto shopeefood.vn
   const officialLanding = 'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&itemId=15543617&mmp_pid=an_old&restaurantId=1000012429&utm_medium=affiliate_food&utm_content=ShopeeFood';
   const cleanLanding = toShopeeFoodUniversalUrl(officialLanding);
-  assert.equal(cleanLanding, 'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&itemId=15543617&restaurantId=1000012429');
+  assert.equal(cleanLanding, 'https://shopeefood.vn/now-food/affiliate/landing-page?brandId=0&itemId=15543617&restaurantId=1000012429');
   assert.equal(isTrackableShopeeFoodUrl(cleanLanding), true);
 
-  // 3. Shopee/ShopeeFood /now-food/shop/:id maps to official affiliate landing-page
-  //    (shopeefood.shopee.vn/now-food/shop/:id fails TRANSFER_PAGE and loops to shopeefood.vn/welcome)
+  // 3. Shopee/ShopeeFood /now-food/shop/:id stays canonical /now-food/shop/:id on shopeefood.vn (native App ShopeeFood route)
   const shopeeShop = 'https://shopee.vn/universal-link/now-food/shop/1170300';
   const cleanShop = toShopeeFoodUniversalUrl(shopeeShop);
   assert.equal(
     cleanShop,
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=1170300',
-    'Must map /now-food/shop/:id to shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=:id'
+    'https://shopeefood.vn/now-food/shop/1170300',
+    'Must map /universal-link/now-food/shop/:id to https://shopeefood.vn/now-food/shop/:id'
   );
 
-  // 3b. Dish share URL maps to official affiliate landing-page with itemId + restaurantId
+  // 3b. Dish share URL stays canonical /now-food/dish/:restaurantId/:itemId on shopeefood.vn
   const dishUrl = 'https://shopeefood.shopee.vn/now-food/dish/994427/290603726?restaurantId=994427&shareChannel=copy_link';
   assert.equal(
     toShopeeFoodUniversalUrl(dishUrl),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&itemId=290603726&restaurantId=994427',
-    'Must map /now-food/dish/:restaurantId/:itemId to official affiliate landing-page'
+    'https://shopeefood.vn/now-food/dish/994427/290603726',
+    'Must preserve /now-food/dish/:restaurantId/:itemId on shopeefood.vn'
   );
 
-  // 3c. Collection detail page stays intact on shopeefood.shopee.vn
+  // 3c. Collection detail page stays intact on shopeefood.vn
   const collectionUrl = 'https://shopeefood.shopee.vn/now-food/collection-detail-page/24198?utm_medium=affiliate_food';
   assert.equal(
     toShopeeFoodUniversalUrl(collectionUrl),
-    'https://shopeefood.shopee.vn/now-food/collection-detail-page/24198',
-    'Must preserve /now-food/collection-detail-page/:id'
+    'https://shopeefood.vn/now-food/collection-detail-page/24198',
+    'Must preserve /now-food/collection-detail-page/:id on shopeefood.vn'
   );
 
-  // 3d. parseSlugFromUrl must not render "Landing Page" for affiliate/landing-page URLs
-  const { parseSlugFromUrl } = load('lib/deals/resolve.ts');
+  // 3d. Group-order invite token decodes shopId directly to canonical shop URL
+  const inviteToken = Buffer.from(JSON.stringify({ shopId: 181027, group: 'test' }), 'utf8').toString('base64url');
+  const inviteUrl = `https://shopeefood.vn/group-order/invite?token=${inviteToken}`;
   assert.equal(
-    parseSlugFromUrl(cleanShop),
-    'Quán ăn ShopeeFood #1170300',
-    'parseSlugFromUrl must extract restaurantId from affiliate/landing-page'
+    toShopeeFoodUniversalUrl(inviteUrl),
+    'https://shopeefood.vn/now-food/shop/181027',
+    'Must decode group-order invite shopId into /now-food/shop/:id'
   );
 
-  // 4. City restaurant path stays on shopeefood.vn (web route) and is flagged non-trackable
+  // 3e. parseSlugFromUrl extracts clean fallback title for shop and landing-page URLs
+  const { parseSlugFromUrl } = load('lib/deals/resolve.ts');
+  assert.equal(parseSlugFromUrl(cleanShop), 'Quán ăn ShopeeFood #1170300');
+  assert.equal(
+    parseSlugFromUrl('https://shopeefood.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=1170300'),
+    'Quán ăn ShopeeFood #1170300'
+  );
+
+  // 4. City restaurant path stays on shopeefood.vn and is now directly trackable in App ShopeeFood!
   const cityPath = 'https://shopeefood.vn/ho-chi-minh/tra-sua-mixue-nguyen-trai?fbclid=xyz';
   const cleanCity = toShopeeFoodUniversalUrl(cityPath);
   assert.equal(cleanCity, 'https://shopeefood.vn/ho-chi-minh/tra-sua-mixue-nguyen-trai', 'Must preserve city restaurant path');
-  assert.equal(isTrackableShopeeFoodUrl(cleanCity), false, 'Raw web shopeefood.vn/<city>/<slug> is not trackable via an_redir');
+  assert.equal(isTrackableShopeeFoodUrl(cleanCity), true, 'shopeefood.vn/<city>/<slug> opens App ShopeeFood via AASA/assetlinks');
+  const cityAff = buildShopeeFoodAffiliateUrl(cityPath, { subId: '12345', affiliateId: '17333200656' });
+  const parsedCityAff = new URL(cityAff);
+  assert.equal(parsedCityAff.origin + parsedCityAff.pathname, 'https://shopeefood.vn/ho-chi-minh/tra-sua-mixue-nguyen-trai');
+  assert.equal(parsedCityAff.searchParams.get('utm_source'), 'an_17333200656');
+  assert.equal(parsedCityAff.searchParams.get('mmp_pid'), 'an_17333200656');
+  assert.equal(parsedCityAff.searchParams.get('utm_medium'), 'affiliate_food');
+  assert.equal(parsedCityAff.searchParams.get('utm_campaign'), '-');
+  assert.equal(parsedCityAff.searchParams.get('utm_content'), 'dh12345');
 
-  // 5. Affiliate URL wraps shopeefood.shopee.vn/now-food/... via official s.shopee.vn/an_redir with sub_id + affiliate_id
-  //    (s.shopee.vn keeps utm_medium=affiliate_food AND invokes shopeevn://reactPath with top-level tracking params)
+  // 4b. Unexpanded shortlinks (/u/, /share/, spf.shopee.vn/...) must NOT be treated as trackable
+  assert.equal(isTrackableShopeeFoodUrl('https://shopeefood.vn/u/grSjbzk'), false);
+  assert.equal(isTrackableShopeeFoodUrl('https://shopeefood.vn/share/abc123'), false);
+  assert.equal(isTrackableShopeeFoodUrl('https://spf.shopee.vn/broken123'), false);
+
+  // 5. Affiliate URL builds direct shopeefood.vn App ShopeeFood link with official affiliate_food params
+  //    (NEVER s.shopee.vn/an_redir which hijacks mobile users into App Shopee where food orders record 0đ)
   const affiliateUrl = buildShopeeFoodAffiliateUrl(rawDeal, { subId: '12345', affiliateId: '17333200656' });
   const parsedAff = new URL(affiliateUrl);
-  assert.equal(parsedAff.origin + parsedAff.pathname, 'https://s.shopee.vn/an_redir');
-  assert.equal(parsedAff.searchParams.get('sub_id'), 'dh12345');
-  assert.equal(parsedAff.searchParams.get('affiliate_id'), '17333200656');
-  assert.equal(isShopeeShortlinkUrl(affiliateUrl), false, 's.shopee.vn/an_redir must not be treated as shortlink');
-  const originLink = parsedAff.searchParams.get('origin_link') || '';
-  assert.ok(originLink.startsWith('https://shopeefood.shopee.vn/now-food/presale-deals-detail/3304425207541760'));
-  assert.ok(originLink.includes('restaurantId=1170300'));
+  assert.equal(parsedAff.origin + parsedAff.pathname, 'https://shopeefood.vn/now-food/presale-deals-detail/3304425207541760');
+  assert.equal(parsedAff.searchParams.get('mmp_pid'), 'an_17333200656');
+  assert.equal(parsedAff.searchParams.get('utm_source'), 'an_17333200656');
+  assert.equal(parsedAff.searchParams.get('utm_medium'), 'affiliate_food');
+  assert.equal(parsedAff.searchParams.get('utm_campaign'), '-');
+  assert.equal(parsedAff.searchParams.get('utm_content'), 'dh12345');
+  assert.equal(parsedAff.searchParams.get('restaurantId'), '1170300');
+  assert.equal(isShopeeShortlinkUrl(affiliateUrl), false);
 
-  // Re-wrapping an already-wrapped an_redir URL (including legacy spf.shopee.vn/an_redir) must not double-wrap
+  // Re-wrapping an already-built shopeefood.vn affiliate URL or legacy an_redir must cleanly update utm_content
   const rewrapped = buildShopeeFoodAffiliateUrl(affiliateUrl, { subId: '99999', affiliateId: '17333200656' });
   const parsedRewrapped = new URL(rewrapped);
-  assert.equal(parsedRewrapped.origin + parsedRewrapped.pathname, 'https://s.shopee.vn/an_redir');
-  assert.equal(parsedRewrapped.searchParams.get('sub_id'), 'dh99999');
-  assert.equal(parsedRewrapped.searchParams.get('origin_link'), originLink);
+  assert.equal(parsedRewrapped.origin + parsedRewrapped.pathname, 'https://shopeefood.vn/now-food/presale-deals-detail/3304425207541760');
+  assert.equal(parsedRewrapped.searchParams.get('utm_content'), 'dh99999');
+  assert.equal(parsedRewrapped.searchParams.get('utm_source'), 'an_17333200656');
+  assert.equal(parsedRewrapped.searchParams.get('utm_medium'), 'affiliate_food');
 
-  const legacySpfWrapped = affiliateUrl.replace('https://s.shopee.vn/an_redir', 'https://spf.shopee.vn/an_redir');
+  const legacySpfWrapped = `https://spf.shopee.vn/an_redir?origin_link=${encodeURIComponent(rawDeal)}&affiliate_id=17333200656&sub_id=old`;
   const upgraded = buildShopeeFoodAffiliateUrl(legacySpfWrapped, { subId: '99999', affiliateId: '17333200656' });
   assert.equal(upgraded, rewrapped);
 });
 
-test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affiliate restaurants', () => {
+test('CashbackReceipt renders ShopeeFood with native Universal Link and App ShopeeFood warning', () => {
   const react = require('react');
   const reactStub = { ...react, useState: (init) => [typeof init === 'function' ? init() : init, () => {}] };
   const iconStub = (props) => ({ type: 'icon', props });
@@ -132,7 +155,7 @@ test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affilia
     cashback: 0,
     cashbackRate: 7.0,
     platform: 'ShopeeFood',
-    trackedLink: 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopeefood.shopee.vn%2Fnow-food%2Fshop%2F1170300&affiliate_id=17333200656&sub_id=dh123',
+    trackedLink: 'https://shopeefood.vn/now-food/shop/1170300?mmp_pid=an_17333200656&utm_source=an_17333200656&utm_medium=affiliate_food&utm_campaign=-&utm_content=dh123',
   };
 
   const vnode = CashbackReceipt({
@@ -145,20 +168,25 @@ test('CashbackReceipt renders ShopeeFood as up-to rate for participating Affilia
     isLoggedIn: true,
   });
 
-  // Verify button says "Đặt món ngay"
+  // Verify button says "Đặt món ngay" and does NOT preventDefault on mobile for ShopeeFood Universal Links
   const buyBtn = vnode.props.children.find(
     (c) => c && c.props && (c.props.className?.includes('buyButton') || (Array.isArray(c.props.children) && c.props.children.some((x) => typeof x === 'string' && x.includes('Đặt món ngay'))))
   );
   assert.ok(buyBtn, 'ShopeeFood buy button must exist');
   assert.ok(buyBtn.props.children.includes('Đặt món ngay'), 'Button text must be "Đặt món ngay"');
-  assert.equal(buyBtn.props.href, foodProduct.trackedLink, 'Must point to canonical ShopeeFood restaurant tracked link');
+  assert.equal(buyBtn.props.href, foodProduct.trackedLink, 'Must point to canonical shopeefood.vn Universal Link');
 
-  // Verify receipt string does not contain flat fake 4.000 or 65.000
+  let prevented = false;
+  buyBtn.props.onClick({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, false, 'ShopeeFood click must NOT preventDefault so mobile OS Universal Links launch App ShopeeFood');
+
+  // Verify receipt string does not contain flat fake 4.000 or 65.000 and shows clear App ShopeeFood notice
   const jsonStr = JSON.stringify(vnode);
   assert.ok(!jsonStr.includes('4.000'), 'ShopeeFood card must not contain hardcoded 4.000đ');
   assert.ok(!jsonStr.includes('65.000'), 'ShopeeFood card must not contain hardcoded 65.000đ');
   assert.ok(jsonStr.includes('Hoàn đến 7%'), 'ShopeeFood card must honestly display Hoàn đến 7%');
   assert.ok(jsonStr.includes('Tùy quán tham gia ShopeeFood Affiliate'), 'ShopeeFood card must clarify affiliate restaurant condition');
+  assert.ok(jsonStr.includes('Chỉ hoàn tiền khi đặt trong app ShopeeFood'), 'ShopeeFood card must warn users to order inside standalone App ShopeeFood');
   assert.ok(jsonStr.includes('Đơn đặt món ShopeeFood'), 'ShopeeFood card must describe price as restaurant order');
 });
 
@@ -211,12 +239,12 @@ test('ShopeeFood shortlinks (vn.shp.ee, s.shopee.vn, spf.shopee.vn, shopeefood.v
   assert.equal(resolvedFood, 'https://shopee.vn/universal-link/now-food/shop/1170300?utm_source=share');
   assert.equal(isShopeeFoodUrl(resolvedFood), true);
 
-  // 3. spf.shopee.vn redirecting to error_page keeps original spf.shopee.vn host (never shopeefood.vn/error_page or shopeefood.vn/broken123)
+  // 3. spf.shopee.vn redirecting to error_page keeps original spf.shopee.vn host (never shopeefood.vn/error_page)
   const resolvedBroken = await resolveShopeeShortlink('https://spf.shopee.vn/broken123', { fetcher: mockFetcher });
   assert.equal(resolvedBroken, 'https://spf.shopee.vn/broken123');
   const universalSpf = toShopeeFoodUniversalUrl(resolvedBroken);
   assert.equal(universalSpf, 'https://spf.shopee.vn/broken123');
-  assert.equal(toShopeeFoodUniversalUrl('https://shopeefood.vn/error_page'), 'https://shopeefood.shopee.vn/now-food');
+  assert.equal(toShopeeFoodUniversalUrl('https://shopeefood.vn/error_page'), 'https://shopeefood.vn/now-food');
 
   // 4. s.shopee.vn returning ULS HTML bridge page extracts embedded shopeefood.vn destination
   const resolvedUls = await resolveShopeeShortlink('https://s.shopee.vn/ulsfood', { fetcher: mockFetcher });
@@ -232,28 +260,27 @@ test('ShopeeFood shortlinks (vn.shp.ee, s.shopee.vn, spf.shopee.vn, shopeefood.v
   const resolvedMobileShort = await resolveShopeeShortlink('https://shopeefood.vn/u/grSjbzk', { fetcher: mobileShortFetcher });
   assert.equal(resolvedMobileShort, 'https://shopeefood.vn/now-food/shop/181027?shareChannel=copy_link');
 
-  // 5. buildShopeeFoodAffiliateUrl maps /now-food/shop/998877 to affiliate/landing-page and wraps through s.shopee.vn/an_redir
+  // 5. buildShopeeFoodAffiliateUrl keeps canonical shopeefood.vn/now-food/shop/998877 with affiliate_food params
   const aff = buildShopeeFoodAffiliateUrl(resolvedUls, { subId: '1f162a51-8baa-404e-b16a-ca4e2d2c4b8d' });
-  assert.ok(aff.startsWith('https://s.shopee.vn/an_redir?'));
-  assert.equal(
-    new URL(aff).searchParams.get('origin_link'),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=998877'
-  );
-  assert.ok(aff.includes('affiliate_id=17333200656'));
-  assert.ok(aff.includes('sub_id=dh1f162a518baa404eb16aca4e2d2c4b8d'));
+  const parsedAff = new URL(aff);
+  assert.equal(parsedAff.origin + parsedAff.pathname, 'https://shopeefood.vn/now-food/shop/998877');
+  assert.equal(parsedAff.searchParams.get('mmp_pid'), 'an_17333200656');
+  assert.equal(parsedAff.searchParams.get('utm_source'), 'an_17333200656');
+  assert.equal(parsedAff.searchParams.get('utm_medium'), 'affiliate_food');
+  assert.equal(parsedAff.searchParams.get('utm_campaign'), '-');
+  assert.equal(parsedAff.searchParams.get('utm_content'), 'dh1f162a518baa404eb16aca4e2d2c4b8d');
   assert.equal(isShopeeFoodUrl(aff), true);
 
-  // Legacy broken an_redir wrapping shopeefood.shopee.vn/now-food/shop/:id auto-upgrades when rebuilt
+  // Legacy broken s.shopee.vn/an_redir wrapping shopeefood.shopee.vn/now-food/shop/:id auto-upgrades to direct shopeefood.vn link
   const legacyBroken = 'https://s.shopee.vn/an_redir?origin_link=https%3A%2F%2Fshopeefood.shopee.vn%2Fnow-food%2Fshop%2F1285682&affiliate_id=17333200656&sub_id=old';
   const upgradedShop = buildShopeeFoodAffiliateUrl(legacyBroken, { subId: 'new123' });
-  assert.equal(
-    new URL(upgradedShop).searchParams.get('origin_link'),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=1285682'
-  );
-  assert.equal(new URL(upgradedShop).searchParams.get('sub_id'), 'dhnew123');
+  const parsedUpgraded = new URL(upgradedShop);
+  assert.equal(parsedUpgraded.origin + parsedUpgraded.pathname, 'https://shopeefood.vn/now-food/shop/1285682');
+  assert.equal(parsedUpgraded.searchParams.get('utm_content'), 'dhnew123');
+  assert.equal(parsedUpgraded.searchParams.get('utm_medium'), 'affiliate_food');
 });
 
-test('ShopeeFood enriches real brandId, unwraps MMP/apprl links, and rejects AppS/AccS share tokens in sub_id', async () => {
+test('ShopeeFood extracts restaurantId, unwraps MMP/apprl links, and rejects AppS/AccS share tokens in sub_id', async () => {
   const load = loadTs({});
   const {
     isShopeeFoodUrl,
@@ -265,21 +292,24 @@ test('ShopeeFood enriches real brandId, unwraps MMP/apprl links, and rejects App
   } = load('lib/deals/affiliate.ts');
   const { lookupAddLiveTagShopeeFoodStore } = load('lib/deals/providers/addlivetag.ts');
 
-  // 1. Real brandId enrichment via options.brandId
+  // 1. Restaurant ID extraction from shop, dish, landing-page, and group-order invite
   assert.equal(extractShopeeFoodRestaurantId('https://shopeefood.vn/now-food/shop/181027?shareChannel=copy_link'), '181027');
   assert.equal(extractShopeeFoodRestaurantId('https://shopeefood.shopee.vn/now-food/dish/994427/290603726'), '994427');
+  const inviteTok = Buffer.from(JSON.stringify({ shopId: 556677 }), 'utf8').toString('base64');
+  assert.equal(extractShopeeFoodRestaurantId(`https://shopeefood.vn/group-order/invite?token=${encodeURIComponent(inviteTok)}`), '556677');
+
+  // Landing-page preserves real brandId enrichment when brandId=0
   assert.equal(
-    toShopeeFoodUniversalUrl('https://shopeefood.vn/now-food/shop/181027', { brandId: 3360 }),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=3360&restaurantId=181027'
+    toShopeeFoodUniversalUrl('https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=0&restaurantId=181027', { brandId: 3360 }),
+    'https://shopeefood.vn/now-food/affiliate/landing-page?brandId=3360&restaurantId=181027'
   );
-  const affWithBrand = buildShopeeFoodAffiliateUrl('https://shopeefood.vn/now-food/shop/181027', {
+  const affShop = buildShopeeFoodAffiliateUrl('https://shopeefood.vn/now-food/shop/181027', {
     subId: '1f162a51-8baa-404e-b16a-ca4e2d2c4b8d',
     brandId: 3360,
   });
-  assert.equal(
-    new URL(affWithBrand).searchParams.get('origin_link'),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=3360&restaurantId=181027'
-  );
+  const parsedAffShop = new URL(affShop);
+  assert.equal(parsedAffShop.origin + parsedAffShop.pathname, 'https://shopeefood.vn/now-food/shop/181027');
+  assert.equal(parsedAffShop.searchParams.get('utm_content'), 'dh1f162a518baa404eb16aca4e2d2c4b8d');
 
   // 2. Shopee MMP uls_click URL with utm_medium=affiliate_food and base64 mmp_sub1
   const innerReactPath =
@@ -292,7 +322,7 @@ test('ShopeeFood enriches real brandId, unwraps MMP/apprl links, and rejects App
   assert.equal(isShopeeFoodUrl(mmpUrl), true);
   assert.equal(
     toShopeeFoodUniversalUrl(mmpUrl),
-    'https://shopeefood.shopee.vn/now-food/affiliate/landing-page?brandId=8934&restaurantId=1170300'
+    'https://shopeefood.vn/now-food/affiliate/landing-page?brandId=8934&restaurantId=1170300'
   );
 
   // 3. Double-encoded apprl TRANSFER_PAGE inside deepLinkUrl
@@ -307,6 +337,7 @@ test('ShopeeFood enriches real brandId, unwraps MMP/apprl links, and rejects App
     );
   const resolvedApprl = await resolveShopeeShortlink('https://spf.shopee.vn/apprl123', { fetcher: apprlFetcher });
   assert.equal(resolvedApprl, 'https://shopeefood.shopee.vn/now-food/dish/994427/290603726');
+  assert.equal(toShopeeFoodUniversalUrl(resolvedApprl), 'https://shopeefood.vn/now-food/dish/994427/290603726');
 
   // 4. parseUserIdFromSubId parses Format A ("dh<32hex>----") and REJECTS Format B ("<hex32>-AppS-ios-1480")
   assert.equal(

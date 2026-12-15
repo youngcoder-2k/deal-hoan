@@ -663,14 +663,14 @@ export async function POST(request: NextRequest) {
 
     // A short-link slug is not a product identity. Never fabricate a receipt
     // from category defaults when product providers cannot resolve the link.
-    // Note: ShopeeFood requires an app-shared /now-food/ URL so s.shopee.vn/an_redir injects utm_medium=affiliate_food.
+    // Note: ShopeeFood requires a resolved shopeefood.vn URL so Universal Links open App ShopeeFood directly.
     const providerProduct = hoanNgayProduct || atProduct;
     if (isCurrentShopeeFood) {
       if (!isTrackableShopeeFoodUrl(canonicalUrl)) {
         return NextResponse.json({
           error: "shopeefood_app_link_required",
           message:
-            "Link web shopeefood.vn chưa ghi nhận được hoàn tiền. Hãy mở quán trong app Shopee / ShopeeFood → bấm Chia sẻ → Sao chép liên kết (dạng shopeefood.vn/u/... hoặc spf.shopee.vn/...) rồi dán lại nhé.",
+            "Chưa giải mã được link quán ShopeeFood này. Hãy mở quán trong app ShopeeFood → bấm Chia sẻ → Sao chép liên kết rồi dán lại nhé.",
         }, { status: 422 });
       }
     } else {

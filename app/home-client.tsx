@@ -739,6 +739,14 @@ export default function HomeClient({
           setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: updated } : null));
         }
       } catch {}
+    } else if (isShopeeFoodUrl(trackedLink)) {
+      try {
+        const updated = buildShopeeFoodAffiliateUrl(trackedLink, { subId: userSubId });
+        if (updated !== trackedLink) {
+          setTrackedLink(updated);
+          setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: updated } : null));
+        }
+      } catch {}
     } else if (trackedLink.includes("s.lazada.vn/") || trackedLink.includes("c.lazada.vn/")) {
       try {
         const u = new URL(trackedLink);

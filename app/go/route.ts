@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
-  // 1. ShopeeFood: Unshorten, enrich real brandId if available, and route via official s.shopee.vn/an_redir
+  // 1. ShopeeFood: Unshorten, enrich real brandId if available, and build direct shopeefood.vn App ShopeeFood Universal Link
   if (isShopeeFoodUrl(targetUrl)) {
     const expanded = await unshortenShopeeFoodUrl(targetUrl).catch(() => targetUrl);
     const restaurantId = extractShopeeFoodRestaurantId(expanded);

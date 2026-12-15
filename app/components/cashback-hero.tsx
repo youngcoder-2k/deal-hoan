@@ -274,10 +274,14 @@ export function CashbackReceipt({
                 rel="noopener noreferrer nofollow"
                 title={targetUrl}
                 onClick={(event) => {
-                  const isMobile = typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-                  if (isMobile) {
-                    event.preventDefault();
-                    window.location.href = targetUrl;
+                  // ShopeeFood Universal Links (shopeefood.vn) MUST keep native <a> navigation on mobile
+                  // so iOS AASA & Android App Links launch the standalone ShopeeFood app directly.
+                  if (!isFood) {
+                    const isMobile = typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+                    if (isMobile) {
+                      event.preventDefault();
+                      window.location.href = targetUrl;
+                    }
                   }
                 }}
               >
@@ -322,10 +326,14 @@ export function CashbackReceipt({
               event.preventDefault();
               return;
             }
-            const isMobile = typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
-            if (isMobile) {
-              event.preventDefault();
-              window.location.href = targetUrl;
+            // ShopeeFood Universal Links (shopeefood.vn) MUST keep native <a> navigation on mobile
+            // so iOS AASA & Android App Links launch the standalone ShopeeFood app directly.
+            if (!isFood) {
+              const isMobile = typeof navigator !== "undefined" && /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+              if (isMobile) {
+                event.preventDefault();
+                window.location.href = targetUrl;
+              }
             }
           }}
         >
@@ -347,6 +355,14 @@ export function CashbackReceipt({
           <ShoppingCartIcon size={22} weight="duotone" aria-hidden="true" />
           Đăng nhập để MUA NGAY
         </button>
+      )}
+      {isFood && (
+        <div className={styles.foodAppNotice} role="note">
+          <strong>Lưu ý: Chỉ hoàn tiền khi đặt trong app ShopeeFood</strong>
+          <p>
+            Đặt qua mục ShopeeFood trong app <strong>Shopee</strong> sẽ <strong>không</strong> được ghi nhận. Nếu chưa cài app ShopeeFood, hãy tải về trước rồi quay lại bấm <strong>Đặt món ngay</strong>.
+          </p>
+        </div>
       )}
       <div className={styles.receiptFooter}>
         <span>{isFood ? "Ghi nhận 24–48 giờ · áp dụng quán có Affiliate · " : "Ghi nhận trong 24 giờ · "}<a href="#how">điều kiện</a></span>
