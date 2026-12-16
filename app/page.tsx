@@ -16,7 +16,7 @@ const homeFaqJsonLd = {
       name: "Tiền hoàn của DealHoàn đến từ đâu?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "DealHoàn lấy từ phần tiền hoa hồng tiếp thị liên kết (Affiliate) của Shopee, ShopeeFood, Lazada và TikTok Shop. Chúng tôi chia lại phần lớn cho bạn và chỉ giữ một phần nhỏ để duy trì website.",
+        text: "DealHoàn lấy từ phần tiền hoa hồng tiếp thị liên kết (Affiliate) của Shopee, Lazada và TikTok Shop. Chúng tôi chia lại phần lớn cho bạn và chỉ giữ một phần nhỏ để duy trì website.",
       },
     },
     {

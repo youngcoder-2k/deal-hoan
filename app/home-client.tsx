@@ -592,7 +592,7 @@ export default function HomeClient({
       showTopToast({
         type: "warning",
         title: "Chưa có đường link",
-        message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
+        message: "Hãy dán link Shopee, Lazada hoặc TikTok Shop.",
       });
       setTimeout(() => {
         (document.activeElement as HTMLElement | null)?.blur();
@@ -611,7 +611,7 @@ export default function HomeClient({
 
       const lower = trimmed.toLowerCase();
       let errorTitle = "Chưa hỗ trợ đường link này";
-      let errorMsg = "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.";
+      let errorMsg = "Hãy dán link Shopee, Lazada hoặc TikTok Shop.";
 
       if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
         errorTitle = "Đường dẫn không hợp lệ";
@@ -623,7 +623,7 @@ export default function HomeClient({
         title: errorTitle,
         message: errorMsg,
       });
-      return notify("Link không hợp lệ: Chỉ hỗ trợ link Shopee, ShopeeFood, Lazada và TikTok Shop.");
+      return notify("Link không hợp lệ: Chỉ hỗ trợ link Shopee, Lazada và TikTok Shop.");
     }
 
     if (closingTimerRef.current) clearTimeout(closingTimerRef.current);
@@ -931,7 +931,7 @@ export default function HomeClient({
         showTopToast({
           type: "error",
           title: "Chưa hỗ trợ đường link này",
-          message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
+          message: "Hãy dán link Shopee, Lazada hoặc TikTok Shop.",
         });
         return;
       }

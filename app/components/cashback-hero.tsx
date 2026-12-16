@@ -48,10 +48,10 @@ export function CashbackStory() {
         Dán link, xem tiền hoàn.<br />
         Mua món bạn thích, nhận lại một phần tiền.
       </p>
-      <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, Lazada và TikTok Shop">
+      <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, Lazada và TikTok Shop">
         <span>Hỗ trợ:</span>
         <MarketplaceBrand platform="Shopee" />
-        <MarketplaceBrand platform="ShopeeFood" />
+        {/* Tạm ẩn ShopeeFood trên giao diện chính (vẫn hỗ trợ dán link test ngầm) */}
         <MarketplaceBrand platform="Lazada" />
         <MarketplaceBrand platform="TikTok Shop" />
       </div>
@@ -129,7 +129,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           </li>
         ))}
       </ol>
-      <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, ShopeeFood, Lazada và TikTok Shop.</p>
+      <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, Lazada và TikTok Shop.</p>
       <div className={styles.guideFooter}>
         <GuideVideo className={styles.guideLink} />
       </div>
