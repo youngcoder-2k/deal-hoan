@@ -41,16 +41,29 @@ type ScheduleState = {
   date: string;
   todayDate: string;
   activeSlot: string;
+  nowMinutes?: number;
   slot: string;
   onDate: (date: string) => void;
   onSlot: (slot: string) => void;
 };
 
 export function DealSchedule({ state }: { state?: ScheduleState }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const data = state?.data;
   const isViewingToday = state && state.data.activeDate === state.todayDate;
   const populated = data?.availableSlots.filter(key => data.slotCounts[key] > 0 || state?.slot === key);
   const visibleSlots = populated?.length ? populated : data?.availableSlots ?? ["", "", "", ""];
+  const nowMinutes = state?.nowMinutes ?? (state ? slotToMinutes(state.activeSlot) : 0);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!container || !state?.slot) return;
+    const selectedEl = container.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!selectedEl) return;
+    const targetLeft = selectedEl.offsetLeft - (container.clientWidth - selectedEl.clientWidth) / 2;
+    container.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  }, [state?.slot, state?.date]);
+
   return (
     <section className={s.scheduleBanner} aria-label="Săn deal theo khung giờ" inert={!state}>
       <div className={s.scheduleIntro}>
@@ -73,14 +86,14 @@ export function DealSchedule({ state }: { state?: ScheduleState }) {
           </label>
         </div>
       </div>
-      <div className={s.timelineScroll}>
+      <div className={s.timelineScroll} ref={scrollRef}>
         <div className={s.timeline} role="group" aria-label="Khung giờ Flash Sale">
           {["all", ...visibleSlots].map((slotKey, index) => {
             const selected = (state?.slot ?? "all") === slotKey;
             const count = slotKey === "all" ? data?.totalForDate : data && (data.slotCounts[slotKey] || 0);
             const live = isViewingToday && slotKey === state.activeSlot;
             const upcoming = isViewingToday && slotKey !== "all" &&
-              slotToMinutes(slotKey) > slotToMinutes(state.activeSlot);
+              slotToMinutes(slotKey) > nowMinutes;
             return (
               <button key={slotKey || index} type="button" aria-pressed={selected}
                 className={`${s.timelineSlot} ${selected ? s.timelineSelected : ""} ${live ? s.timelineLive : ""}`}

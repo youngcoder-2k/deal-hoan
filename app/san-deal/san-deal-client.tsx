@@ -24,9 +24,7 @@ import {
   getCachedAccount,
 } from "@/lib/wallet/client-cache";
 import {
-  FLASH_SALE_SLOTS,
-  getVietnamNowParts,
-  slotToMinutes,
+  getFlashSlotSchedule,
   type FlashDealItem,
   type FlashDealSort,
   type FlashDealTier,
@@ -51,40 +49,6 @@ const FAV_STORAGE_KEY = "dealhoan_flash_favs_v1";
 const HIDDEN_STORAGE_KEY = "dealhoan_flash_hidden_v1";
 
 type ViewMode = "live" | "favorites" | "hidden";
-
-function getNextSlotCountdown(nowMs: number) {
-  const vn = getVietnamNowParts(nowMs);
-  const nowSec = vn.hour * 3600 + vn.minute * 60 + vn.second;
-
-  let activeSlot: string = FLASH_SALE_SLOTS[0];
-  let nextSlot: string = FLASH_SALE_SLOTS[0];
-  let secondsUntilNext = 0;
-
-  for (let i = 0; i < FLASH_SALE_SLOTS.length; i++) {
-    const slotSec = slotToMinutes(FLASH_SALE_SLOTS[i]) * 60;
-    if (slotSec <= nowSec) {
-      activeSlot = FLASH_SALE_SLOTS[i];
-    }
-    if (slotSec > nowSec) {
-      nextSlot = FLASH_SALE_SLOTS[i];
-      secondsUntilNext = slotSec - nowSec;
-      break;
-    }
-  }
-
-  if (secondsUntilNext === 0) {
-    // Next slot is 00:00 tomorrow
-    nextSlot = FLASH_SALE_SLOTS[0];
-    secondsUntilNext = 24 * 3600 - nowSec;
-  }
-
-  const hh = String(Math.floor(secondsUntilNext / 3600)).padStart(2, "0");
-  const mm = String(Math.floor((secondsUntilNext % 3600) / 60)).padStart(2, "0");
-  const ss = String(secondsUntilNext % 60).padStart(2, "0");
-  const clock = `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}:${String(vn.second).padStart(2, "0")}`;
-
-  return { activeSlot, nextSlot, hh, mm, ss, clock, todayDate: vn.dateStr };
-}
 
 function getTierBadgeLabel(price: number): string | null {
   if (price <= 1500) return "DEAL 1K";
@@ -135,12 +99,14 @@ export default function SanDealClient({
   initialQuery = "",
   initialTier = "all",
   initialSlot = "all",
+  initialSlotAuto = false,
 }: {
   initialData: FlashDealsQueryResult;
   initialNowMs?: number;
   initialQuery?: string;
   initialTier?: FlashDealTier;
   initialSlot?: string;
+  initialSlotAuto?: boolean;
 }) {
   const router = useRouter();
   const [data, setData] = useState<FlashDealsQueryResult>(initialData);
@@ -150,6 +116,7 @@ export default function SanDealClient({
   const [viewMode, setViewMode] = useState<ViewMode>("live");
   const [date, setDate] = useState<string>(initialData.activeDate || "today");
   const [slot, setSlot] = useState<string>(initialSlot);
+  const autoFollowSlotRef = useRef<boolean>(initialSlotAuto);
   const [tier, setTier] = useState<FlashDealTier>(initialTier);
   const [sort, setSort] = useState<FlashDealSort>("hot");
   const [minAmount, setMinAmount] = useState<number>(0);
@@ -208,11 +175,25 @@ export default function SanDealClient({
   const [favorites, setFavorites] = useState<FlashDealItem[]>([]);
   const [hiddenMap, setHiddenMap] = useState<Record<string, FlashDealItem>>({});
 
-  // Live Vietnam countdown (initialized deterministically from SSR timestamp to avoid hydration mismatch)
-  const [countdown, setCountdown] = useState(() => {
+  // Live Vietnam clock tick (initialized deterministically from SSR timestamp to avoid hydration mismatch)
+  const [nowTickMs, setNowTickMs] = useState<number>(() => {
     const baseMs = initialNowMs ?? Date.parse(initialData.updatedAt);
-    return getNextSlotCountdown(Number.isFinite(baseMs) ? baseMs : 0);
+    return Number.isFinite(baseMs) ? baseMs : 0;
   });
+
+  const countdown = useMemo(
+    () =>
+      getFlashSlotSchedule(
+        data.availableSlots,
+        data.slotCounts,
+        nowTickMs,
+        data.activeDate === data.todayDate
+      ),
+    [data.availableSlots, data.slotCounts, data.activeDate, data.todayDate, nowTickMs]
+  );
+
+  const effectiveSlot =
+    slot === "auto" ? (data.resolvedSlot ?? countdown.defaultSelectedSlot) : slot;
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -224,9 +205,48 @@ export default function SanDealClient({
     toastTimerRef.current = setTimeout(() => setToastMsg(""), 2400);
   }, []);
 
-  // Live clock tick
+  const latestScheduleRef = useRef({
+    activeDate: data.activeDate,
+    todayDate: data.todayDate,
+    availableSlots: data.availableSlots,
+    slotCounts: data.slotCounts,
+    viewMode,
+    slot,
+  });
+
   useEffect(() => {
-    const tick = () => setCountdown(getNextSlotCountdown(Date.now()));
+    latestScheduleRef.current = {
+      activeDate: data.activeDate,
+      todayDate: data.todayDate,
+      availableSlots: data.availableSlots,
+      slotCounts: data.slotCounts,
+      viewMode,
+      slot,
+    };
+  });
+
+  // Live clock tick + auto-advance to newly opened slot when crossing a slot boundary
+  useEffect(() => {
+    const tick = () => {
+      const now = Date.now();
+      setNowTickMs(now);
+      const cur = latestScheduleRef.current;
+      if (!autoFollowSlotRef.current || cur.viewMode !== "live") return;
+      const sched = getFlashSlotSchedule(
+        cur.availableSlots,
+        cur.slotCounts,
+        now,
+        cur.activeDate === cur.todayDate
+      );
+      if (
+        cur.activeDate === sched.todayDate &&
+        sched.defaultSelectedSlot !== "all" &&
+        cur.slot !== "auto" &&
+        cur.slot !== sched.defaultSelectedSlot
+      ) {
+        setSlot(sched.defaultSelectedSlot);
+      }
+    };
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
@@ -520,6 +540,7 @@ export default function SanDealClient({
   };
 
   const resetAllFilters = () => {
+    autoFollowSlotRef.current = false;
     setViewMode("live");
     setSlot("all");
     setTier("all");
@@ -541,7 +562,7 @@ export default function SanDealClient({
       ? `${favorites.length} yêu thích`
       : viewMode === "hidden"
         ? `${hiddenList.length} đã ẩn`
-        : `${data.total.toLocaleString("vi-VN")} deal${slot !== "all" ? ` · ${slot}` : ""}`;
+        : `${data.total.toLocaleString("vi-VN")} deal${effectiveSlot !== "all" ? ` · ${effectiveSlot}` : ""}`;
 
   return (
     <div className={s.page}>
@@ -555,10 +576,28 @@ export default function SanDealClient({
         }}
       >
         <DealSchedule state={{
-          data, date, todayDate: countdown.todayDate, activeSlot: countdown.activeSlot,
-          slot: viewMode === "live" ? slot : "",
-          onDate: (next) => { setViewMode("live"); setDate(next); },
-          onSlot: (next) => { setViewMode("live"); setSlot(next); },
+          data,
+          date,
+          todayDate: countdown.todayDate,
+          activeSlot: countdown.activeSlot,
+          nowMinutes: countdown.nowMinutes,
+          slot: viewMode === "live" ? effectiveSlot : "",
+          onDate: (next) => {
+            setViewMode("live");
+            setDate(next);
+            if (next === "all") {
+              autoFollowSlotRef.current = false;
+              setSlot("all");
+            } else {
+              autoFollowSlotRef.current = next === countdown.todayDate;
+              setSlot("auto");
+            }
+          },
+          onSlot: (next) => {
+            autoFollowSlotRef.current = false;
+            setViewMode("live");
+            setSlot(next);
+          },
         }} />
         <DealToolbar state={{
           viewMode,

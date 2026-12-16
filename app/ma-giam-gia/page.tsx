@@ -48,7 +48,7 @@ const maGiamGiaJsonLd = {
 export default async function MaGiamGiaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string; q?: string }>;
+  searchParams: Promise<{ category?: string; q?: string; slot?: string }>;
 }) {
   const sp = await searchParams;
   const rawCat = typeof sp.category === "string" ? sp.category.trim().toLowerCase() : "all";
@@ -56,11 +56,13 @@ export default async function MaGiamGiaPage({
     | "all"
     | LiveVoucherCategory;
   const initialQuery = typeof sp.q === "string" ? sp.q.trim() : "";
+  const rawSlot = typeof sp.slot === "string" ? sp.slot.trim().toLowerCase() : "";
+  const initialSlot = rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot) ? rawSlot : "auto";
 
   const initialData = await queryLiveVouchers({
     category: initialCategory,
     q: initialQuery,
-    limit: 50,
+    limit: 60,
   });
 
   return (
@@ -74,6 +76,7 @@ export default async function MaGiamGiaPage({
         initialNowMs={getDealHubTime()}
         initialCategory={initialCategory}
         initialQuery={initialQuery}
+        initialSlot={initialSlot}
       />
       <HelpFooter />
     </>

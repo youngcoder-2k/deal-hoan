@@ -58,20 +58,21 @@ export default async function SanDealPage({
   const initialTier: FlashDealTier = VALID_TIERS.includes(rawTier as FlashDealTier)
     ? (rawTier as FlashDealTier)
     : "all";
-  const initialSlot =
-    typeof sp.slot === "string" && /^\d{2}:\d{2}$/.test(sp.slot.trim())
-      ? sp.slot.trim()
-      : "all";
+  const rawSlot = typeof sp.slot === "string" ? sp.slot.trim().toLowerCase() : "";
+  const hasExplicitSlot = rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot);
+  const requestedSlot = hasExplicitSlot ? rawSlot : "auto";
 
   const initialData = await queryFlashDeals({
     date: "today",
-    slot: initialSlot,
+    slot: requestedSlot,
     tier: initialTier,
     q: initialQuery,
     sort: "hot",
     page: 1,
     limit: 24,
   });
+
+  const resolvedInitialSlot = initialData.resolvedSlot || (requestedSlot === "auto" ? "all" : requestedSlot);
 
   return (
     <>
@@ -84,7 +85,8 @@ export default async function SanDealPage({
         initialNowMs={getDealHubTime()}
         initialQuery={initialQuery}
         initialTier={initialTier}
-        initialSlot={initialSlot}
+        initialSlot={resolvedInitialSlot}
+        initialSlotAuto={!hasExplicitSlot}
       />
       <HelpFooter />
     </>

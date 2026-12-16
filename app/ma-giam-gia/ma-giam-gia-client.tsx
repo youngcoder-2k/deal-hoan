@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { DealHubShell } from "@/app/components/deal-hub-shell";
 import { useRouter } from "next/navigation";
@@ -17,12 +17,11 @@ import {
 } from "@/lib/wallet/client-cache";
 import { getVietnamNowParts } from "@/lib/deals/flash-deals-shared";
 import {
-  isPeakVoucherBurstWindow,
-  PEAK_VOUCHER_HOURS_VN,
   type LiveVoucherCategory,
   type LiveVoucherLink,
   type LiveVoucherPost,
 } from "@/lib/deals/telegram-vouchers";
+import { buildVoucherSlotTimeline } from "@/lib/deals/voucher-slots";
 import type { LiveVouchersQueryResult } from "@/lib/deals/live-vouchers-store";
 import {
   buildShopeeAffiliateUrl,
@@ -36,37 +35,6 @@ import {
 } from "@/lib/deals/affiliate";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import s from "./ma-giam-gia.module.css";
-
-function getNextPeakSlotCountdown(nowMs: number) {
-  const vn = getVietnamNowParts(nowMs);
-  const nowSec = vn.hour * 3600 + vn.minute * 60 + vn.second;
-
-  let nextHour: number = PEAK_VOUCHER_HOURS_VN[0];
-  let secondsUntil = 0;
-
-  for (const h of PEAK_VOUCHER_HOURS_VN) {
-    const slotSec = h * 3600;
-    if (slotSec > nowSec) {
-      nextHour = h;
-      secondsUntil = slotSec - nowSec;
-      break;
-    }
-  }
-
-  if (secondsUntil === 0) {
-    nextHour = PEAK_VOUCHER_HOURS_VN[0];
-    secondsUntil = 24 * 3600 - nowSec;
-  }
-
-  return {
-    today: vn.dateStr,
-    nextSlot: `${String(nextHour).padStart(2, "0")}:00`,
-    hh: String(Math.floor(secondsUntil / 3600)).padStart(2, "0"),
-    mm: String(Math.floor((secondsUntil % 3600) / 60)).padStart(2, "0"),
-    ss: String(secondsUntil % 60).padStart(2, "0"),
-    isBurst: isPeakVoucherBurstWindow(nowMs),
-  };
-}
 
 function formatShortTime(iso: string): string {
   const ms = Date.parse(iso);
@@ -107,16 +75,19 @@ export default function MaGiamGiaClient({
   initialNowMs,
   initialCategory = "all",
   initialQuery = "",
+  initialSlot = "auto",
 }: {
   initialData: LiveVouchersQueryResult;
   initialNowMs?: number;
   initialCategory?: "all" | LiveVoucherCategory;
   initialQuery?: string;
+  initialSlot?: string;
 }) {
   const router = useRouter();
   const [result, setResult] = useState({ data: initialData, category: initialCategory, query: initialQuery });
   const { data } = result;
   const [category, setCategory] = useState<"all" | LiveVoucherCategory>(initialCategory);
+  const [selectedSlot, setSelectedSlot] = useState<string>(initialSlot);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [refreshing, setRefreshing] = useState(false);
@@ -146,7 +117,11 @@ export default function MaGiamGiaClient({
     const baseMs = initialNowMs ?? Date.parse(initialData.updatedAt);
     return Number.isFinite(baseMs) ? baseMs : 0;
   });
-  const countdown = getNextPeakSlotCountdown(nowTickMs);
+  const slotTimeline = useMemo(
+    () => buildVoucherSlotTimeline(data.items, nowTickMs, selectedSlot),
+    [data.items, nowTickMs, selectedSlot]
+  );
+  const countdown = slotTimeline.schedule;
   const updatedMs = Date.parse(data.updatedAt);
   const freshness = nowTickMs - updatedMs < 60000
     ? "Vừa cập nhật"
@@ -244,7 +219,7 @@ export default function MaGiamGiaClient({
         setFailed(false);
       }
       try {
-        const qs = new URLSearchParams({ category, limit: "50" });
+        const qs = new URLSearchParams({ category, limit: "60" });
         if (debouncedQuery) qs.set("q", debouncedQuery);
         if (mode === "refresh") qs.set("refresh", "1");
         const res = await fetch(`/api/live-vouchers?${qs}`, { signal: controller.signal });
@@ -399,8 +374,21 @@ export default function MaGiamGiaClient({
         }}
       >
         <VoucherControls state={{
-          countdown, category, searchInput, loading, failed,
+          countdown,
+          category,
+          searchInput,
+          loading,
+          failed,
           status: failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang back mã" : freshness,
+          slotTimeline: {
+            visibleSlots: slotTimeline.visibleSlots,
+            slotCounts: slotTimeline.slotCounts,
+            totalCount: data.items.length,
+            selectedSlot: slotTimeline.resolvedSlot,
+            activeSlot: countdown.activeSlot,
+            nowMinutes: countdown.nowMinutes,
+            onSlot: setSelectedSlot,
+          },
           onSubmit: handleHeaderSearchSubmit, onSearch: setSearchInput, onCategory: setCategory,
           onRefresh: () => void loadFeed("refresh"),
         }} />
@@ -413,21 +401,38 @@ export default function MaGiamGiaClient({
         <section aria-label="Danh sách mã giảm giá" aria-busy={loading}>
           {filterChanged ? (
             loading && <VoucherSkeleton />
-          ) : data.items.length ? (
+          ) : slotTimeline.filteredItems.length ? (
             <div className={s.list}>
-              {data.items.map(post => (
-                <VoucherRow key={post.id} post={post} copiedKey={copiedKey}
+              {slotTimeline.filteredItems.map(post => (
+                <VoucherRow
+                  key={post.id}
+                  post={post}
+                  slotLabel={slotTimeline.postSlots[post.id]?.slot}
+                  copiedKey={copiedKey}
                   expired={post.category === "back" && nowTickMs - Date.parse(post.postedAt) > 15 * 60 * 1000}
-                  onCopy={handleCopyCode} onOpen={handleActionClick} />
+                  onCopy={handleCopyCode}
+                  onOpen={handleActionClick}
+                />
               ))}
             </div>
           ) : !failed && (
             <div className={s.empty} role="status">
-              <h2>Chưa có mã phù hợp</h2>
-              <p>Thử chọn mục khác hoặc tìm với từ khóa ngắn hơn.</p>
+              <h2>
+                {slotTimeline.resolvedSlot !== "all"
+                  ? `Chưa có mã ở khung ${slotTimeline.resolvedSlot}`
+                  : "Chưa có mã phù hợp"}
+              </h2>
+              <p>
+                {slotTimeline.resolvedSlot !== "all"
+                  ? "Khung giờ này chưa lên mã mới hoặc bạn có thể xem tất cả khung trong ngày."
+                  : "Thử chọn mục khác hoặc tìm với từ khóa ngắn hơn."}
+              </p>
               <button type="button" className={s.action} onClick={() => {
-                if (category === "all" && !debouncedQuery) void loadFeed("refresh");
+                if (category === "all" && !debouncedQuery && slotTimeline.resolvedSlot === "all") {
+                  void loadFeed("refresh");
+                }
                 setCategory("all");
+                setSelectedSlot("all");
                 setSearchInput("");
                 setDebouncedQuery("");
               }}>Xem tất cả</button>

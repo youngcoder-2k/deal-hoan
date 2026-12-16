@@ -36,13 +36,14 @@ function actionLabel(link: LiveVoucherLink) {
 
 type RowProps = {
   post: LiveVoucherPost;
+  slotLabel?: string;
   expired: boolean;
   copiedKey: string | null;
   onCopy: (id: string, code: string) => Promise<void>;
   onOpen: (post: LiveVoucherPost, link: LiveVoucherLink) => void;
 };
 
-export function VoucherRow({ post, expired, copiedKey, onCopy, onOpen }: RowProps) {
+export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen }: RowProps) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const { title, subtitle, icon } = useMemo(() => getVoucherDisplay(post), [post]);
@@ -94,7 +95,10 @@ export function VoucherRow({ post, expired, copiedKey, onCopy, onOpen }: RowProp
         {expanded && (
           <>
             <p className={s.meta}>
-              <time dateTime={post.postedAt}>{posted.dateStr} · {timestamp}</time>
+              <time dateTime={post.postedAt}>
+                {slotLabel ? `Khung ${slotLabel} · ` : ""}
+                {posted.dateStr} · {timestamp}
+              </time>
               {post.usedPercent !== null && ` · Đã dùng ${post.usedPercent}%`}
             </p>
             {post.imageUrl && (

@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEventHandler } from "react";
+import { useEffect, useRef, type FormEventHandler } from "react";
 import Image from "next/image";
 import { HandbagSimpleIcon } from "@phosphor-icons/react/dist/csr/HandbagSimple";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
@@ -10,6 +10,7 @@ import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
+import { slotToMinutes } from "@/lib/deals/flash-deals-shared";
 import type { LiveVoucherCategory } from "@/lib/deals/telegram-vouchers";
 import s from "./ma-giam-gia.module.css";
 
@@ -20,6 +21,16 @@ const filters = [
   { key: "deal", label: "Deal hời", Icon: TagIcon },
 ] as const;
 
+type VoucherSlotTimelineControl = {
+  visibleSlots: string[];
+  slotCounts: Record<string, number>;
+  totalCount: number;
+  selectedSlot: string;
+  activeSlot: string;
+  nowMinutes: number;
+  onSlot: (slot: string) => void;
+};
+
 type VoucherControlState = {
   countdown: { today: string; nextSlot: string; hh: string; mm: string; ss: string };
   category: LiveVoucherCategory | "all";
@@ -27,6 +38,7 @@ type VoucherControlState = {
   loading: boolean;
   failed: boolean;
   status: string;
+  slotTimeline?: VoucherSlotTimelineControl;
   onSubmit: FormEventHandler<HTMLFormElement>;
   onSearch: (value: string) => void;
   onCategory: (category: LiveVoucherCategory | "all") => void;
@@ -35,6 +47,19 @@ type VoucherControlState = {
 
 export function VoucherControls({ state }: { state?: VoucherControlState }) {
   const loading = state?.loading ?? true;
+  const slotScrollRef = useRef<HTMLDivElement>(null);
+  const tl = state?.slotTimeline;
+  const visibleSlots = tl?.visibleSlots.length ? tl.visibleSlots : ["", "", "", ""];
+
+  useEffect(() => {
+    const container = slotScrollRef.current;
+    if (!container || !tl?.selectedSlot) return;
+    const selectedEl = container.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!selectedEl) return;
+    const targetLeft = selectedEl.offsetLeft - (container.clientWidth - selectedEl.clientWidth) / 2;
+    container.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  }, [tl?.selectedSlot]);
+
   return (
     <>
       <section className={s.banner} aria-label="Lịch săn mã Shopee">
@@ -57,6 +82,49 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
           </div>
         </div>
       </section>
+
+      <div className={s.slotBar} inert={!state}>
+        <div className={s.slotScroll} ref={slotScrollRef}>
+          <div className={s.slotTimeline} role="tablist" aria-label="Khung giờ mã giảm giá">
+            {["all", ...visibleSlots].map((slotKey, index) => {
+              const selected = (tl?.selectedSlot ?? "all") === slotKey;
+              const live = Boolean(tl && slotKey === tl.activeSlot);
+              const upcoming = Boolean(
+                tl && slotKey !== "all" && slotToMinutes(slotKey) > tl.nowMinutes
+              );
+              const count = slotKey === "all" ? tl?.totalCount : tl ? (tl.slotCounts[slotKey] || 0) : undefined;
+              return (
+                <button
+                  key={slotKey || index}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  className={`${s.slotBtn} ${selected ? s.slotBtnSelected : ""} ${live ? s.slotBtnLive : ""}`}
+                  onClick={() => tl?.onSlot(slotKey)}
+                >
+                  <span className={s.slotTime}>
+                    {slotKey === "all" ? "Tất cả" : slotKey || "––:––"}
+                  </span>
+                  <span className={s.slotNode} aria-hidden="true" />
+                  <span className={s.slotMeta}>
+                    {live
+                      ? count && count > 0
+                        ? `Đang mở · ${count}`
+                        : "Đang mở"
+                      : upcoming
+                        ? count && count > 0
+                          ? `Sắp mở · ${count}`
+                          : "Sắp mở"
+                        : count !== undefined
+                          ? `${count} mã`
+                          : "—"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
 
       <div className={s.toolbar} inert={!state}>
         <form className={s.mobileSearch} role="search" onSubmit={state?.onSubmit}>

@@ -60,6 +60,7 @@ export type FlashDealsQueryResult = {
   hasMore: boolean;
   activeDate: string; // "DD/MM" or "all"
   todayDate: string; // Vietnam today "DD/MM"
+  resolvedSlot?: string; // Actual slot applied after resolving "auto"
   availableDates: { date: string; count: number }[];
   availableSlots: string[];
   slotCounts: Record<string, number>;
@@ -107,4 +108,109 @@ export function slotToMinutes(slot: string): number {
   const match = /^(\d{1,2}):(\d{2})$/.exec(slot.trim());
   if (!match) return 9999;
   return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export interface FlashSlotSchedule {
+  activeSlot: string;
+  defaultSelectedSlot: string;
+  nextSlot: string;
+  secondsUntilNext: number;
+  hh: string;
+  mm: string;
+  ss: string;
+  clock: string;
+  todayDate: string;
+  nowMinutes: number;
+}
+
+/**
+ * Computes the current live Flash Sale slot, next upcoming slot countdown, and
+ * best default selected slot in Asia/Ho_Chi_Minh (UTC+7) using actual populated
+ * upstream slots merged with standard Shopee Flash Sale slots.
+ */
+export function getFlashSlotSchedule(
+  availableSlots: readonly string[] = FLASH_SALE_SLOTS,
+  slotCounts: Record<string, number> = {},
+  nowMs = Date.now(),
+  isViewingToday = true
+): FlashSlotSchedule {
+  const vn = getVietnamNowParts(nowMs);
+  const nowSec = vn.hour * 3600 + vn.minute * 60 + vn.second;
+
+  const populatedSlots = Array.from(
+    new Set(availableSlots.filter((s) => (slotCounts[s] ?? 0) > 0 && slotToMinutes(s) < 9999))
+  ).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+
+  const timelineSlots = Array.from(
+    new Set([
+      ...FLASH_SALE_SLOTS,
+      ...availableSlots.filter((s) => slotToMinutes(s) < 9999),
+    ])
+  ).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+
+  let activeSlot: string = timelineSlots[0] ?? FLASH_SALE_SLOTS[0];
+  let nextSlot: string = timelineSlots[0] ?? FLASH_SALE_SLOTS[0];
+  let secondsUntilNext = 0;
+
+  for (let i = 0; i < timelineSlots.length; i++) {
+    const slotSec = slotToMinutes(timelineSlots[i]) * 60;
+    if (slotSec <= nowSec) {
+      activeSlot = timelineSlots[i];
+    }
+    if (slotSec > nowSec) {
+      nextSlot = timelineSlots[i];
+      secondsUntilNext = slotSec - nowSec;
+      break;
+    }
+  }
+
+  if (secondsUntilNext === 0) {
+    nextSlot = timelineSlots[0] ?? FLASH_SALE_SLOTS[0];
+    secondsUntilNext = 24 * 3600 - nowSec;
+  }
+
+  // Pick best default slot so landing immediately shows the active time slot (never empty when deals exist)
+  let defaultSelectedSlot = "all";
+  if (populatedSlots.length > 0) {
+    if (isViewingToday) {
+      if ((slotCounts[activeSlot] ?? 0) > 0) {
+        defaultSelectedSlot = activeSlot;
+      } else {
+        const latestStarted = [...populatedSlots]
+          .reverse()
+          .find((s) => slotToMinutes(s) * 60 <= nowSec);
+        const nextUpcoming = populatedSlots.find((s) => slotToMinutes(s) * 60 > nowSec);
+        // Prefer nearest upcoming slot if no active slot started within the last 3 hours
+        if (
+          latestStarted &&
+          nowSec - slotToMinutes(latestStarted) * 60 <= 3 * 3600
+        ) {
+          defaultSelectedSlot = latestStarted;
+        } else {
+          defaultSelectedSlot = nextUpcoming ?? latestStarted ?? populatedSlots[0];
+        }
+      }
+    } else {
+      // Viewing a future/past date (e.g. tomorrow's 00:00/02:00) -> pick its first populated slot
+      defaultSelectedSlot = populatedSlots[0];
+    }
+  }
+
+  const hh = String(Math.floor(secondsUntilNext / 3600)).padStart(2, "0");
+  const mm = String(Math.floor((secondsUntilNext % 3600) / 60)).padStart(2, "0");
+  const ss = String(secondsUntilNext % 60).padStart(2, "0");
+  const clock = `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}:${String(vn.second).padStart(2, "0")}`;
+
+  return {
+    activeSlot,
+    defaultSelectedSlot,
+    nextSlot,
+    secondsUntilNext,
+    hh,
+    mm,
+    ss,
+    clock,
+    todayDate: vn.dateStr,
+    nowMinutes: vn.minutesOfDay,
+  };
 }

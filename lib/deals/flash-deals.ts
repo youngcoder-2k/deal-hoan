@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { runInBackground } from "@/lib/cache/next-runtime";
 import {
   FLASH_SALE_SLOTS,
+  getFlashSlotSchedule,
   getVietnamNowParts,
   normalizeVietnameseSearch,
   slotToMinutes,
@@ -351,8 +352,15 @@ export function filterAndPaginateFlashDeals(
   }
   const availableSlots = Array.from(slotSet).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
 
-  // Filter by slot, minAmount, keyword search
-  const requestedSlot = (params.slot || "all").trim();
+  // Filter by slot ("auto" resolves to current active Vietnam time slot with deals), minAmount, keyword search
+  const rawSlot = (params.slot || "all").trim();
+  const requestedSlot =
+    rawSlot === "auto"
+      ? activeDate === "all"
+        ? "all"
+        : getFlashSlotSchedule(availableSlots, slotCounts, nowMs, activeDate === todayDate)
+            .defaultSelectedSlot
+      : rawSlot;
   const minAmount = Math.max(0, Number(params.minAmount || 0));
   const queryNorm = normalizeVietnameseSearch(params.q || "");
   const queryTokens = queryNorm ? queryNorm.split(" ").filter(Boolean) : [];
@@ -465,6 +473,7 @@ export function filterAndPaginateFlashDeals(
     hasMore: page < totalPages,
     activeDate,
     todayDate,
+    resolvedSlot: requestedSlot,
     availableDates,
     availableSlots,
     slotCounts,
@@ -520,7 +529,7 @@ function isDefaultLandingQuery(params: FlashDealsQueryParams): boolean {
 
   return (
     date === "today" &&
-    slot === "all" &&
+    (slot === "auto" || slot === "all") &&
     tier === "all" &&
     sort === "hot" &&
     !q &&
@@ -549,7 +558,7 @@ async function refreshFeedCache(fetcher?: typeof fetch): Promise<FeedCache> {
 }
 
 const getCachedDefaultFlashDeals = unstable_cache(
-  async (): Promise<FlashDealsQueryResult> => {
+  async (slotMode: "auto" | "all"): Promise<FlashDealsQueryResult> => {
     const now = Date.now();
     try {
       const fresh =
@@ -560,7 +569,7 @@ const getCachedDefaultFlashDeals = unstable_cache(
       const isStale = active !== fresh;
       return filterAndPaginateFlashDeals(
         active.items,
-        { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+        { date: "today", slot: slotMode, tier: "all", sort: "hot", page: 1, limit: 24 },
         { updatedAt: new Date(active.fetchedAt).toISOString(), stale: isStale }
       );
     } catch (err) {
@@ -568,18 +577,18 @@ const getCachedDefaultFlashDeals = unstable_cache(
       if (feedCache) {
         return filterAndPaginateFlashDeals(
           feedCache.items,
-          { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+          { date: "today", slot: slotMode, tier: "all", sort: "hot", page: 1, limit: 24 },
           { updatedAt: new Date(feedCache.fetchedAt).toISOString(), stale: true }
         );
       }
       return filterAndPaginateFlashDeals(
         [],
-        { date: "today", slot: "all", tier: "all", sort: "hot", page: 1, limit: 24 },
+        { date: "today", slot: slotMode, tier: "all", sort: "hot", page: 1, limit: 24 },
         { updatedAt: new Date(now).toISOString(), stale: true }
       );
     }
   },
-  ["flash-deals-default-v1"],
+  ["flash-deals-default-v2"],
   { revalidate: 120 }
 );
 
@@ -616,17 +625,34 @@ export async function queryFlashDeals(
   // 3. Cold lambda default landing slice via cross-instance Next.js Data Cache (~15KB, 120s TTL)
   if (!options?.forceRefresh && !options?.fetcher && isDefaultLandingQuery(params)) {
     try {
-      const cachedSlice = await getCachedDefaultFlashDeals();
+      const slotMode: "auto" | "all" = params.slot === "auto" ? "auto" : "all";
+      const cachedSlice = await getCachedDefaultFlashDeals(slotMode);
       const cachedUpdatedMs = Date.parse(cachedSlice.updatedAt);
       const cachedAgeMs = Number.isFinite(cachedUpdatedMs) ? now - cachedUpdatedMs : Infinity;
-      const isSameVnDay = cachedSlice.todayDate === getVietnamNowParts(now).dateStr;
+      const vnToday = getVietnamNowParts(now).dateStr;
+      const isSameVnDay = cachedSlice.todayDate === vnToday;
+      const expectedSlot =
+        slotMode === "auto"
+          ? getFlashSlotSchedule(
+              cachedSlice.availableSlots,
+              cachedSlice.slotCounts,
+              now,
+              cachedSlice.activeDate === vnToday
+            ).defaultSelectedSlot
+          : "all";
+      const isSameActiveSlot = (cachedSlice.resolvedSlot ?? "all") === expectedSlot;
 
       // Warm full in-memory feed in background so subsequent filter/search clicks stay instant
       if (!feedCache && !inFlightFetch) {
         runInBackground(() => refreshFeedCache());
       }
-      // Reject stale Data Cache SWR entries older than STALE_TTL_MS or from a previous VN day
-      if (cachedSlice.items.length > 0 && cachedAgeMs < STALE_TTL_MS && isSameVnDay) {
+      // Reject stale Data Cache SWR entries older than STALE_TTL_MS, from a previous VN day, or after a slot rollover
+      if (
+        cachedSlice.items.length > 0 &&
+        cachedAgeMs < STALE_TTL_MS &&
+        isSameVnDay &&
+        isSameActiveSlot
+      ) {
         return cachedSlice;
       }
     } catch {

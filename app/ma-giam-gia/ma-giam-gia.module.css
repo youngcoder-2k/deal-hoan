@@ -73,6 +73,107 @@
   border-radius: .45em;
 }
 
+/* Hourly voucher slot timeline — aligned with Săn Deal 1K timeline */
+.slotBar {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #fffaf6;
+  border: 1px solid #f4e2d7;
+  border-radius: 14px;
+}
+.slotScroll {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.slotTimeline {
+  display: flex;
+  min-width: 100%;
+  width: max-content;
+}
+.slotBtn {
+  --line-y: 33px;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  grid-template-rows: 20px 22px 15px;
+  flex: 1;
+  min-width: 78px;
+  border: 0;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 9px;
+}
+.slotBtn::before {
+  content: "";
+  position: absolute;
+  top: var(--line-y);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #d8cfc9;
+}
+.slotBtn:first-child::before { left: 50%; }
+.slotBtn:last-child::before { right: 50%; }
+.slotTime {
+  font-size: 14px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.slotNode {
+  align-self: center;
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #9aa2ab;
+  background: #fffaf6;
+  border-radius: 50%;
+}
+.slotMeta {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  color: #7b8491;
+}
+.slotBtn:hover {
+  background: #fff2ea;
+  color: var(--brand-dark);
+}
+.slotBtnLive .slotTime {
+  color: #16803d;
+}
+.slotBtnLive .slotNode {
+  border-color: #16a34a;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+}
+.slotBtnLive .slotMeta {
+  color: #15803d;
+  font-weight: 700;
+}
+.slotBtnSelected {
+  background: #fff0e6;
+  color: var(--brand-dark);
+}
+.slotBtnSelected .slotTime {
+  color: #d9380d;
+}
+.slotBtnSelected .slotNode {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: 0 0 0 3px rgba(250, 75, 35, 0.18);
+}
+.slotBtnSelected .slotMeta {
+  color: #c63a12;
+  font-weight: 700;
+}
+
 /* Category filters */
 .toolbar, .filters, .toolbar button, .status, .update { display: flex; align-items: center; }
 .toolbar {
@@ -396,6 +497,10 @@
   .slot strong { font-size: 13px; }
   .slot span { font-size: 11px; }
   .toolbar { border-radius: 12px; padding: 5px; gap: 4px; }
+  .slotBar { padding: 6px 8px; border-radius: 12px; margin-top: 8px; }
+  .slotBtn { min-width: 68px; padding: 2px 5px; }
+  .slotTime { font-size: 13px; }
+  .slotMeta { font-size: 10.5px; }
   .toolbar button { border-radius: 9px; font-size: clamp(11px, 3vw, 12.5px); min-height: 36px; }
   .filters { display: grid; grid-template-columns: repeat(4, 1fr); min-width: 0; gap: 2px; }
   .filters button { flex-direction: column; gap: 2px; padding: 4px 2px; white-space: nowrap; }
