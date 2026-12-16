@@ -304,6 +304,39 @@ export default function AdminUsersClient({
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSettlingOrders, setIsSettlingOrders] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [orderAudit, setOrderAudit] = useState<{
+    totalScanned: number;
+    inflatedCount: number;
+    warningCount: number;
+    totalOvercredited: number;
+    anomalies: Array<{
+      orderId: string;
+      platform: "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada";
+      userId: string;
+      userEmail?: string;
+      userName?: string;
+      productName: string;
+      status: "pending" | "completed" | "rejected";
+      orderedAt: string | null;
+      orderValue: number;
+      commissionAmount: number;
+      cashbackAmount: number;
+      commissionRatePercent: number;
+      anomalyType: "inflated_1000x" | "cashback_exceeds_net" | "high_rate_warning";
+      reason: string;
+      autoFixable: boolean;
+      suggestedCommission: number | null;
+      suggestedCashback: number | null;
+      overcreditedCashback: number;
+      walletBalance: number;
+      walletPendingBalance: number;
+      walletTotalWithdrawn: number;
+      canAbsorbAdjustment: boolean;
+    }>;
+  } | null>(null);
+  const [isAuditingOrders, setIsAuditingOrders] = useState(false);
+  const [isFixingAnomalies, setIsFixingAnomalies] = useState(false);
+  const [auditFixResult, setAuditFixResult] = useState<{ success: boolean; message: string } | null>(null);
 
   // Lọc sạch đơn test giả lập, bỏ các đơn 0đ (không phát sinh hoa hồng/tiền hoàn) và khử trùng theo (sàn + mã đơn)
   const filteredRecentSyncedOrders = useMemo(() => {
@@ -717,7 +750,56 @@ export default function AdminUsersClient({
     return key ? { "x-admin-key": key } : {};
   };
 
+  const loadOrderAnomalyAudit = async () => {
+    setIsAuditingOrders(true);
+    try {
+      const res = await fetch("/api/admin/orders/audit", {
+        headers: getAdminFetchHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success) {
+          setOrderAudit({
+            totalScanned: Number(data.totalScanned) || 0,
+            inflatedCount: Number(data.inflatedCount) || 0,
+            warningCount: Number(data.warningCount) || 0,
+            totalOvercredited: Number(data.totalOvercredited) || 0,
+            anomalies: Array.isArray(data.anomalies) ? data.anomalies : [],
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to load order anomaly audit:", err);
+    } finally {
+      setIsAuditingOrders(false);
+    }
+  };
+
+  const handleFixInflatedOrders = async (singleItem?: { orderId: string; platform: string }) => {
+    if (isFixingAnomalies) return;
+    setIsFixingAnomalies(true);
+    setAuditFixResult(null);
+    try {
+      const res = await fetch("/api/admin/orders/audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAdminFetchHeaders() },
+        body: JSON.stringify(singleItem ? { items: [singleItem] } : {}),
+      });
+      const data = await res.json();
+      const msg = data.message || data.error || "Đã xử lý xong.";
+      setAuditFixResult({ success: Boolean(res.ok && data.success), message: msg });
+      setToastMsg((res.ok && data.success ? "✓ " : "⚠️ ") + msg);
+      setTimeout(() => setToastMsg(null), 5000);
+      await Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
+    } catch {
+      setAuditFixResult({ success: false, message: "Lỗi kết nối khi điều chỉnh đơn lệch." });
+    } finally {
+      setIsFixingAnomalies(false);
+    }
+  };
+
   const loadShopeeSyncConfig = async () => {
+    void loadOrderAnomalyAudit();
     try {
       const res = await fetch("/api/admin/shopee/sync", {
         headers: getAdminFetchHeaders(),
@@ -3101,6 +3183,152 @@ export default function AdminUsersClient({
                 </div>
               )}
             </div>
+
+            {/* 1b. KIỂM TOÁN TOÀN BỘ LỊCH SỬ ĐƠN HÀNG (PHÁT HIỆN & SỬA LỖI NHÂN ×1.000) */}
+            {orderAudit && (
+              <div
+                className={`rounded-2xl border p-4 shadow-sm flex flex-col gap-3 ${
+                  orderAudit.anomalies.length > 0
+                    ? "bg-amber-50/80 border-amber-300"
+                    : "bg-emerald-50/60 border-emerald-200"
+                }`}
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    {orderAudit.anomalies.length > 0 ? (
+                      <>
+                        <WarningCircle size={18} weight="fill" className="text-amber-600 shrink-0" />
+                        <span className="text-amber-950">
+                          Quét toàn bộ {orderAudit.totalScanned} đơn lịch sử: phát hiện{" "}
+                          {orderAudit.inflatedCount > 0 && (
+                            <span className="text-red-700">
+                              {orderAudit.inflatedCount} đơn bị nhân ×1.000 (dư {formatVnd(orderAudit.totalOvercredited)})
+                            </span>
+                          )}
+                          {orderAudit.inflatedCount > 0 && orderAudit.warningCount > 0 ? " và " : ""}
+                          {orderAudit.warningCount > 0 && (
+                            <span>{orderAudit.warningCount} đơn cần kiểm tra lại</span>
+                          )}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle size={18} weight="fill" className="text-emerald-600 shrink-0" />
+                        <span className="text-emerald-900">
+                          Kiểm toán lịch sử: đã quét toàn bộ {orderAudit.totalScanned} đơn — 0 đơn bị lệch tiền hoàn
+                        </span>
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={isAuditingOrders}
+                      onClick={() => void loadOrderAnomalyAudit()}
+                      className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+                    >
+                      {isAuditingOrders ? "Đang quét..." : "Quét lại toàn bộ"}
+                    </button>
+                    {orderAudit.inflatedCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={isFixingAnomalies}
+                        onClick={() => void handleFixInflatedOrders()}
+                        className="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        {isFixingAnomalies
+                          ? "Đang điều chỉnh..."
+                          : `Sửa tự động ${orderAudit.inflatedCount} đơn ×1.000`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {auditFixResult && (
+                  <div
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold ${
+                      auditFixResult.success
+                        ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                        : "bg-red-100 text-red-900 border border-red-300"
+                    }`}
+                  >
+                    {auditFixResult.message}
+                  </div>
+                )}
+
+                {orderAudit.anomalies.length > 0 && (
+                  <div className="overflow-x-auto bg-white rounded-xl border border-amber-200">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="bg-amber-100/70 text-stone-700 border-b border-amber-200">
+                          <th className="py-2 px-3 font-bold">Mã đơn / Sàn</th>
+                          <th className="py-2 px-3 font-bold">Khách hàng</th>
+                          <th className="py-2 px-3 font-bold text-right">Giá đơn</th>
+                          <th className="py-2 px-3 font-bold text-right">Đang ghi nhận</th>
+                          <th className="py-2 px-3 font-bold text-right">Mức đúng</th>
+                          <th className="py-2 px-3 font-bold">Trạng thái & Ví</th>
+                          <th className="py-2 px-3 font-bold text-right">Xử lý</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {orderAudit.anomalies.map((a) => (
+                          <tr key={`${a.platform}:${a.orderId}`} className="border-b border-stone-100 last:border-0">
+                            <td className="py-2 px-3">
+                              <div className="font-mono font-bold text-stone-900">{a.orderId}</div>
+                              <div className="text-[11px] text-stone-500 truncate max-w-[200px]" title={a.productName}>
+                                {a.platform} · {a.productName}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-stone-800">{a.userName || a.userEmail || a.userId.slice(0, 8)}</div>
+                              {a.userEmail && <div className="text-[11px] text-stone-500">{a.userEmail}</div>}
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-stone-800">{formatVnd(a.orderValue)}</td>
+                            <td className="py-2 px-3 text-right">
+                              <div className="font-bold text-red-600">{formatVnd(a.cashbackAmount)}</div>
+                              <div className="text-[10px] text-stone-400">HH: {formatVnd(a.commissionAmount)}</div>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              {a.suggestedCashback !== null ? (
+                                <>
+                                  <div className="font-bold text-emerald-700">{formatVnd(a.suggestedCashback)}</div>
+                                  <div className="text-[10px] text-stone-400">HH: {formatVnd(a.suggestedCommission || 0)}</div>
+                                </>
+                              ) : (
+                                <span className="text-stone-400">Kiểm tra tay</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3">
+                              <div className="font-semibold text-stone-800">
+                                {a.status === "pending" ? "Chờ duyệt" : a.status === "completed" ? "Đã duyệt" : "Đã hủy"}
+                              </div>
+                              <div className="text-[10px] text-stone-500">
+                                KD: {formatVnd(a.walletBalance)} · Chờ: {formatVnd(a.walletPendingBalance)}
+                                {!a.canAbsorbAdjustment && a.autoFixable ? " · ⚠️ Ví không đủ trừ" : ""}
+                              </div>
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              {a.autoFixable ? (
+                                <button
+                                  type="button"
+                                  disabled={isFixingAnomalies}
+                                  onClick={() => void handleFixInflatedOrders({ orderId: a.orderId, platform: a.platform })}
+                                  className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold hover:bg-amber-700 disabled:opacity-50"
+                                >
+                                  Sửa về {formatVnd(a.suggestedCashback || 0)}
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-amber-700 font-semibold">{a.anomalyType}</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* 2. ĐỐI SOÁT GIẢI NGÂN ĐA SÀN (CHỜ DUYỆT -> KHẢ DỤNG) */}
             <div className="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm flex flex-col gap-4">
