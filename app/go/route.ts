@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   buildShopeeAffiliateUrl,
   buildShopeeFoodAffiliateUrl,
@@ -6,6 +6,7 @@ import {
   isShopeeFoodUrl,
   unshortenShopeeFoodUrl,
   extractShopeeFoodRestaurantId,
+  parseUserIdFromSubId,
   DEFAULT_SHOPEE_AFFILIATE_ID,
   cleanShopeeUrl,
   isLazadaUrl,
@@ -19,8 +20,55 @@ import { generateRioHubTikTokLink, isRioHubConfigured } from "@/lib/deals/riohub
 import { lookupFastShopeeProduct } from "@/lib/deals/providers/fast-shopee";
 import { lookupAddLiveTagShopeeFoodStore } from "@/lib/deals/providers/addlivetag";
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
+import { logAuditEvent } from "@/lib/audit/logger";
+import { parseClientEnvironment } from "@/lib/deals/click-tracking";
 
 export const dynamic = "force-dynamic";
+
+function scheduleGoAudit(params: {
+  platform: string;
+  subId: string;
+  rawUrl: string;
+  trackedLink: string;
+  productName?: string;
+  restaurantId?: string | null;
+  brandId?: number | null;
+  hasContract?: boolean | null;
+  userAgent: string;
+}) {
+  const clientEnv = parseClientEnvironment(params.userAgent);
+  const parsedUid = parseUserIdFromSubId(params.subId);
+  const input = {
+    category: "link_resolve" as const,
+    action: "go_redirect_click",
+    level: clientEnv.isInAppBrowser ? ("warn" as const) : ("info" as const),
+    status: "success" as const,
+    actorType: parsedUid ? ("user" as const) : ("system" as const),
+    actorId: parsedUid || "guest",
+    targetType: "link",
+    targetId: params.platform,
+    summary: `Chuyển tiếp /go (${params.platform})${params.productName ? `: ${params.productName.slice(0, 100)}` : ""}`,
+    metadata: {
+      actionType: "go_redirect",
+      platform: params.platform,
+      productName: params.productName || `Chuyển tiếp ${params.platform}`,
+      subId: params.subId,
+      rawUrl: params.rawUrl,
+      trackedLink: params.trackedLink,
+      restaurantId: params.restaurantId ?? null,
+      brandId: params.brandId ?? null,
+      hasContract: params.hasContract ?? null,
+      ...clientEnv,
+    },
+  };
+  try {
+    after(async () => {
+      await logAuditEvent(input);
+    });
+  } catch {
+    void logAuditEvent(input);
+  }
+}
 
 function escapeHtml(str: string): string {
   return str
@@ -137,6 +185,17 @@ export async function GET(request: NextRequest) {
       subId,
       brandId: foodStore?.brandId || undefined,
     });
+    scheduleGoAudit({
+      platform: "ShopeeFood",
+      subId,
+      rawUrl: targetUrl,
+      trackedLink: affiliateUrl,
+      productName: foodStore?.name || undefined,
+      restaurantId,
+      brandId: foodStore?.brandId ?? null,
+      hasContract: foodStore ? foodStore.hasContract : null,
+      userAgent: request.headers.get("user-agent") || "",
+    });
     if (isZalo) {
       return new NextResponse(renderZaloRedirectHtml(affiliateUrl, "ShopeeFood"), {
         status: 200,
@@ -172,6 +231,13 @@ export async function GET(request: NextRequest) {
       affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
       subId,
     });
+    scheduleGoAudit({
+      platform: "Shopee",
+      subId,
+      rawUrl: targetUrl,
+      trackedLink: affiliateUrl,
+      userAgent: request.headers.get("user-agent") || "",
+    });
     if (isZalo) {
       return new NextResponse(renderZaloRedirectHtml(affiliateUrl), {
         status: 200,
@@ -195,6 +261,13 @@ export async function GET(request: NextRequest) {
     const lazadaRes = await generateLazadaAffiliateLink(cleanTarget, { subId });
     const redirectUrl =
       lazadaRes.success && lazadaRes.affiliateUrl ? lazadaRes.affiliateUrl : cleanTarget;
+    scheduleGoAudit({
+      platform: "Lazada",
+      subId,
+      rawUrl: targetUrl,
+      trackedLink: redirectUrl,
+      userAgent: request.headers.get("user-agent") || "",
+    });
     if (isZalo) {
       return new NextResponse(renderZaloRedirectHtml(redirectUrl, "Lazada"), {
         status: 200,
@@ -204,6 +277,13 @@ export async function GET(request: NextRequest) {
         },
       });
     }
+    scheduleGoAudit({
+      platform: "TikTok Shop",
+      subId,
+      rawUrl: targetUrl,
+      trackedLink: redirectUrl,
+      userAgent: request.headers.get("user-agent") || "",
+    });
     return NextResponse.redirect(redirectUrl, {
       status: 307,
       headers: {
@@ -224,6 +304,13 @@ export async function GET(request: NextRequest) {
       const atResult = await generateAccessTradeTikTokLink(cleanTarget, { subId, authToken: atToken });
       if (atResult.success && atResult.affiliateUrl) redirectUrl = atResult.affiliateUrl;
     }
+    scheduleGoAudit({
+      platform: "TikTok Shop",
+      subId,
+      rawUrl: targetUrl,
+      trackedLink: redirectUrl,
+      userAgent: request.headers.get("user-agent") || "",
+    });
     return NextResponse.redirect(redirectUrl, {
       status: 307,
       headers: {

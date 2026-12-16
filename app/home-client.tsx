@@ -850,6 +850,38 @@ export default function HomeClient({
     return buildShopeeAffiliateUrl(trackedLink, { subId: formatSubIdForUser(user?.id) });
   }, [trackedLink, user?.id]);
 
+  const trackOutboundAction = (actionType: "buy_click" | "link_click" | "copy_link") => {
+    if (!user || !calculatedProduct) return;
+    const payload = JSON.stringify({
+      actionType,
+      platform: calculatedProduct.platform || result || "Shopee",
+      productName: calculatedProduct.name || "Sản phẩm mua qua DealHoàn",
+      productImage: calculatedProduct.imageUrl || null,
+      orderValue: calculatedProduct.price || 0,
+      cashbackAmount: calculatedProduct.cashback || 0,
+      subId: formatSubIdForUser(user.id),
+      rawUrl: link || null,
+      canonicalUrl: calculatedProduct.canonicalUrl || null,
+      trackedLink: currentTrackedLink || calculatedProduct.trackedLink || null,
+      restaurantId: calculatedProduct.restaurantId || null,
+      brandId: calculatedProduct.brandId ?? null,
+      hasContract: typeof calculatedProduct.hasContract === "boolean" ? calculatedProduct.hasContract : null,
+    });
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        const blob = new Blob([payload], { type: "application/json" });
+        const queued = navigator.sendBeacon("/api/wallet/sessions", blob);
+        if (queued) return;
+      }
+      void fetch("/api/wallet/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    } catch {}
+  };
+
   const copyTrackedLink = async () => {
     if (!user) {
       handleRequireAuth("copy");
@@ -872,6 +904,7 @@ export default function HomeClient({
         if (!ok) throw new Error("copy_failed");
       }
       if (calculationId !== calculationIdRef.current) return;
+      trackOutboundAction("copy_link");
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
       setCopiedTracked(true);
       void import("canvas-confetti").then(({ default: fireConfetti }) => {
@@ -1010,11 +1043,19 @@ export default function HomeClient({
                     trackedLink={currentTrackedLink}
                     copied={copiedTracked}
                     onCopy={copyTrackedLink}
+                    onLinkClick={() => {
+                      if (!user) {
+                        handleRequireAuth("link");
+                        return false;
+                      }
+                      trackOutboundAction("link_click");
+                    }}
                     onBuy={() => {
                       if (!user) {
                         handleRequireAuth("buy");
                         return false;
                       }
+                      trackOutboundAction("buy_click");
                       notify(`Đang chuyển tới ${result || "Shopee"} để nhận hoàn tiền!`);
                     }}
                     onClear={() => resetCalculation()}

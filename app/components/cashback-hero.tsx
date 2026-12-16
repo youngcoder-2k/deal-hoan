@@ -4,6 +4,7 @@ import { useState, type PointerEvent } from "react";
 import Image from "next/image";
 import GuideVideo from "./guide-video";
 import shopeeFoodLogo from "@/public/brand/shopeefood-logo.png";
+import { isInAppBrowserUserAgent } from "@/lib/deals/click-tracking";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowArcRightIcon } from "@phosphor-icons/react/dist/csr/ArrowArcRight";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
@@ -141,6 +142,7 @@ export function CashbackReceipt({
   trackedLink,
   copied,
   onCopy,
+  onLinkClick,
   onBuy,
   onClear,
   isLoggedIn = false,
@@ -150,6 +152,7 @@ export function CashbackReceipt({
   trackedLink: string;
   copied: boolean;
   onCopy: () => void;
+  onLinkClick?: () => boolean | void;
   onBuy?: () => boolean | void;
   onClear: () => void;
   isLoggedIn?: boolean;
@@ -157,6 +160,11 @@ export function CashbackReceipt({
 }) {
   const { price, cashback } = product;
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [inAppBrowserName] = useState<string | null>(() => {
+    if (typeof navigator === "undefined") return null;
+    const { isInApp, appName } = isInAppBrowserUserAgent(navigator.userAgent);
+    return isInApp ? appName || "ứng dụng nhúng" : null;
+  });
 
   const handleCopyVoucher = (code: string) => {
     try {
@@ -274,6 +282,10 @@ export function CashbackReceipt({
                 rel="noopener noreferrer nofollow"
                 title={targetUrl}
                 onClick={(event) => {
+                  if (onLinkClick?.() === false) {
+                    event.preventDefault();
+                    return;
+                  }
                   // ShopeeFood Universal Links (shopeefood.vn) MUST keep native <a> navigation on mobile
                   // so iOS AASA & Android App Links launch the standalone ShopeeFood app directly.
                   if (!isFood) {
@@ -355,6 +367,15 @@ export function CashbackReceipt({
           <ShoppingCartIcon size={22} weight="duotone" aria-hidden="true" />
           Đăng nhập để MUA NGAY
         </button>
+      )}
+      {inAppBrowserName && (
+        <div className={styles.inAppWarning} role="alert">
+          <strong>Đang mở trong {inAppBrowserName} — dễ mất hoàn tiền</strong>
+          <p>
+            Hãy bấm biểu tượng <strong>⋯</strong> góc trên → chọn <strong>Mở bằng Safari / Chrome</strong> trước khi bấm{" "}
+            <strong>{isFood ? "Đặt món ngay" : "Mua ngay"}</strong> để mở đúng app và ghi nhận đơn.
+          </p>
+        </div>
       )}
       {isFood && (
         <div className={styles.foodAppNotice} role="note">

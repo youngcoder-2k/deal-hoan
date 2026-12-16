@@ -50,6 +50,7 @@ import {
   AdminReferralsTab,
 } from "./admin-referral-ledger";
 import { AdminAuditLogsTab } from "./admin-audit-logs";
+import { AdminTrackingTab } from "./admin-tracking-tab";
 import { isSyntheticTestOrder, parseShopeeConversionReport } from "@/lib/deals/shopee-import";
 import {
   extractShopeeCompletedDateKey,
@@ -192,7 +193,7 @@ export default function AdminUsersClient({
   initialUsers: AdminUserItem[];
   initialStats: AdminKPIStats;
   isInitialRealData: boolean;
-  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "settings" | "sync" | "import";
+  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "tracking" | "settings" | "sync" | "import";
 }) {
   const [users, setUsers] = useState<AdminUserItem[]>(() => applyLocalBalanceOverrides(initialUsers));
   const [stats, setStats] = useState<AdminKPIStats>(initialStats);
@@ -200,12 +201,14 @@ export default function AdminUsersClient({
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tab điều hướng: users, withdrawals, referrals, ledger (gồm Sổ cái + Nhật ký), settings, sync
-  const [ledgerSubTab, setLedgerSubTab] = useState<"ledger" | "audit">(() => {
+  // Tab điều hướng: users, withdrawals, referrals, ledger (gồm Sổ cái + Tracking Click + Nhật ký), settings, sync
+  const [ledgerSubTab, setLedgerSubTab] = useState<"ledger" | "tracking" | "audit">(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "tracking" || t === "clicks") return "tracking";
       if (t === "audit" || t === "logs" || t === "nhat-ky") return "audit";
     }
+    if (initialTab === "tracking") return "tracking";
     return initialTab === "audit" ? "audit" : "ledger";
   });
 
@@ -219,10 +222,10 @@ export default function AdminUsersClient({
       if (t === "settings") return "settings";
       if (t === "withdrawals" || t === "rut-tien") return "withdrawals";
       if (t === "referrals" || t === "gioi-thieu") return "referrals";
-      if (t === "ledger" || t === "so-cai" || t === "audit" || t === "logs" || t === "nhat-ky") return "ledger";
+      if (t === "ledger" || t === "so-cai" || t === "audit" || t === "logs" || t === "nhat-ky" || t === "tracking" || t === "clicks") return "ledger";
     }
     if (initialTab === "import") return "sync";
-    if (initialTab === "audit") return "ledger";
+    if (initialTab === "audit" || initialTab === "tracking") return "ledger";
     return initialTab;
   });
 
@@ -2890,7 +2893,7 @@ export default function AdminUsersClient({
 
         {activeTab === "ledger" && (() => {
           const switcher = (
-            <div className="inline-flex items-center p-1 rounded-lg bg-stone-100 border border-stone-200/80">
+            <div className="inline-flex items-center p-1 rounded-lg bg-stone-100 border border-stone-200/80 flex-wrap">
               <button
                 type="button"
                 onClick={() => setLedgerSubTab("ledger")}
@@ -2901,6 +2904,17 @@ export default function AdminUsersClient({
                 }`}
               >
                 Sổ cái tài chính
+              </button>
+              <button
+                type="button"
+                onClick={() => setLedgerSubTab("tracking")}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  ledgerSubTab === "tracking"
+                    ? "bg-white text-stone-900 shadow-xs"
+                    : "text-stone-500 hover:text-stone-800"
+                }`}
+              >
+                Tracking Click &amp; Đơn
               </button>
               <button
                 type="button"
@@ -2919,6 +2933,15 @@ export default function AdminUsersClient({
             setToastMsg(msg);
             setTimeout(() => setToastMsg(null), 4000);
           };
+          if (ledgerSubTab === "tracking") {
+            return (
+              <AdminTrackingTab
+                getHeaders={getAdminFetchHeaders}
+                onToast={handleToast}
+                headerSlot={switcher}
+              />
+            );
+          }
           return ledgerSubTab === "ledger" ? (
             <AdminLedgerTab
               getHeaders={getAdminFetchHeaders}
@@ -2978,7 +3001,16 @@ export default function AdminUsersClient({
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee &amp; Food</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">CSV / JSON</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLedgerSubTab("tracking");
+                          setActiveTab("ledger");
+                        }}
+                        className="text-[11px] text-orange-600 hover:underline leading-tight mt-0.5 font-medium cursor-pointer"
+                      >
+                        Xem Tracking Click →
+                      </button>
                     </div>
                   </div>
 

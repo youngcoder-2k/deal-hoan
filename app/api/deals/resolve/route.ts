@@ -1,6 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import {
   buildShopeeAffiliateUrl,
   buildShopeeFoodAffiliateUrl,
@@ -35,10 +35,21 @@ import { boostCashbackRate, getBoosterSettings } from "@/lib/deals/cashback-boos
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 import { getVouchers } from "@/lib/deals/vouchers";
 import { matchVouchersForProduct, type MatchedCoupon } from "@/lib/deals/matching";
-import { logAuditEvent } from "@/lib/audit/logger";
+import { logAuditEvent, type AuditLogInput } from "@/lib/audit/logger";
 import { getUserReferralSharePercent } from "@/lib/referral/service";
+import { parseClientEnvironment } from "@/lib/deals/click-tracking";
 
 export const dynamic = "force-dynamic";
+
+function scheduleAudit(input: AuditLogInput): void {
+  try {
+    after(async () => {
+      await logAuditEvent(input);
+    });
+  } catch {
+    void logAuditEvent(input);
+  }
+}
 
 function applyRefereeCommissionShare(
   cashback: number,
@@ -143,6 +154,7 @@ export async function POST(request: NextRequest) {
     const session = auth ? await auth.auth.getUser() : null;
     const currentUserId = session?.data.user?.id || null;
     const subId = formatSubIdForUser(currentUserId || undefined);
+    const clientEnv = parseClientEnvironment(request.headers.get("user-agent"));
     const refSharePctPromise = currentUserId
       ? getUserReferralSharePercent(currentUserId).catch(() => 0)
       : Promise.resolve(0);
@@ -281,7 +293,32 @@ export async function POST(request: NextRequest) {
         cashbackRate,
         matchedVouchers,
         bestVoucherDiscount,
+        canonicalUrl: lp.canonicalUrl,
       };
+
+      scheduleAudit({
+        category: "link_resolve",
+        action: "resolve_deal_link",
+        level: clientEnv.isInAppBrowser ? "warn" : "info",
+        status: "success",
+        actorType: currentUserId ? "user" : "system",
+        actorId: currentUserId || "guest",
+        targetType: "link",
+        targetId: "Lazada",
+        summary: `Kiểm tra link Lazada: ${finalName.slice(0, 120)}`,
+        metadata: {
+          platform: "Lazada",
+          productName: finalName,
+          price: finalPrice,
+          cashback: finalCashback,
+          cashbackRate,
+          subId,
+          rawUrl,
+          canonicalUrl: lp.canonicalUrl,
+          trackedLink: lp.affiliateUrl,
+          ...clientEnv,
+        },
+      });
 
       return NextResponse.json({
         success: true,
@@ -359,7 +396,32 @@ export async function POST(request: NextRequest) {
         cashbackRate,
         matchedVouchers: [],
         bestVoucherDiscount: 0,
+        canonicalUrl: rawUrl,
       };
+
+      scheduleAudit({
+        category: "link_resolve",
+        action: "resolve_deal_link",
+        level: clientEnv.isInAppBrowser ? "warn" : "info",
+        status: "success",
+        actorType: currentUserId ? "user" : "system",
+        actorId: currentUserId || "guest",
+        targetType: "link",
+        targetId: "TikTok Shop",
+        summary: `Kiểm tra link TikTok Shop: ${resolvedProduct.name.slice(0, 120)}`,
+        metadata: {
+          platform: "TikTok Shop",
+          productName: resolvedProduct.name,
+          price: finalPrice,
+          cashback: finalCashback,
+          cashbackRate,
+          subId,
+          rawUrl,
+          canonicalUrl: rawUrl,
+          trackedLink: rp.affiliateUrl,
+          ...clientEnv,
+        },
+      });
 
       return NextResponse.json({
         success: true,
@@ -667,6 +729,25 @@ export async function POST(request: NextRequest) {
     const providerProduct = hoanNgayProduct || atProduct;
     if (isCurrentShopeeFood) {
       if (!isTrackableShopeeFoodUrl(canonicalUrl)) {
+        scheduleAudit({
+          category: "link_resolve",
+          action: "resolve_shopeefood_failed",
+          level: "warn",
+          status: "failed",
+          actorType: currentUserId ? "user" : "system",
+          actorId: currentUserId || "guest",
+          targetType: "link",
+          targetId: "ShopeeFood",
+          summary: "Chưa giải mã được link quán ShopeeFood",
+          errorMessage: "shopeefood_app_link_required",
+          metadata: {
+            platform: "ShopeeFood",
+            rawUrl,
+            canonicalUrl,
+            subId,
+            ...clientEnv,
+          },
+        });
         return NextResponse.json({
           error: "shopeefood_app_link_required",
           message:
@@ -910,7 +991,47 @@ export async function POST(request: NextRequest) {
       cashbackRate,
       matchedVouchers,
       bestVoucherDiscount,
+      canonicalUrl,
+      ...(isCurrentShopeeFood
+        ? {
+            restaurantId: resolvedFoodRestaurantId || undefined,
+            brandId: foodStore?.brandId || undefined,
+            hasContract: foodStore ? foodStore.hasContract : null,
+          }
+        : {}),
     };
+
+    scheduleAudit({
+      category: "link_resolve",
+      action: isCurrentShopeeFood ? "resolve_shopeefood_link" : "resolve_deal_link",
+      level: clientEnv.isInAppBrowser ? "warn" : "info",
+      status: "success",
+      actorType: currentUserId ? "user" : "system",
+      actorId: currentUserId || "guest",
+      targetType: "link",
+      targetId: finalPlatform,
+      summary: `Kiểm tra link ${finalPlatform}: ${finalName.slice(0, 120)}`,
+      metadata: {
+        platform: finalPlatform,
+        productName: finalName,
+        price: finalPrice,
+        cashback: finalCashback,
+        cashbackRate,
+        subId,
+        rawUrl,
+        canonicalUrl,
+        trackedLink,
+        ...(isCurrentShopeeFood
+          ? {
+              restaurantId: resolvedFoodRestaurantId || null,
+              brandId: foodStore?.brandId ?? null,
+              storeName: foodStore?.name || finalName,
+              hasContract: foodStore ? foodStore.hasContract : null,
+            }
+          : {}),
+        ...clientEnv,
+      },
+    });
 
     return NextResponse.json({
       success: true,

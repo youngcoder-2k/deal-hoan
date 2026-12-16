@@ -1,8 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { handleApiError } from "@/lib/api/response";
+import { logAuditEvent } from "@/lib/audit/logger";
+import { parseClientEnvironment } from "@/lib/deals/click-tracking";
+import { formatSubIdForUser } from "@/lib/deals/affiliate";
 
 export const dynamic = "force-dynamic";
+
+const ALLOWED_ACTION_TYPES = new Set(["buy_click", "link_click", "copy_link"]);
+
+async function readBeaconOrJsonBody(request: NextRequest): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = await request.text();
+    if (!raw || !raw.trim()) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function GET() {
   try {
@@ -39,75 +55,49 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => null);
+    const body = await readBeaconOrJsonBody(request);
     if (!body) {
       return NextResponse.json({ error: "Dữ liệu không hợp lệ." }, { status: 400 });
     }
 
-    const supabase = await createSupabaseServerClient();
-    if (!supabase) {
-      // Khi ở chế độ demo/local chưa kết nối CSDL, trả về session tạm
-      return NextResponse.json({
-        success: true,
-        session: {
-          id: `sess_${Date.now()}`,
-          order_id: "ĐANG-CHỜ-SÀN",
-          platform: body.platform || "Shopee",
-          product_name: body.productName || "Sản phẩm mua qua DealHoàn",
-          product_image: body.productImage || null,
-          order_value: Number(body.orderValue) || 0,
-          cashback_amount: Number(body.cashbackAmount) || 0,
-          status: "tracking",
-          note: body.note || "Đang chờ sàn đối soát và gửi đơn (15–45 phút).",
-          created_at: new Date().toISOString(),
-          is_tracking_session: true,
-        },
-      });
-    }
+    const clientEnv = parseClientEnvironment(request.headers.get("user-agent"));
+    const rawAction = String(body.actionType || "buy_click").trim();
+    const actionType = ALLOWED_ACTION_TYPES.has(rawAction) ? rawAction : "buy_click";
+    const auditAction =
+      actionType === "copy_link"
+        ? "outbound_copy_link"
+        : actionType === "link_click"
+          ? "outbound_link_click"
+          : "outbound_buy_click";
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: "Vui lòng đăng nhập để lưu phiên hoàn tiền." },
-        { status: 401 }
-      );
-    }
-
-    const platform = String(body.platform || "Shopee");
+    const platform = String(body.platform || "Shopee").slice(0, 60);
     const productName = String(body.productName || "Sản phẩm mua qua DealHoàn").slice(0, 500);
     const productImage = body.productImage ? String(body.productImage).slice(0, 1000) : null;
     const orderValue = Math.max(0, Math.round(Number(body.orderValue) || 0));
     const cashbackAmount = Math.max(0, Math.round(Number(body.cashbackAmount) || 0));
-    const subId = body.subId ? String(body.subId).slice(0, 128) : null;
-    const note = String(
-      body.note || ""
-    ).slice(0, 500);
+    const rawUrl = body.rawUrl ? String(body.rawUrl).slice(0, 500) : null;
+    const canonicalUrl = body.canonicalUrl ? String(body.canonicalUrl).slice(0, 500) : null;
+    const trackedLink = body.trackedLink ? String(body.trackedLink).slice(0, 500) : null;
+    const restaurantId = body.restaurantId ? String(body.restaurantId).slice(0, 64) : null;
+    const brandIdNum = Number(body.brandId);
+    const brandId = Number.isFinite(brandIdNum) && brandIdNum > 0 ? Math.trunc(brandIdNum) : null;
+    const hasContract = typeof body.hasContract === "boolean" ? body.hasContract : null;
 
-    // Lưu phiên tracking trực tiếp vào Database Supabase theo user_id
-    const { data, error } = await supabase
-      .from("shopping_sessions")
-      .insert({
-        user_id: user.id,
-        order_id: "ĐANG-CHỜ-SÀN",
-        platform,
-        product_name: productName,
-        product_image: productImage,
-        order_value: orderValue,
-        cashback_amount: cashbackAmount,
-        sub_id: subId,
-        status: "tracking",
-        note,
-      })
-      .select("*")
-      .single();
+    const actionVerb =
+      actionType === "copy_link"
+        ? "Copy link hoàn tiền"
+        : actionType === "link_click"
+          ? "Bấm link rút gọn"
+          : platform.toLowerCase().includes("food")
+            ? "Bấm Đặt món ngay"
+            : "Bấm Mua ngay";
 
-    if (error) {
-      console.warn("Lỗi lưu shopping_sessions vào CSDL:", error.message);
-      // Trả về session phản hồi ngay để UI không bị gián đoạn
+    const envTag = `${actionVerb} · ${clientEnv.browserLabel}`;
+    const userNote = String(body.note || "").trim();
+    const note = (userNote ? `${envTag} · ${userNote}` : envTag).slice(0, 500);
+
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
       return NextResponse.json({
         success: true,
         session: {
@@ -126,10 +116,92 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Vui lòng đăng nhập để lưu phiên hoàn tiền." },
+        { status: 401 }
+      );
+    }
+
+    const subId = body.subId ? String(body.subId).slice(0, 128) : formatSubIdForUser(user.id);
+
+    // Ghi đồng thời vào shopping_sessions (theo user) và system_audit_logs (cho Admin Tracking & Chẩn đoán)
+    const [insertRes] = await Promise.all([
+      supabase
+        .from("shopping_sessions")
+        .insert({
+          user_id: user.id,
+          order_id: "ĐANG-CHỜ-SÀN",
+          platform,
+          product_name: productName,
+          product_image: productImage,
+          order_value: orderValue,
+          cashback_amount: cashbackAmount,
+          sub_id: subId,
+          status: "tracking",
+          note,
+        })
+        .select("*")
+        .single(),
+      logAuditEvent({
+        category: "link_resolve",
+        action: auditAction,
+        level: clientEnv.isInAppBrowser ? "warn" : "info",
+        status: "success",
+        actorType: "user",
+        actorId: user.id,
+        targetType: "link",
+        targetId: platform,
+        summary: `${actionVerb} (${platform}): ${productName.slice(0, 120)}`,
+        metadata: {
+          actionType,
+          platform,
+          productName,
+          orderValue,
+          cashbackAmount,
+          subId,
+          userEmail: user.email || null,
+          rawUrl,
+          canonicalUrl,
+          trackedLink,
+          restaurantId,
+          brandId,
+          hasContract,
+          ...clientEnv,
+        },
+      }),
+    ]);
+
+    if (insertRes.error) {
+      console.warn("Lỗi lưu shopping_sessions vào CSDL:", insertRes.error.message);
+      return NextResponse.json({
+        success: true,
+        session: {
+          id: `sess_${Date.now()}`,
+          order_id: "ĐANG-CHỜ-SÀN",
+          platform,
+          product_name: productName,
+          product_image: productImage,
+          order_value: orderValue,
+          cashback_amount: cashbackAmount,
+          sub_id: subId,
+          status: "tracking",
+          note,
+          created_at: new Date().toISOString(),
+          is_tracking_session: true,
+        },
+      });
+    }
+
     return NextResponse.json({
       success: true,
       session: {
-        ...data,
+        ...insertRes.data,
         is_tracking_session: true,
       },
     });

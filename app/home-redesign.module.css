@@ -1266,6 +1266,29 @@
 .foodAppNotice p {
   margin: 0;
 }
+.inAppWarning {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+.inAppWarning strong {
+  display: inline;
+  font-weight: 700;
+  color: #7f1d1d;
+}
+.inAppWarning > strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.inAppWarning p {
+  margin: 0;
+}
 
 @media (max-width: 600px) {
   .receipt {

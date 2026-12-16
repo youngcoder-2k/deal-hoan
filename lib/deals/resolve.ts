@@ -21,6 +21,10 @@ export type CalculatedProduct = {
   cashbackRate?: number;
   matchedVouchers?: MatchedCoupon[];
   bestVoucherDiscount?: number;
+  canonicalUrl?: string;
+  restaurantId?: string;
+  brandId?: number;
+  hasContract?: boolean | null;
 };
 
 export const SAMPLE_CHIP_PRODUCTS: Record<string, CalculatedProduct> = {
