@@ -133,8 +133,8 @@ export async function syncShopeeOrders(options: {
         const params: RecordCashbackOrderParams = {
           orderId, subId, platform: item.order_type === "food" || item.order_type === 2 || options.tenant === 2 ? "ShopeeFood" : "Shopee",
           productName: String(item.item_name ?? item.product_name ?? "Sản phẩm mua qua DealHoàn"),
-          orderValue: parseShopeeMoney(item.gmv ?? item.order_amount ?? 0),
-          commissionAmount: parseShopeeMoney(commission), status,
+          orderValue: parseShopeeMoney(item.gmv ?? item.order_amount ?? 0, { dotIsDecimal: true }),
+          commissionAmount: parseShopeeMoney(commission, { dotIsDecimal: true }), status,
           orderedAt: Number.isFinite(Number(item.create_time)) && Number(item.create_time)>0 ? new Date(Number(item.create_time)*1000).toISOString() : undefined,
           note: "Đồng bộ từ báo cáo chuyển đổi Shopee Affiliate",
           actorType: "cron",

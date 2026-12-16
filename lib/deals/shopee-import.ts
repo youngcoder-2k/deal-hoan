@@ -52,38 +52,106 @@ export function isSyntheticTestOrder(order: {
 }
 
 /**
- * Parses numeric currency strings from Shopee CSV (e.g. "250.000", "250,000", "250000 ₫", "25.50")
+ * Parses numeric currency strings from Shopee CSV/API (e.g. "250.000", "250,000", "250000 ₫", "747.375", "41.698,00").
+ *
+ * CRITICAL: Official Shopee Vietnam CSV exports plain English decimals without thousands separators
+ * (e.g. orderValue="29895", commission="747.375", "12793.48"). When `dotIsDecimal` is true, a dot
+ * followed by 3 digits ("747.375") is ALWAYS parsed as a decimal fraction (747đ), NEVER as a
+ * Vietnamese thousands separator (747,375đ = 1,000x inflation!).
  */
-export function parseShopeeMoney(raw: unknown): number {
-  if (typeof raw === "number") return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+export function parseShopeeMoney(
+  raw: unknown,
+  options?: { dotIsDecimal?: boolean }
+): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
   if (!raw) return 0;
   let str = String(raw).trim();
   // Strip currency symbols and letters
   str = str.replace(/[₫đVNDvndUSD$]/g, "").trim();
   if (!str) return 0;
 
-  // If format is Vietnamese dot separator: 250.000 or 1.250.000 or 41.698,00
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(str)) {
-    str = str.replace(/\./g, "").replace(",", ".");
-    return Math.max(0, Math.round(parseFloat(str) || 0));
-  }
-
-  // If format is comma separator: 250,000 or 1,250,000 or 41,698.00
-  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(str)) {
+  // If format is English comma thousands with optional dot decimal: 250,000 or 1,250,000 or 41,698.00
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(str)) {
     str = str.replace(/,/g, "");
     return Math.max(0, Math.round(parseFloat(str) || 0));
   }
 
-  // If format is plain integer with comma decimal (e.g. "41698,00" or "41698,0000" or "0,00")
+  // If format is Vietnamese dot thousands with explicit comma decimal (unambiguous): 41.698,00 or 1.250.000,5
+  if (/^[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(str)) {
+    str = str.replace(/\./g, "").replace(",", ".");
+    return Math.max(0, Math.round(parseFloat(str) || 0));
+  }
+
+  // If format is multi-group Vietnamese dot thousands (2+ dot groups, unambiguous): 1.250.000
+  if (/^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(str)) {
+    str = str.replace(/\./g, "");
+    return Math.max(0, Math.round(parseFloat(str) || 0));
+  }
+
+  // Single-dot 3-digit format (e.g. "250.000" vs "747.375"):
+  // Only treat as Vietnamese thousands separator when NOT in dot-decimal mode AND leading digit is 1-9 (never "0.375")
+  if (!options?.dotIsDecimal && /^[1-9]\d{0,2}\.\d{3}$/.test(str)) {
+    str = str.replace(/\./g, "");
+    return Math.max(0, Math.round(parseFloat(str) || 0));
+  }
+
+  // Plain integer with comma decimal (e.g. "41698,00" or "41698,0000" or "0,00")
   if (/^\d+,\d+$/.test(str)) {
     str = str.replace(",", ".");
     return Math.max(0, Math.round(parseFloat(str) || 0));
   }
 
-  // Otherwise clean all non-digits except dot
+  // Otherwise clean all non-digits except dot (dot is decimal point: "747.375" -> 747, "12793.48" -> 12793)
   const clean = str.replace(/[^\d.]/g, "");
   const num = parseFloat(clean);
   return Number.isFinite(num) ? Math.max(0, Math.round(num)) : 0;
+}
+
+/**
+ * Detects whether a CSV report uses standard English dot-decimal numbers (like official Shopee Vietnam
+ * exports: "29895", "12793.48", "747.375") versus Vietnamese dot-thousands formatting ("490.566", "41.698,00").
+ */
+function detectCsvDotIsDecimal(
+  rows: string[][],
+  headerRowIndex: number,
+  moneyColIndices: number[]
+): boolean {
+  if (moneyColIndices.length === 0) return false;
+  let hasExplicitDotDecimal = false;
+  let hasPlainLargeInt = false;
+  let hasExplicitVnLocale = false;
+
+  for (let r = headerRowIndex + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length === 0) continue;
+    for (const colIdx of moneyColIndices) {
+      const raw = row[colIdx];
+      if (!raw) continue;
+      const str = String(raw).replace(/[₫đVNDvndUSD$\s]/g, "").trim();
+      if (!str || str === "0") continue;
+
+      if (
+        /^[1-9]\d{0,2}(\.\d{3})+,\d+$/.test(str) ||
+        /^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(str) ||
+        /^\d+,\d+$/.test(str)
+      ) {
+        hasExplicitVnLocale = true;
+      } else if (
+        /^\d+\.\d{1,2}$/.test(str) ||
+        /^\d{4,}\.\d+$/.test(str) ||
+        /^\d+\.\d{4,}$/.test(str) ||
+        /^0\.\d+$/.test(str)
+      ) {
+        hasExplicitDotDecimal = true;
+      } else if (/^[1-9]\d{3,}$/.test(str)) {
+        // 4+ digit plain integers without dot separators (e.g. "29895", "40600") indicate non-VN-thousands export
+        hasPlainLargeInt = true;
+      }
+    }
+  }
+
+  if (hasExplicitVnLocale && !hasExplicitDotDecimal) return false;
+  return hasExplicitDotDecimal || hasPlainLargeInt;
 }
 
 /**
@@ -519,6 +587,28 @@ export function parseShopeeConversionReport(
     isCommPaid: boolean;
   }
 
+  const moneyColIndices = [
+    headerMap.orderValue,
+    headerMap.orderTotalCommission,
+    headerMap.totalCommission,
+    headerMap.productCommission,
+    headerMap.orderCommission,
+    headerMap.commission,
+  ].filter((idx): idx is number => idx !== undefined);
+  const dotIsDecimal = detectCsvDotIsDecimal(rows, headerRowIndex, moneyColIndices);
+  const parseMoney = (val: unknown, rowOrderValue?: number): number => {
+    const parsed = parseShopeeMoney(val, { dotIsDecimal });
+    // Safety net even on single-row ambiguous CSVs: if a single-dot 3-digit commission (e.g. "747.375")
+    // was parsed as thousands (> orderValue), reinterpret it as a decimal fraction.
+    if (!dotIsDecimal && rowOrderValue && rowOrderValue > 0 && parsed > rowOrderValue) {
+      const cleaned = String(val ?? "").replace(/[₫đVNDvndUSD$\s]/g, "").trim();
+      if (/^[1-9]\d{0,2}\.\d{3}$/.test(cleaned)) {
+        return parseShopeeMoney(cleaned, { dotIsDecimal: true });
+      }
+    }
+    return parsed;
+  };
+
   const orderGroups = new Map<string, RawOrderRow[]>();
 
   for (let r = headerRowIndex + 1; r < rows.length; r++) {
@@ -567,13 +657,13 @@ export function parseShopeeConversionReport(
         }
       }
     }
-    const orderValue = parseShopeeMoney(rawOrderValue);
+    const orderValue = parseMoney(rawOrderValue);
 
-    const orderTotalComm = headerMap.orderTotalCommission !== undefined ? parseShopeeMoney(row[headerMap.orderTotalCommission]) : 0;
-    const totalComm = headerMap.totalCommission !== undefined ? parseShopeeMoney(row[headerMap.totalCommission]) : 0;
-    const prodComm = headerMap.productCommission !== undefined ? parseShopeeMoney(row[headerMap.productCommission]) : 0;
-    const orderComm = headerMap.orderCommission !== undefined ? parseShopeeMoney(row[headerMap.orderCommission]) : 0;
-    const anyComm = headerMap.commission !== undefined ? parseShopeeMoney(row[headerMap.commission]) : 0;
+    const orderTotalComm = headerMap.orderTotalCommission !== undefined ? parseMoney(row[headerMap.orderTotalCommission], orderValue) : 0;
+    const totalComm = headerMap.totalCommission !== undefined ? parseMoney(row[headerMap.totalCommission], orderValue) : 0;
+    const prodComm = headerMap.productCommission !== undefined ? parseMoney(row[headerMap.productCommission], orderValue) : 0;
+    const orderComm = headerMap.orderCommission !== undefined ? parseMoney(row[headerMap.orderCommission], orderValue) : 0;
+    const anyComm = headerMap.commission !== undefined ? parseMoney(row[headerMap.commission], orderValue) : 0;
 
     const itemComm = Math.max(totalComm, prodComm + orderComm, anyComm);
 

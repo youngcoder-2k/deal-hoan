@@ -129,4 +129,29 @@ test('Shopee CSV money parser: handles 4-decimal-places and comma decimal repres
   assert.equal(parseShopeeMoney('250,000'), 250000);
   assert.equal(parseShopeeMoney('0,00'), 0);
   assert.equal(parseShopeeMoney('0,0000'), 0);
+  assert.equal(parseShopeeMoney('0.375'), 0, 'Leading 0.xxx must always be parsed as decimal, never 375');
+  assert.equal(parseShopeeMoney('747.375', { dotIsDecimal: true }), 747);
+  assert.equal(parseShopeeMoney('12793.48', { dotIsDecimal: true }), 12793);
+});
+
+test('Official Shopee Vietnam CSV with 3-decimal commissions (747.375) never inflates 1,000x to 747,375đ', () => {
+  const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
+
+  // Exact real row from AffiliateCommissionReport_202612160848.csv (29,895đ * 2.5% = 747.375đ)
+  const officialCsv = `ID đơn hàng,Trạng thái đặt hàng,Checkout id,Thời Gian Đặt Hàng,Thời gian hoàn thành,Thời gian Click,Tên Shop,Shop id,Loại Shop,Item id,Tên Item,ID Model,Loại sản phẩm,Promotion id,L1 Danh mục toàn cầu,L2 Danh mục toàn cầu,L3 Danh mục toàn cầu,Giá(₫),Số lượng,Loại Hoa hồng,Đối tác chiến dịchr,Giá trị đơn hàng (₫),Số tiền hoàn trả (₫),Tỷ lệ sản phẩm hoa hồng Shope,Hoa hồng Shopee trên sản phẩm(₫),Tỷ lệ sản phẩm hoa hồng người bán,Hoa hồng Xtra trên sản phẩm(₫),Tổng hoa hồng sản phẩm(₫),Hoa hồng đơn hàng từ Shopee(₫),Hoa hồng đơn hàng từ Người bán(₫),Tổng hoa hồng đơn hàng(₫),Tên MNC đã liên kết,Mã hợp đồng MCN,Mức phí quản lý MCN,Phí quản lý MCN(₫),Mức hoa hồng tiếp thị liên kết theo thỏa thuận,Hoa hồng ròng tiếp thị liên kết(₫),Trạng thái sản phẩm liên kết,Ghi chú sản phẩm,Loại thuộc tính,Trạng thái người mua,Sub_id1,Sub_id2,Sub_id3,Sub_id4,Sub_id5,Kênh,Content Type
+2612150RS4AV87,Đang chờ xử lý,251026613216849,2026-12-15 16:36:53,,2026-12-09 09:03:01,Top Value,1175586038,C2C(Non-CB),58152015009,[Top Value] Thảm Lau Chân In Hình Bàn Chân Siêu THấm Hút Chống Trơn Trượt Nhà Bếp Phòng Tắm Cỡ Lớn 40x60cm,405195777119,Normal Product,,Nhà cửa & Đời sống,Trang trí nhà cửa,Thảm chùi chân,40600,1,Shopee Comm,,29895,,2.50%,747.375,0.00%,0,747.375,747.375,0,747.375,,0,0.00%,0,100.00%,747.375,Đang chờ xử lý,"Đang chờ xử lý",Đơn hàng từ cùng một Shop,Đã tồn tại,dh668a48523510472f8fb2cfe6e8f5a58b,,,,,Websites,`;
+
+  const res = parseShopeeConversionReport(officialCsv, { userCashbackPercent: 88.0 });
+  assert.equal(res.validOrders.length, 1);
+  assert.equal(res.validOrders[0].orderId, '2612150RS4AV87');
+  assert.equal(res.validOrders[0].orderValue, 29895);
+  assert.equal(res.validOrders[0].commissionAmount, 747, '747.375đ must parse as 747đ, NOT 747,375đ');
+  assert.equal(res.validOrders[0].netCommission, 665, '747 * 0.89 = 665đ');
+  assert.equal(res.validOrders[0].cashbackAmount, 585, '665 * 0.88 = 585đ, NOT 585,344đ');
+
+  // Even a 1-row CSV with a 3-digit order value and 3-decimal commission must not inflate 1,000x
+  const tinySingleRowCsv = `ID đơn hàng,Giá trị đơn hàng (₫),Tổng hoa hồng đơn hàng(₫),Trạng thái đặt hàng,Sub_id1
+261215TINY0001,995,24.875,Đang chờ xử lý,dh668a48523510472f8fb2cfe6e8f5a58b`;
+  const tinyRes = parseShopeeConversionReport(tinySingleRowCsv, { userCashbackPercent: 88.0 });
+  assert.equal(tinyRes.validOrders[0].commissionAmount, 25, '24.875đ on 995đ order must parse as 25đ, NOT 24,875đ');
 });
