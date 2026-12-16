@@ -174,25 +174,62 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
               </button>
             )}
           </div>
-          <button
-            type="button"
-            className={styles.mobileMenuBtn}
-            aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
-            aria-expanded={mobileMenuOpen}
-            aria-controls={mobileMenuId}
-            onClick={() => {
-              if (!mobileMenuOpen && account && user) {
-                warmWallet();
-              }
-              setMobileMenuOpen((prev) => !prev);
-            }}
-          >
-            {mobileMenuOpen ? (
-              <XIcon size={22} weight="bold" aria-hidden="true" />
+          <div className={styles.mobileHeaderActions}>
+            {account && user ? (
+              <button
+                type="button"
+                className={styles.mobileQuickAccountBtn}
+                onMouseEnter={warmWallet}
+                onTouchStart={warmWallet}
+                onClick={() => {
+                  closeMobileMenu();
+                  account.openAccountDialog();
+                }}
+                aria-label={`Mở ví và tài khoản ${userDisplayName}`}
+                title="Mở ví hoàn tiền & tài khoản"
+              >
+                <WalletAvatarSwap
+                  avatarUrl={user.user_metadata?.avatar_url}
+                  fallbackInitial={userInitial}
+                />
+                <span className={styles.mobileQuickAccountName}>{userFirstName}</span>
+                <span className={styles.mobileQuickBalance}>
+                  {account.userBalance !== null ? formatHeaderBalance(account.userBalance) : "Ví"}
+                </span>
+              </button>
             ) : (
-              <ListIcon size={23} weight="bold" aria-hidden="true" />
+              <button
+                type="button"
+                className={styles.mobileQuickLoginBtn}
+                disabled={loading || account?.authPending}
+                onClick={() => {
+                  closeMobileMenu();
+                  account?.signInWithGoogle();
+                }}
+              >
+                {account?.authPending ? "Đang mở…" : "Đăng nhập"}
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              className={styles.mobileMenuBtn}
+              aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls={mobileMenuId}
+              onClick={() => {
+                if (!mobileMenuOpen && account && user) {
+                  warmWallet();
+                }
+                setMobileMenuOpen((prev) => !prev);
+              }}
+            >
+              {mobileMenuOpen ? (
+                <XIcon size={22} weight="bold" aria-hidden="true" />
+              ) : (
+                <ListIcon size={23} weight="bold" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
 
         {mobileMenuOpen && (

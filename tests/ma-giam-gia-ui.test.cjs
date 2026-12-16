@@ -83,6 +83,7 @@ test("the shared header shows the wallet for members and the admin link only for
       }));
       assert.match(html, /value="nhà bếp"/);
       assert.match(html, /class="account-wallet-btn".*>Hoan<.*>12\.5k</);
+      assert.match(html, /aria-label="Mở ví và tài khoản Hoan Nguyen".*>Hoan<.*>12\.5k</);
       assert.doesNotMatch(html, /Đăng nhập/);
       assert.equal(html.includes('href="/admin"'), isUserAdmin);
     }
