@@ -81,12 +81,12 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
           </div>
         </div>
         <div className={s.clock} data-xmas-clock="true">
-          <AlarmIcon className={s.alarm} aria-hidden="true" />
-          <div className={s.slot}>
+          <AlarmIcon className={s.alarm} data-xmas-alarm="true" aria-hidden="true" />
+          <div className={s.slot} data-xmas-slot="true">
             <strong>Khung {state?.countdown.nextSlot ?? "--:--"}</strong>
             <span>Bắt đầu sau</span>
           </div>
-          <div className={s.timer} role="timer" aria-label="Đếm ngược đến khung tiếp theo">
+          <div className={s.timer} data-xmas-timer="true" role="timer" aria-label="Đếm ngược đến khung tiếp theo">
             <span>{state?.countdown.hh ?? "--"}</span>:<span>{state?.countdown.mm ?? "--"}</span>:<span>{state?.countdown.ss ?? "--"}</span>
           </div>
         </div>
