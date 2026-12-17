@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
 import { PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
@@ -318,11 +318,15 @@ export default function SupportChatWidget() {
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const listRef = useRef<HTMLDivElement | null>(null);
+  const spacerRef = useRef<HTMLDivElement | null>(null);
+  const messageRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesRef = useRef<ChatMessage[]>(messages);
   const isStreamingRef = useRef(isStreaming);
-  const shouldAutoScrollRef = useRef(true);
+  const anchoredUserMsgIdRef = useRef<string | null>(null);
+  const pendingScrollToAnchorRef = useRef(false);
+  const prevOpenRef = useRef(false);
   const streamRef = useRef<SmoothStreamState>({
     activeId: null,
     targetText: "",
@@ -434,37 +438,115 @@ export default function SupportChatWidget() {
     st.rafId = window.requestAnimationFrame(tick);
   }, [commitRevealedText]);
 
-  const scrollToBottom = useCallback((force = false) => {
-    const el = listRef.current;
-    if (!el) return;
-    if (force || shouldAutoScrollRef.current) {
-      el.scrollTop = el.scrollHeight;
+  const syncAnchorSpacerAndScroll = useCallback((scrollToAnchor: boolean, smooth: boolean) => {
+    const listEl = listRef.current;
+    const spacerEl = spacerRef.current;
+    if (!listEl || !spacerEl) return;
+
+    const anchorId = anchoredUserMsgIdRef.current;
+    const userEl = anchorId ? messageRowRefs.current.get(anchorId) : undefined;
+    if (!anchorId || !userEl) {
+      spacerEl.style.display = "none";
+      spacerEl.style.marginTop = "0px";
+      spacerEl.style.height = "0px";
+      return;
+    }
+
+    const cs = window.getComputedStyle(listEl);
+    const paddingTop = parseFloat(cs.paddingTop) || 14;
+    const paddingBottom = parseFloat(cs.paddingBottom) || 12;
+    const rowGap = parseFloat(cs.rowGap) || 10;
+    const viewportHeight = listEl.clientHeight;
+
+    const lastContentEl = spacerEl.previousElementSibling as HTMLElement | null;
+    const lastContentBottom = lastContentEl
+      ? lastContentEl.offsetTop + lastContentEl.offsetHeight
+      : userEl.offsetTop + userEl.offsetHeight;
+    const turnContentHeight = Math.max(0, lastContentBottom - userEl.offsetTop);
+
+    const deficit = viewportHeight - paddingTop - paddingBottom - turnContentHeight;
+    if (deficit > 1) {
+      spacerEl.style.display = "block";
+      spacerEl.style.marginTop = `-${rowGap}px`;
+      spacerEl.style.height = `${Math.ceil(deficit)}px`;
+    } else {
+      spacerEl.style.display = "none";
+      spacerEl.style.marginTop = "0px";
+      spacerEl.style.height = "0px";
+    }
+
+    if (scrollToAnchor) {
+      const targetTop = Math.max(0, userEl.offsetTop - paddingTop);
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      listEl.scrollTo({
+        top: targetTop,
+        behavior: smooth && !reducedMotion ? "smooth" : "auto",
+      });
     }
   }, []);
 
-  const handleMessagesScroll = useCallback(() => {
-    const el = listRef.current;
-    if (!el) return;
-    shouldAutoScrollRef.current =
-      el.scrollHeight - el.scrollTop - el.clientHeight < 64;
-  }, []);
+  useLayoutEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
 
-  useEffect(() => {
-    if (open) {
-      scrollToBottom();
+    if (!open) {
+      if (!isStreamingRef.current) {
+        anchoredUserMsgIdRef.current = null;
+      }
+      return;
     }
-  }, [open, messages, isStreaming, scrollToBottom]);
+
+    if (pendingScrollToAnchorRef.current) {
+      pendingScrollToAnchorRef.current = false;
+      syncAnchorSpacerAndScroll(true, !justOpened);
+      return;
+    }
+
+    if (justOpened) {
+      if (anchoredUserMsgIdRef.current) {
+        syncAnchorSpacerAndScroll(true, false);
+      } else {
+        syncAnchorSpacerAndScroll(false, false);
+        const listEl = listRef.current;
+        if (listEl) {
+          listEl.scrollTop = listEl.scrollHeight;
+        }
+      }
+      return;
+    }
+
+    if (anchoredUserMsgIdRef.current) {
+      // Keep bottom spacer shrinking in lockstep as AI response streams in
+      syncAnchorSpacerAndScroll(false, false);
+    } else {
+      syncAnchorSpacerAndScroll(false, false);
+    }
+  }, [open, messages, errorText, syncAnchorSpacerAndScroll]);
+
+  // Keep spacer accurate if the chat viewport resizes (e.g. mobile keyboard open/close)
+  useEffect(() => {
+    if (!open || typeof ResizeObserver === "undefined") return;
+    const listEl = listRef.current;
+    if (!listEl) return;
+    const ro = new ResizeObserver(() => {
+      if (anchoredUserMsgIdRef.current) {
+        syncAnchorSpacerAndScroll(false, false);
+      }
+    });
+    ro.observe(listEl);
+    return () => ro.disconnect();
+  }, [open, syncAnchorSpacerAndScroll]);
 
   useEffect(() => {
     if (open) {
-      shouldAutoScrollRef.current = true;
-      scrollToBottom(true);
       const id = window.setTimeout(() => {
         inputRef.current?.focus();
       }, 60);
       return () => window.clearTimeout(id);
     }
-  }, [open, scrollToBottom]);
+  }, [open]);
 
   // Flush completed stream immediately if tab becomes hidden so it never stalls
   useEffect(() => {
@@ -534,7 +616,14 @@ export default function SupportChatWidget() {
       { role: "user" as const, content: text },
     ].slice(-10);
 
-    shouldAutoScrollRef.current = true;
+    const hadPriorHistory = messagesRef.current.some((m) => m.role === "user");
+    if (hadPriorHistory) {
+      anchoredUserMsgIdRef.current = userMsg.id;
+      pendingScrollToAnchorRef.current = true;
+    } else {
+      anchoredUserMsgIdRef.current = null;
+      pendingScrollToAnchorRef.current = false;
+    }
     setMessages((prev) => [...prev, userMsg, placeholderAssistant]);
     isStreamingRef.current = true;
     setIsStreaming(true);
@@ -698,8 +787,12 @@ export default function SupportChatWidget() {
     setIsStreaming(false);
     setStreamingMessageId(null);
     setErrorText(null);
-    shouldAutoScrollRef.current = true;
+    anchoredUserMsgIdRef.current = null;
+    pendingScrollToAnchorRef.current = false;
     setMessages([WELCOME_MESSAGE]);
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
     inputRef.current?.focus();
   };
 
@@ -784,7 +877,6 @@ export default function SupportChatWidget() {
             <div
               className={s.messages}
               ref={listRef}
-              onScroll={handleMessagesScroll}
               aria-live="polite"
             >
               {messages.map((msg) => {
@@ -798,6 +890,14 @@ export default function SupportChatWidget() {
                 return (
                   <div
                     key={msg.id}
+                    data-msg-id={msg.id}
+                    ref={(node) => {
+                      if (node) {
+                        messageRowRefs.current.set(msg.id, node);
+                      } else {
+                        messageRowRefs.current.delete(msg.id);
+                      }
+                    }}
                     className={`${s.row} ${
                       msg.role === "user" ? s.rowUser : s.rowAssistant
                     }`}
@@ -844,6 +944,8 @@ export default function SupportChatWidget() {
                   {errorText}
                 </div>
               )}
+
+              <div ref={spacerRef} className={s.scrollSpacer} aria-hidden="true" />
             </div>
 
             <div className={s.footer}>
