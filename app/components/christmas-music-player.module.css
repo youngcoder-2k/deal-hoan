@@ -10,28 +10,35 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  background: linear-gradient(135deg, #0d5b36 0%, #147346 100%);
+  border: 1.5px solid rgba(253, 230, 138, 0.58);
+  background: linear-gradient(145deg, #178a54 0%, #0d5b36 58%, #094528 100%);
   color: #ffffff;
-  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.34), 0 2px 6px rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 10px 26px rgba(13, 91, 54, 0.42),
+    0 0 0 3px rgba(20, 115, 70, 0.16),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35);
   cursor: pointer;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.2s ease,
+  overflow: visible;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
     filter 0.2s ease;
 }
 
 .toggleBtn:hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow: 0 13px 28px rgba(13, 91, 54, 0.42), 0 3px 8px rgba(15, 23, 42, 0.14);
+  transform: translateY(-2px) scale(1.06);
+  filter: brightness(1.08);
+  box-shadow:
+    0 14px 32px rgba(13, 91, 54, 0.5),
+    0 0 0 5px rgba(251, 191, 36, 0.24),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45);
 }
 
 .toggleBtn:active {
-  transform: scale(0.95);
+  transform: scale(0.93);
 }
 
 .toggleBtn:focus-visible {
@@ -39,51 +46,259 @@
   outline-offset: 3px;
 }
 
+/* Trạng thái chờ chạm/bấm: rung nhẹ kiểu chuông Noel + ánh sáng nổi bật thu hút bấm */
+.attention {
+  animation: xmasBellNudge 2.8s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.attention:hover {
+  animation: none;
+}
+
+/* Trạng thái đang phát nhạc: tỏa hào quang xanh lá nhịp thở dịu mắt */
+.playing {
+  box-shadow:
+    0 10px 28px rgba(13, 91, 54, 0.48),
+    0 0 18px rgba(74, 222, 128, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.38);
+  animation: xmasMusicGlow 2.4s ease-in-out infinite;
+}
+
 .muted svg {
   opacity: 0.88;
 }
 
-.pulseRing {
+/* Lớp cắt ánh bóng lướt chéo bên trong quả cầu xanh */
+.orbClip {
   position: absolute;
-  inset: -4px;
+  inset: 0;
   border-radius: 999px;
-  border: 2px solid rgba(20, 115, 70, 0.45);
+  overflow: hidden;
   pointer-events: none;
-  animation: xmasSoundPulse 2s ease-out infinite;
 }
 
+.shimmer {
+  position: absolute;
+  top: -30%;
+  left: -75%;
+  width: 55%;
+  height: 160%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(254, 243, 199, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: rotate(24deg);
+  animation: xmasOrbShimmer 3.2s ease-in-out infinite;
+}
+
+.iconWrap {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Hai vòng sóng sonar lan tỏa xen kẽ quanh nút loa */
+.pulseRing,
+.pulseRingSecondary {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.pulseRing {
+  border: 2px solid rgba(251, 191, 36, 0.72);
+  animation: xmasSoundSonar 2.1s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.pulseRingSecondary {
+  border: 2px solid rgba(22, 163, 74, 0.62);
+  animation: xmasSoundSonar 2.1s cubic-bezier(0.2, 0.7, 0.3, 1) 1.05s infinite;
+}
+
+/* Nốt nhạc bay nhẹ lên phía trên nút loa (tương phản rõ trên nền tuyết sáng) */
+.floatNote,
+.floatNoteAlt {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  color: #d97706;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 6px rgba(251, 191, 36, 0.55);
+  pointer-events: none;
+  user-select: none;
+  z-index: 3;
+}
+
+.floatNote {
+  animation: xmasNoteDrift 2.6s ease-out infinite;
+}
+
+.floatNoteAlt {
+  right: auto;
+  left: 4px;
+  font-size: 12px;
+  color: #0d683b;
+  text-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 6px rgba(22, 163, 74, 0.35);
+  animation: xmasNoteDriftAlt 2.6s ease-out 1.3s infinite;
+}
+
+/* Huy hiệu 3 cột sóng âm nhảy theo nhạc ở góc trên phải nút loa khi đang phát */
 .waveDot {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 7px;
-  height: 7px;
+  top: -3px;
+  right: -3px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1.5px;
+  width: 17px;
+  height: 17px;
+  padding-bottom: 4px;
   border-radius: 999px;
-  background: #4ade80;
-  border: 1.5px solid #0d5b36;
-  animation: xmasWaveBlink 1.5s ease-in-out infinite;
+  background: linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+  border: 1.5px solid #fef3c7;
+  box-shadow: 0 2px 6px rgba(9, 69, 40, 0.45);
+  pointer-events: none;
 }
 
-@keyframes xmasSoundPulse {
+.eqBar {
+  width: 2px;
+  height: 7px;
+  border-radius: 99px;
+  background: #ffffff;
+  transform-origin: bottom center;
+  animation: xmasEqBounce 0.9s ease-in-out infinite;
+}
+
+.eqBar:nth-child(2) {
+  animation-delay: 0.22s;
+  height: 9px;
+}
+
+.eqBar:nth-child(3) {
+  animation-delay: 0.44s;
+  height: 6px;
+}
+
+@keyframes xmasSoundSonar {
   0% {
-    transform: scale(0.96);
-    opacity: 0.75;
+    transform: scale(0.98);
+    opacity: 0.88;
+  }
+  70% {
+    opacity: 0.25;
   }
   100% {
-    transform: scale(1.26);
+    transform: scale(1.62);
     opacity: 0;
   }
 }
 
-@keyframes xmasWaveBlink {
+@keyframes xmasBellNudge {
+  0%,
+  58%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  64% {
+    transform: rotate(-10deg) scale(1.07);
+  }
+  70% {
+    transform: rotate(10deg) scale(1.07);
+  }
+  76% {
+    transform: rotate(-7deg) scale(1.04);
+  }
+  82% {
+    transform: rotate(5deg) scale(1.02);
+  }
+  88% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes xmasOrbShimmer {
+  0%,
+  55% {
+    transform: translateX(0) rotate(24deg);
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  92% {
+    transform: translateX(250%) rotate(24deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(260%) rotate(24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes xmasMusicGlow {
   0%,
   100% {
-    opacity: 1;
-    transform: scale(1);
+    box-shadow:
+      0 10px 26px rgba(13, 91, 54, 0.44),
+      0 0 14px rgba(74, 222, 128, 0.28),
+      inset 0 1px 1px rgba(255, 255, 255, 0.35);
   }
   50% {
-    opacity: 0.55;
-    transform: scale(0.82);
+    box-shadow:
+      0 12px 30px rgba(13, 91, 54, 0.56),
+      0 0 22px rgba(251, 191, 36, 0.38),
+      inset 0 1px 2px rgba(255, 255, 255, 0.48);
+  }
+}
+
+@keyframes xmasNoteDrift {
+  0% {
+    transform: translate(0, 2px) scale(0.75) rotate(-8deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(11px, -22px) scale(1.08) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes xmasNoteDriftAlt {
+  0% {
+    transform: translate(0, 2px) scale(0.7) rotate(6deg);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-10px, -20px) scale(1.02) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes xmasEqBounce {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 
@@ -94,14 +309,20 @@
   }
 
   .toggleBtn {
-    width: 42px;
-    height: 42px;
+    width: 46px;
+    height: 46px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .attention,
+  .playing,
+  .shimmer,
   .pulseRing,
-  .waveDot {
+  .pulseRingSecondary,
+  .floatNote,
+  .floatNoteAlt,
+  .eqBar {
     animation: none;
   }
   .toggleBtn {

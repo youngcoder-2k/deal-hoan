@@ -228,6 +228,12 @@ export default function ChristmasMusicPlayer() {
 
   if (!isChristmas) return null;
 
+  const isWaitingUnlock = isEnabled && !isAudible;
+  const btnClassName = [
+    s.toggleBtn,
+    !isEnabled ? s.muted : isAudible ? s.playing : s.attention,
+  ].join(" ");
+
   return (
     <div className={s.root}>
       <audio
@@ -243,14 +249,42 @@ export default function ChristmasMusicPlayer() {
         ref={toggleBtnRef}
         type="button"
         onClick={handleToggle}
-        className={`${s.toggleBtn} ${isEnabled ? "" : s.muted}`}
+        className={btnClassName}
         aria-label={isEnabled ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
         aria-pressed={isEnabled}
         title={isEnabled ? "Đang bật nhạc Giáng Sinh — Bấm để tắt" : "Đang tắt nhạc Giáng Sinh — Bấm để bật"}
       >
-        {isEnabled && !isAudible && <span className={s.pulseRing} aria-hidden="true" />}
-        {isEnabled ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
-        {isEnabled && isAudible && <span className={s.waveDot} aria-hidden="true" />}
+        {isEnabled && (
+          <span className={s.orbClip} aria-hidden="true">
+            <span className={s.shimmer} />
+          </span>
+        )}
+        {isWaitingUnlock && (
+          <>
+            <span className={s.pulseRing} aria-hidden="true" />
+            <span className={s.pulseRingSecondary} aria-hidden="true" />
+          </>
+        )}
+        {isEnabled && (
+          <>
+            <span className={s.floatNote} aria-hidden="true">
+              ♪
+            </span>
+            <span className={s.floatNoteAlt} aria-hidden="true">
+              ♫
+            </span>
+          </>
+        )}
+        <span className={s.iconWrap}>
+          {isEnabled ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
+        </span>
+        {isEnabled && isAudible && (
+          <span className={s.waveDot} aria-hidden="true">
+            <span className={s.eqBar} />
+            <span className={s.eqBar} />
+            <span className={s.eqBar} />
+          </span>
+        )}
       </button>
     </div>
   );
