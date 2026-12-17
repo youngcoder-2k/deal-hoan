@@ -1440,3 +1440,75 @@
     .heroIllustration > img { visibility: hidden; }
   }
 }
+
+/* One continuous snowy surface around the input and guide. */
+:global(html[data-site-theme="christmas"]) .calculatorIntro {
+  min-width: 0;
+  & .calculatorState::before, & .calculatorState::after,
+  & .emptyCoin, & .emptyEyebrow svg, & .stepSparkle, & .emptySupport { display: none; }
+  & .inputActionRow {
+    border-width: 1.5px;
+    box-shadow: none;
+    gap: 10px;
+  }
+  & .inputActionRow:focus-within { box-shadow: 0 0 0 2px #ff5e251a; }
+  & .inputActionRow::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    flex: none;
+    background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23858a98' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7 .3l4-4a4.5 4.5 0 0 0-6.4-6.4L12 5.5M14 11a5 5 0 0 0-7-.3l-4 4a4.5 4.5 0 0 0 6.4 6.4L12 18.5'/%3E%3C/svg%3E");
+  }
+  & .inlineCalcBtn { background: linear-gradient(#ff6726,#ff4b0d); box-shadow: none; }
+  & .inlineCalcBtn:hover:not(:disabled) { filter: brightness(.94); }
+  & .emptyCard { padding-inline: 0; }
+  & .emptyEyebrow { color: #ed450d; background: #ffe3d2; }
+  & .emptyDescription, & .stepLabel { color: #30343b; }
+  & .stepIcon { border: none; }
+  & .stepIcon > span {
+    top: calc(100% + 3px);
+    left: 50%;
+    transform: translateX(-50%);
+    border: none;
+    font-weight: 700;
+  }
+  & .steps li { gap: 29px; }
+  & .guideFooter { border: none; padding-bottom: 0; }
+  & .guideLink { color: #ef450e; }
+  & .guideLink:hover { color: #bc3307; }
+  & .guideLink svg { width: 1.8em; height: 1.8em; }
+  @media (min-width: 601px) {
+    & .inputActionRow { height: 65px; border-radius: 19px; }
+    & .inputActionRow input, & .inputActionRow input::placeholder { font-size: 17px; }
+    & .inlineCalcBtn { width: 24%; min-width: 106px; height: 51px; font-size: 19px; }
+    & .inlineCalcBtn svg { width: 26px; height: 26px; }
+    & .emptyCard { padding-top: 17px; }
+    & .emptyEyebrow { font-size: 17px; padding: 8px 22px; }
+    & .emptyCard h2 { font-size: clamp(28px, 3vw, 35px); margin: 10px 0 7px; }
+    & .emptyDescription, & .stepLabel, & .guideLink { font-size: 18px; }
+    & .steps { margin-top: 34px; gap: 30px; }
+    & .steps li { gap: 35px; }
+    & .stepIcon { width: 126px; height: 107px; }
+    & .stepIcon > span { width: 28px; height: 28px; font-size: 18px; }
+    & .guideFooter { margin-top: 30px; }
+  }
+  @media (max-width: 600px) {
+    & .emptyCard h2 { font-size: min(6.35vw, 28px); }
+    & .guideLink { font-size: min(4vw, 14px); }
+    & .inputActionRow { gap: 5px; padding-left: 8px; }
+    & .inputActionRow::before { width: 16px; }
+    & .inputActionRow input::placeholder { font-size: clamp(11px,3.2vw,14px); }
+    & .guideFooter { margin-top: 12px; padding-top: 4px; }
+  }
+}
+.snowArrow {
+  position: absolute;
+  width: 36%;
+  right: -15px;
+  transform: translateX(50%);
+  top: 40px;
+  color: #ff7139;
+}
+@media (max-width: 600px) {
+  .snowArrow { top: 24px; right: -6px; width: 27%; }
+}

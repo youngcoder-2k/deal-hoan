@@ -161,7 +161,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           {busy ? (
             <>Đang tìm tiền hoàn<br />cho bạn…</>
           ) : (
-            <>Dán link,<br />xem ngay tiền hoàn</>
+            <>Dán link,{isChristmas ? " " : <br />}xem ngay tiền hoàn</>
           )}
         </h2>
         <p className={styles.emptyDescription}>
@@ -179,8 +179,14 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
                 <Icon size={42} weight="bold" aria-hidden="true" />
               )}
             </div>
-            <span className={styles.stepLabel}>{title}<br />{detail}</span>
-            {index < 2 && <ArrowArcRightIcon className={styles.stepArrow} size={36} weight="light" aria-hidden="true" />}
+            <span className={styles.stepLabel}>{isChristmas ? ["Sao chép link", "Dán vào ô trên", "Xem tiền hoàn"][index] : <>{title}<br />{detail}</>}</span>
+            {index < 2 && isChristmas && (
+              <svg className={styles.snowArrow} viewBox="0 0 60 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                <path d="M3 18 Q26 1 54 13" strokeDasharray="0.5 7" />
+                <path d="M50 5 L56 14 L46 17" />
+              </svg>
+            )}
+            {index < 2 && !isChristmas && <ArrowArcRightIcon className={styles.stepArrow} size={36} weight="light" aria-hidden="true" />}
             {index === 2 && <SparkleIcon className={styles.stepSparkle} size={13} weight="fill" aria-hidden="true" />}
           </li>
         ))}
