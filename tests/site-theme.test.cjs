@@ -5,7 +5,10 @@ const { renderToStaticMarkup } = require("react-dom/server");
 const loadTs = require("./helpers/load-ts.cjs");
 
 const load = loadTs({
-  "next/navigation": { usePathname: () => "/" },
+  "next/navigation": {
+    usePathname: () => "/",
+    useSearchParams: () => new URLSearchParams(),
+  },
 });
 
 const themeTypes = load("lib/theme/site-theme-types.ts");
@@ -74,7 +77,10 @@ test("Christmas accent components render nothing in default theme and full accen
 
 test("SiteThemeProvider forces default theme on /admin even when christmas is active", () => {
   const loadAdmin = loadTs({
-    "next/navigation": { usePathname: () => "/admin" },
+    "next/navigation": {
+      usePathname: () => "/admin",
+      useSearchParams: () => new URLSearchParams(),
+    },
   });
   const { SiteThemeProvider: AdminProvider, useSiteTheme: useAdminTheme } = loadAdmin(
     "app/components/site-theme-provider.tsx"

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Suspense,
   createContext,
   useContext,
   useEffect,
@@ -8,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   isAdminRoutePath,
   normalizeSiteTheme,
@@ -38,26 +39,44 @@ export function useSiteTheme(): SiteThemeContextValue {
   return useContext(SiteThemeContext);
 }
 
+function parsePreviewParam(raw: string | null): SiteThemeId | null {
+  if (!raw) return null;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "default" || normalized === "normal" || normalized === "standard") {
+    return "default";
+  }
+  if (
+    normalized === "christmas" ||
+    normalized === "xmas" ||
+    normalized === "noel" ||
+    normalized === "giang-sinh"
+  ) {
+    return "christmas";
+  }
+  return null;
+}
+
 function readPreviewThemeFromWindow(): SiteThemeId | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = new URLSearchParams(window.location.search).get("theme");
-    if (!raw) return null;
-    const normalized = raw.trim().toLowerCase();
-    if (normalized === "default" || normalized === "normal" || normalized === "standard") {
-      return "default";
-    }
-    if (
-      normalized === "christmas" ||
-      normalized === "xmas" ||
-      normalized === "noel" ||
-      normalized === "giang-sinh"
-    ) {
-      return "christmas";
-    }
+    return parsePreviewParam(new URLSearchParams(window.location.search).get("theme"));
   } catch {
-    // Ignore malformed query string
+    return null;
   }
+}
+
+function ThemeQuerySync({
+  onChange,
+}: {
+  onChange: (next: SiteThemeId | null) => void;
+}) {
+  const searchParams = useSearchParams();
+  const rawTheme = searchParams?.get("theme") ?? null;
+
+  useEffect(() => {
+    onChange(parsePreviewParam(rawTheme));
+  }, [rawTheme, onChange]);
+
   return null;
 }
 
@@ -75,16 +94,6 @@ export function SiteThemeProvider({
   const [previewTheme, setPreviewTheme] = useState<SiteThemeId | null>(() =>
     readPreviewThemeFromWindow()
   );
-
-  // Đồng bộ nếu URL có ?theme=default hoặc ?theme=christmas khi điều hướng client-side
-  useEffect(() => {
-    const syncFromUrl = () => {
-      const nextPreview = readPreviewThemeFromWindow();
-      setPreviewTheme((prev) => (prev === nextPreview ? prev : nextPreview));
-    };
-    window.addEventListener("popstate", syncFromUrl);
-    return () => window.removeEventListener("popstate", syncFromUrl);
-  }, []);
 
   // Đồng bộ theme mới nhất từ server khi admin vừa chuyển theme (tránh chờ ISR 15 phút)
   useEffect(() => {
@@ -134,5 +143,12 @@ export function SiteThemeProvider({
     [effectiveTheme, savedTheme, previewTheme]
   );
 
-  return <SiteThemeContext.Provider value={value}>{children}</SiteThemeContext.Provider>;
+  return (
+    <SiteThemeContext.Provider value={value}>
+      <Suspense fallback={null}>
+        <ThemeQuerySync onChange={setPreviewTheme} />
+      </Suspense>
+      {children}
+    </SiteThemeContext.Provider>
+  );
 }
