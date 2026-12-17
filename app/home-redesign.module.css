@@ -50,6 +50,31 @@
   background: #ffe3d8;
   color: #c8330e;
 }
+.tabletAiPill {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 99px;
+  border: 1px solid #ffd6c5;
+  background: #fff7f3;
+  color: #d73211;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.tabletAiPill:hover {
+  background: #ffe8de;
+  color: #b82909;
+}
+@media (max-width: 1050px) and (min-width: 641px) {
+  .tabletAiPill {
+    display: inline-flex;
+  }
+}
 @media (max-width: 1023px) {
   .header :global(.account .header-admin-btn) { padding-inline: 8px; }
   .header :global(.header-admin-btn span) { display: none; }
@@ -325,6 +350,10 @@
   .mobileMenuIconVoucher {
     background: #fff4e5;
     color: #ea580c;
+  }
+  .mobileMenuIconAi {
+    background: #fff0ea;
+    color: #e03812;
   }
   .mobileMenuIconGuide {
     background: #eef4ff;

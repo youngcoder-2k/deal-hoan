@@ -10,6 +10,7 @@ import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
 import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
+import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
@@ -17,7 +18,7 @@ import { HeaderLogo } from "@/app/components/header-logo";
 import { UtilitySnowflake } from "@/app/components/christmas-accents";
 import styles from "../home-redesign.module.css";
 
-export type SiteHeaderSection = "home" | "deals" | "vouchers";
+export type SiteHeaderSection = "home" | "deals" | "vouchers" | "assistant";
 
 export type SiteHeaderSearch = {
   value: string;
@@ -52,6 +53,7 @@ function formatHeaderBalance(amount: number) {
 export function SiteHeader({ section, loading, search, account }: SiteHeaderProps) {
   const home = section === "home";
   const vouchers = section === "vouchers";
+  const assistant = section === "assistant";
   const user = account?.user;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuId = useId();
@@ -128,15 +130,24 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
             <button type="submit" disabled={loading}>{vouchers ? "Tìm mã" : "Tìm deal"}</button>
           </form>
           <nav aria-label="Điều hướng chính">
-            <Link className="active" href="/san-deal">
+            <Link className={assistant ? undefined : "active"} href="/san-deal">
               <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
+            </Link>
+            <Link className={assistant ? "active" : undefined} href="/tro-ly-ai">
+              <SparkleIcon size={16} weight="fill" aria-hidden="true" /> Trợ lý AI
             </Link>
           </nav>
           <div className={`account ${styles.desktopAccount}`}>
-            {home && (
+            {(home || assistant) && (
               <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal 1K & Mã giảm giá Shopee">
                 <DealHubSwapIcon size={14} />
                 <span>Săn Deal</span>
+              </Link>
+            )}
+            {!assistant && (
+              <Link href="/tro-ly-ai" className={styles.tabletAiPill} title="Trợ lý AI DealHoàn">
+                <SparkleIcon size={14} weight="fill" aria-hidden="true" />
+                <span>Trợ lý AI</span>
               </Link>
             )}
             {account && user ? (
@@ -310,6 +321,17 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                   <TagIcon size={17} weight="fill" />
                 </span>
                 <span className={styles.mobileMenuItemLabel}>Mã giảm giá</span>
+                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
+              </Link>
+              <Link
+                href="/tro-ly-ai"
+                className={styles.mobileMenuRow}
+                onClick={closeMobileMenu}
+              >
+                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconAi}`} aria-hidden="true">
+                  <SparkleIcon size={17} weight="fill" />
+                </span>
+                <span className={styles.mobileMenuItemLabel}>Trợ lý AI</span>
                 <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
               </Link>
               <Link

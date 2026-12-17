@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import ScrollToTop from "@/app/components/scroll-to-top";
-import SupportChatWidget from "@/app/components/support-chat-widget";
 import ChristmasMusicPlayer from "@/app/components/christmas-music-player";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
@@ -189,7 +188,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <SiteChrome>{children}</SiteChrome>
           <ScrollToTop />
           <ChristmasMusicPlayer />
-          <SupportChatWidget />
           <ServiceWorkerRegister />
         </SiteThemeProvider>
       </body>

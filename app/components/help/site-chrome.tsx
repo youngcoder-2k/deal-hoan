@@ -25,8 +25,8 @@ const FOOTER_PARTNERS: Array<{
 export function HelpHeader() {
   return <header className={s.docsHeader}><div className={s.docsNav}>
     <HeaderLogo />
-    <nav aria-label="Điều hướng cẩm nang"><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link></nav>
-    <details className={s.mobileNav}><summary aria-label="Mở menu cẩm nang"><ListIcon size={22} /></summary><div><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><Link href="/help">Trợ giúp</Link></div></details>
+    <nav aria-label="Điều hướng cẩm nang"><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/tro-ly-ai">Trợ lý AI</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link></nav>
+    <details className={s.mobileNav}><summary aria-label="Mở menu cẩm nang"><ListIcon size={22} /></summary><div><Link href="/san-deal">Săn Deal &amp; Mã</Link><Link href="/tro-ly-ai">Trợ lý AI</Link><Link href="/docs">Cẩm nang</Link><Link href="/how-to">Cách dùng</Link><Link href="/help">Trợ giúp</Link></div></details>
     <Link href="/#cashback-empty-title" className={s.docsStart}>Nhận hoàn tiền <ArrowRightIcon size={16} aria-hidden="true" /></Link>
   </div></header>;
 }
@@ -97,6 +97,6 @@ export function HelpFooter() {
       </ul>
     </nav>
     <nav aria-label="Cẩm nang DealHoàn"><h3>Cẩm nang</h3><ul>{helpArticles.filter(a=>a.category==="Cẩm nang" && !a.slug.includes("shopeefood")).map(a=><li key={a.slug}><Link href={`/${a.slug}`}>{a.title}</Link></li>)}<li><Link href="/san-deal">Săn Deal 1K hôm nay</Link></li><li><Link href="/ma-giam-gia">Mã giảm giá &amp; Mã back</Link></li></ul></nav>
-    <nav aria-label="Hỗ trợ DealHoàn"><h3>Hỗ trợ</h3><ul><li><Link href="/help">Trung tâm trợ giúp</Link></li><li><Link href="/how-to">Cách thức hoạt động</Link></li><li><Link href="/docs">Tất cả hướng dẫn</Link></li><li><Link href="/terms">Điều khoản sử dụng</Link></li><li><Link href="/privacy">Chính sách bảo mật</Link></li><li><Link href="/account-deletion">Xóa tài khoản</Link></li><li><Link href="/cach-rut-tien-hoan">Hướng dẫn rút tiền</Link></li><li><Link href="/app">Dùng trên điện thoại</Link></li></ul></nav>
+    <nav aria-label="Hỗ trợ DealHoàn"><h3>Hỗ trợ</h3><ul><li><Link href="/tro-ly-ai">Trợ lý AI hỏi đáp 24/7</Link></li><li><Link href="/help">Trung tâm trợ giúp</Link></li><li><Link href="/how-to">Cách thức hoạt động</Link></li><li><Link href="/docs">Tất cả hướng dẫn</Link></li><li><Link href="/terms">Điều khoản sử dụng</Link></li><li><Link href="/privacy">Chính sách bảo mật</Link></li><li><Link href="/account-deletion">Xóa tài khoản</Link></li><li><Link href="/cach-rut-tien-hoan">Hướng dẫn rút tiền</Link></li><li><Link href="/app">Dùng trên điện thoại</Link></li></ul></nav>
   </div><div className={s.footerBottom}><p>© 2026 DealHoàn · Tất cả quyền được bảo lưu.</p></div></footer>;
 }

@@ -1,8 +1,8 @@
 .root {
   position: fixed;
   bottom: 22px;
-  left: 22px;
-  z-index: 47;
+  right: 22px;
+  z-index: 48;
 }
 
 .toggleBtn {
@@ -305,7 +305,7 @@
 @media (max-width: 640px) {
   .root {
     bottom: 16px;
-    left: 14px;
+    right: 14px;
   }
 
   .toggleBtn {

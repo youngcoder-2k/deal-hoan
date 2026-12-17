@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import type { User } from "@supabase/supabase-js";
 import {
   SiteHeader,
@@ -27,6 +28,10 @@ import {
   getCachedAccount,
 } from "@/lib/wallet/client-cache";
 import styles from "../home-redesign.module.css";
+
+const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
+  ssr: false,
+});
 
 interface PageHeaderRegistration {
   section: SiteHeaderSection;
@@ -58,6 +63,7 @@ export function resolveHeaderSection(pathname: string | null): SiteHeaderSection
   if (clean === "/") return "home";
   if (clean === "/san-deal") return "deals";
   if (clean === "/ma-giam-gia") return "vouchers";
+  if (clean === "/tro-ly-ai") return "assistant";
   return null;
 }
 
@@ -187,6 +193,7 @@ export function SiteChrome({ children }: { children: ReactNode }) {
   const [isUserAdmin, setIsUserAdmin] = useState(false);
   const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
   const [authPending, setAuthPending] = useState(false);
+  const [fallbackAccountOpen, setFallbackAccountOpen] = useState(false);
 
   const [fallbackSearch, setFallbackSearch] = useState<{
     section: SiteHeaderSection | null;
@@ -331,7 +338,24 @@ export function SiteChrome({ children }: { children: ReactNode }) {
       pageAccountActionsRef.current.openAccountDialog();
       return;
     }
+    if (section === "assistant") {
+      setFallbackAccountOpen(true);
+      return;
+    }
     pendingOpenAccountRef.current = true;
+  }, [section]);
+
+  const handleFallbackSignOut = useCallback(async () => {
+    const supabase = createSupabaseBrowserClient();
+    setFallbackAccountOpen(false);
+    clearAccountCache();
+    setUser(null);
+    setUserBalance(null);
+    setIsUserAdmin(false);
+    setIsReferredUser(null);
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
   }, []);
 
   const fetchUserBalance = useCallback(() => {
@@ -423,6 +447,21 @@ export function SiteChrome({ children }: { children: ReactNode }) {
           account={effectiveAccount}
         />
         {children}
+        {fallbackAccountOpen && user && (
+          <AccountModal
+            user={user}
+            initialBalance={userBalance ?? undefined}
+            isReferredUser={isReferredUser}
+            onClose={() => {
+              setFallbackAccountOpen(false);
+              fetchUserBalance();
+            }}
+            onSignOut={() => {
+              void handleFallbackSignOut();
+            }}
+            onNotify={() => {}}
+          />
+        )}
       </div>
     </SiteHeaderContext.Provider>
   );

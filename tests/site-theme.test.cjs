@@ -123,6 +123,7 @@ test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidd
       React.createElement(ChristmasMusicPlayer)
     )
   );
+  assert.match(xmasHtml, /christmas-music-root/);
   assert.match(xmasHtml, /aria-label="Tắt nhạc nền Giáng Sinh"/);
   assert.match(xmasHtml, /aria-pressed="true"/);
   assert.match(xmasHtml, /M15\.54 8\.46/);

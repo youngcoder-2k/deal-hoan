@@ -235,7 +235,7 @@ export default function ChristmasMusicPlayer() {
   ].join(" ");
 
   return (
-    <div className={s.root}>
+    <div className={`christmas-music-root ${s.root}`}>
       <audio
         ref={audioRef}
         src={CHRISTMAS_AUDIO_SRC}
