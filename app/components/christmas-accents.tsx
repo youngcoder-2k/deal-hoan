@@ -141,18 +141,18 @@ export function ChristmasCornerBranches({
   );
 }
 
-const SNOW_PARTICLES = [
-  { left: "6%", size: 5, delay: "0s", duration: "13s", opacity: 0.78 },
-  { left: "14%", size: 3.5, delay: "-4s", duration: "16s", opacity: 0.6 },
-  { left: "23%", size: 6, delay: "-9s", duration: "14s", opacity: 0.7 },
-  { left: "34%", size: 4, delay: "-2s", duration: "17s", opacity: 0.56 },
-  { left: "45%", size: 5.5, delay: "-7s", duration: "15s", opacity: 0.68 },
-  { left: "56%", size: 3.5, delay: "-11s", duration: "18s", opacity: 0.55 },
-  { left: "67%", size: 5, delay: "-3s", duration: "13.5s", opacity: 0.72 },
-  { left: "77%", size: 4, delay: "-8s", duration: "16.5s", opacity: 0.58 },
-  { left: "86%", size: 6, delay: "-5s", duration: "14.5s", opacity: 0.74 },
-  { left: "93%", size: 4, delay: "-12s", duration: "15.5s", opacity: 0.6 },
-] as const;
+// Stable phases keep the first frame populated without random hydration differences.
+const SNOW_PARTICLES = Array.from({ length: 32 }, (_, i) => {
+  const size = 3 + ((i * 7) % 9) / 2;
+  const duration = 19 - size + (i % 4);
+  return {
+    left: `${2 + ((i * 37) % 96)}%`,
+    size,
+    delay: `-${duration * (((i * 13) % 32) + 0.5) / 32}s`,
+    duration: `${duration}s`,
+    opacity: 0.44 + size * 0.06,
+  };
+});
 
 /**
  * Tuyết rơi nhẹ nhàng trong khu vực Hero trang chủ (tự tắt khi prefers-reduced-motion).

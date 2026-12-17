@@ -148,6 +148,7 @@ html[data-site-theme="christmas"] .xmas-corner-hub .xmas-corner-branch {
 
 /* Gentle CSS Snowfall inside Hero */
 html[data-site-theme="christmas"] .xmas-snowfall {
+  container-type: size;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -166,15 +167,19 @@ html[data-site-theme="christmas"] .xmas-snowflake {
   animation-iteration-count: infinite;
 }
 
+html[data-site-theme="christmas"] .xmas-snowflake:nth-child(even) {
+  --drift: -18px;
+}
+
 @keyframes xmasSnowDrift {
-  0% {
-    transform: translate3d(0, -10px, 0);
-  }
-  50% {
-    transform: translate3d(16px, 340px, 0);
-  }
-  100% {
-    transform: translate3d(-10px, 760px, 0);
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(var(--drift, 22px), calc(50cqh + 12px), 0); }
+  100% { transform: translate3d(0, calc(100cqh + 24px), 0); }
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme="christmas"] .xmas-snowflake:nth-child(n+19) {
+    display: none;
   }
 }
 
@@ -275,8 +280,8 @@ html[data-site-theme="christmas"] {
 @media (max-width: 900px) {
   html[data-site-theme="christmas"] {
     & [data-xmas-calc="intro"] { --snow-rim: 10px; }
-    & .xmas-snowman-peek { display: none; }
-    & .xmas-card-snow-cap { width: min(32%, 120px); }
+    & .xmas-snowman-peek { width: 60px; right: 29%; }
+    & .xmas-card-snow-cap { width: min(37%, 142px); }
     & .xmas-card-gifts { width: 14%; bottom: -1%; right: 0; }
     & .xmas-hero-bag-scene { aspect-ratio: 640 / 520; }
     & [data-xmas-wallet-stats]:not([data-xmas-three]) { background-size: 14% auto, 100% 100%; }
@@ -287,5 +292,24 @@ html[data-site-theme="christmas"] {
   html[data-site-theme="christmas"] [data-xmas-wallet-stats]:not([data-xmas-three]) {
     background-image: url('/themes/christmas/wallet-snow-bg.webp');
     background-size: 100% 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  html[data-site-theme="christmas"] [data-xmas-calc] {
+    --button-start: 90px;
+  }
+  html[data-site-theme="christmas"] [data-xmas-calc="result"] {
+    --panel-inset: 14px;
+  }
+  html[data-site-theme="christmas"] .xmas-snowman-peek {
+    width: 46px;
+    right: calc(var(--button-start) + var(--panel-inset, 0px) - 46px);
+  }
+}
+
+@media (max-width: 374px) {
+  html[data-site-theme="christmas"] [data-xmas-calc] {
+    --button-start: 78px;
   }
 }
