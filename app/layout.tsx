@@ -6,7 +6,9 @@ import ServiceWorkerRegister from "@/app/components/sw-register";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
 import ReferralTracker from "@/app/components/referral-tracker";
 import { SiteChrome } from "@/app/components/site-chrome";
+import { SiteThemeProvider } from "@/app/components/site-theme-provider";
 import { SITE_CONTACT } from "@/lib/content/contact";
+import { getSiteThemeSettings } from "@/lib/theme/site-theme";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_SEO_KEYWORDS,
@@ -15,6 +17,7 @@ import {
   SITE_URL,
 } from "@/lib/seo/site";
 import "./globals.css";
+import "./themes/christmas.css";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-app",
@@ -158,24 +161,35 @@ const siteGraphJsonLd = {
 
 const scrollResetScript = `try{if("scrollRestoration"in history){history.scrollRestoration="manual";}var n=performance.getEntriesByType&&performance.getEntriesByType("navigation")[0];var r=n&&n.type==="reload";if(!location.hash||r){if(r&&location.hash){history.replaceState(null,"",location.pathname+location.search);}window.scrollTo({top:0,left:0,behavior:"instant"});document.documentElement.scrollTop=0;}}catch(e){}`;
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+const themeInitScript = `try{var p=location.pathname||"";if(p==="/admin"||p.indexOf("/admin/")===0){document.documentElement.dataset.siteTheme="default";}else{var q=new URLSearchParams(location.search).get("theme");if(q){var v=q.trim().toLowerCase();if(v==="default"||v==="normal"||v==="standard"){document.documentElement.dataset.siteTheme="default";}else if(v==="christmas"||v==="xmas"||v==="noel"||v==="giang-sinh"){document.documentElement.dataset.siteTheme="christmas";}}}}catch(e){}`;
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const { activeTheme } = await getSiteThemeSettings().catch(() => ({
+    activeTheme: "christmas" as const,
+  }));
+
   return (
     <html
       lang="vi"
+      data-site-theme={activeTheme}
+      suppressHydrationWarning
       className={`${beVietnamPro.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: scrollResetScript }} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteGraphJsonLd) }}
         />
-        <ReferralTracker />
-        <InAppBrowserGuard />
-        <SiteChrome>{children}</SiteChrome>
-        <ScrollToTop />
-        <SupportChatWidget />
-        <ServiceWorkerRegister />
+        <SiteThemeProvider initialTheme={activeTheme}>
+          <ReferralTracker />
+          <InAppBrowserGuard />
+          <SiteChrome>{children}</SiteChrome>
+          <ScrollToTop />
+          <SupportChatWidget />
+          <ServiceWorkerRegister />
+        </SiteThemeProvider>
       </body>
     </html>
   );

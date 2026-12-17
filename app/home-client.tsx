@@ -12,6 +12,11 @@ import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import HomeDiscovery from "./components/home-discovery";
 import LiveWithdrawalTicker from "./components/live-withdrawal-ticker";
 import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cashback-hero";
+import {
+  ChristmasCalculatorDecor,
+  ChristmasCornerBranches,
+  ChristmasSnowfall,
+} from "./components/christmas-accents";
 import TopToast, { type ToastData } from "./components/top-toast";
 import styles from "./home-redesign.module.css";
 import motionStyles from "./components/home-motion.module.css";
@@ -976,10 +981,17 @@ export default function HomeClient({
           }}
         />
       )}
-      <section className={styles.hero} aria-label="Tính tiền hoàn sản phẩm">
+      <section className={styles.hero} data-xmas-hero="true" aria-label="Tính tiền hoàn sản phẩm">
+        <ChristmasCornerBranches variant="hero" />
+        <ChristmasSnowfall />
         <div className={styles.heroGrid}>
           <CashbackStory />
-          <div className={`${styles.calculatorPanel} ${result && calculatedProduct ? "" : styles.calculatorIntro}`} aria-busy={busy}>
+          <div
+            className={`${styles.calculatorPanel} ${result && calculatedProduct ? "" : styles.calculatorIntro}`}
+            data-xmas-calc="true"
+            aria-busy={busy}
+          >
+            <ChristmasCalculatorDecor showGifts={!(result && calculatedProduct)} />
             <form className={`${styles.calculator} ${styles.pasteActionForm}`} onSubmit={calc}>
               <div className={styles.inputActionRow}>
                 <input

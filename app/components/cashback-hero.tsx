@@ -15,6 +15,7 @@ import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
 import { LinkIcon } from "@phosphor-icons/react/dist/csr/Link";
 import { PercentIcon } from "@phosphor-icons/react/dist/csr/Percent";
 import { formatPrice } from "@/lib/deals/format";
+import { useSiteTheme } from "./site-theme-provider";
 import CouponSheet from "./coupon-sheet";
 import type { CalculatedProduct } from "@/lib/deals/resolve";
 import styles from "../home-redesign.module.css";
@@ -38,9 +39,11 @@ export function MarketplaceBrand({ platform }: { platform: string }) {
 }
 
 export function CashbackStory() {
+  const { isChristmas } = useSiteTheme();
+
   return (
     <div className={styles.story}>
-      <h1 className={styles.slogan}>
+      <h1 className={styles.slogan} data-xmas-slogan="true">
         Mua sắm ngay,
         <span>Hoàn tiền<br className={styles.desktopBreak} /> liền tay</span>
       </h1>
@@ -56,10 +59,36 @@ export function CashbackStory() {
         <MarketplaceBrand platform="TikTok Shop" />
       </div>
       <div className={styles.heroIllustration} aria-hidden="true">
-        <Image className={styles.shoppingBag} src="/hero/deal-hoan-shopping-bag.webp" width={640} height={520} alt="" preload sizes="(max-width: 900px) 220px, 520px" />
-        <Image className={`${styles.floatingCoin} ${styles.coinOne}`} src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="100px" />
-        <Image className={`${styles.floatingCoin} ${styles.coinTwo}`} src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="140px" />
-        <Image className={`${styles.floatingCoin} ${styles.coinThree}`} src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="84px" />
+        <Image
+          className={`${styles.shoppingBag} ${isChristmas ? "xmas-hero-bag-scene" : ""}`}
+          src={isChristmas ? "/themes/christmas/hero-bag-scene.webp" : "/hero/deal-hoan-shopping-bag.webp"}
+          width={isChristmas ? 752 : 640}
+          height={isChristmas ? 587 : 520}
+          alt=""
+          preload
+          sizes="(max-width: 900px) 220px, 540px"
+        />
+        <Image
+          className={`${styles.floatingCoin} ${styles.coinOne}`}
+          data-xmas-coin="1"
+          src="/hero/cashback-coin.png"
+          width={256}
+          height={256}
+          alt=""
+          sizes="100px"
+        />
+        <Image
+          className={`${styles.floatingCoin} ${styles.coinTwo}`}
+          data-xmas-coin="2"
+          src="/hero/cashback-coin.png"
+          width={256}
+          height={256}
+          alt=""
+          sizes="140px"
+        />
+        {!isChristmas && (
+          <Image className={`${styles.floatingCoin} ${styles.coinThree}`} src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="84px" />
+        )}
       </div>
     </div>
   );
@@ -96,6 +125,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
   return (
     <div
       className={`${styles.emptyCard} ${busy ? styles.emptyBusy : ""}`}
+      data-xmas-empty="true"
       aria-labelledby="cashback-empty-title"
       onPointerMove={(event) => moveGlassLight(event)}
       onPointerLeave={(event) => resetGlassLight(event)}
@@ -106,7 +136,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           {busy ? "ĐANG KIỂM TRA LINK" : "CHỈ 3 BƯỚC"}
           <SparkleIcon size={20} weight="fill" aria-hidden="true" />
         </p>
-        <div className={styles.emptyCoin} aria-hidden="true">
+        <div className={styles.emptyCoin} data-xmas-empty-coin="true" aria-hidden="true">
           <Image src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="(max-width: 600px) 54px, 72px" />
           <SparkleIcon className={styles.coinSparkle} size={19} weight="fill" />
           <SparkleIcon className={styles.coinSparkleSmall} size={12} weight="fill" />
@@ -119,7 +149,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
       <ol className={styles.steps} aria-label="Ba bước xem tiền hoàn">
         {steps.map(({ title, detail, Icon }, index) => (
           <li key={title}>
-            <div className={styles.stepIcon}>
+            <div className={styles.stepIcon} data-xmas-step-icon="true">
               <span aria-hidden="true">{index + 1}</span>
               <Icon size={42} weight="bold" aria-hidden="true" />
             </div>

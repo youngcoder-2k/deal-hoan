@@ -50,6 +50,12 @@ import {
   AdminReferralsTab,
 } from "./admin-referral-ledger";
 import { AdminTrackingTab } from "./admin-tracking-tab";
+import AdminThemeSettingsCard from "./admin-theme-settings-card";
+import {
+  DEFAULT_SITE_THEME_SETTINGS,
+  type SiteThemeId,
+  type SiteThemeSettings,
+} from "@/lib/theme/site-theme-types";
 import { isSyntheticTestOrder, parseShopeeConversionReport } from "@/lib/deals/shopee-import";
 import {
   extractShopeeCompletedDateKey,
@@ -246,6 +252,8 @@ export default function AdminUsersClient({
 
   const [boosterSettings, setBoosterSettings] = useState<CashbackBoosterSettings>(DEFAULT_BOOSTER_SETTINGS);
   const [referralSettings, setReferralSettings] = useState<ReferralSettings>(DEFAULT_REFERRAL_SETTINGS);
+  const [siteTheme, setSiteTheme] = useState<SiteThemeSettings>(DEFAULT_SITE_THEME_SETTINGS);
+  const [savingTheme, setSavingTheme] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -1070,11 +1078,54 @@ export default function AdminUsersClient({
         if (data.referralSettings) {
           setReferralSettings(data.referralSettings);
         }
+        if (data.siteTheme) {
+          setSiteTheme(data.siteTheme);
+        }
       }
     } catch (err) {
       console.warn("Failed to load booster settings:", err);
     } finally {
       setSettingsLoading(false);
+    }
+  };
+
+  const handleSelectSiteTheme = async (nextTheme: SiteThemeId) => {
+    setSavingTheme(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAdminFetchHeaders() },
+        body: JSON.stringify({ siteTheme: nextTheme }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.siteTheme) {
+          setSiteTheme(data.siteTheme);
+        } else {
+          setSiteTheme({ activeTheme: nextTheme, updatedAt: new Date().toISOString() });
+        }
+        try {
+          window.dispatchEvent(
+            new CustomEvent("dealhoan:theme-updated", {
+              detail: { activeTheme: nextTheme },
+            })
+          );
+        } catch {}
+        setToastMsg(
+          nextTheme === "christmas"
+            ? "🎄 Đã bật giao diện Giáng Sinh cho toàn bộ màn hình người dùng!"
+            : "✓ Đã chuyển về giao diện Mặc định DealHoàn!"
+        );
+        setTimeout(() => setToastMsg(null), 3500);
+      } else {
+        setToastMsg("⚠️ " + (data.error || "Không thể đổi giao diện."));
+        setTimeout(() => setToastMsg(null), 3500);
+      }
+    } catch {
+      setToastMsg("⚠️ Lỗi kết nối khi đổi giao diện.");
+      setTimeout(() => setToastMsg(null), 3500);
+    } finally {
+      setSavingTheme(false);
     }
   };
 
@@ -1088,12 +1139,14 @@ export default function AdminUsersClient({
         body: JSON.stringify({
           ...boosterSettings,
           referralSettings,
+          siteTheme: siteTheme.activeTheme,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         if (data.settings) setBoosterSettings(data.settings);
         if (data.referralSettings) setReferralSettings(data.referralSettings);
+        if (data.siteTheme) setSiteTheme(data.siteTheme);
         setToastMsg("✓ Đã lưu cấu hình hệ thống & giới thiệu thành công!");
         setTimeout(() => setToastMsg(null), 3500);
       } else {
@@ -1992,7 +2045,7 @@ export default function AdminUsersClient({
           }}
         >
           <Percent size={17} weight={activeTab === "settings" ? "bold" : "regular"} />
-          <span>Tỷ lệ hoàn tiền</span>
+          <span>Cấu hình &amp; Theme</span>
         </button>
         <button
           type="button"
@@ -2871,6 +2924,12 @@ export default function AdminUsersClient({
                 ></div>
               </div>
             </div>
+
+            <AdminThemeSettingsCard
+              siteTheme={siteTheme}
+              saving={savingTheme}
+              onSelectTheme={handleSelectSiteTheme}
+            />
 
             <AdminReferralSettingsCard
               referralSettings={referralSettings}

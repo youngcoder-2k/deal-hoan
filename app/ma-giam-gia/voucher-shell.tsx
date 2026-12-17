@@ -12,6 +12,7 @@ import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { slotToMinutes } from "@/lib/deals/flash-deals-shared";
 import type { LiveVoucherCategory } from "@/lib/deals/telegram-vouchers";
+import { useSiteTheme } from "@/app/components/site-theme-provider";
 import s from "./ma-giam-gia.module.css";
 
 const filters = [
@@ -46,6 +47,7 @@ type VoucherControlState = {
 };
 
 export function VoucherControls({ state }: { state?: VoucherControlState }) {
+  const { isChristmas } = useSiteTheme();
   const loading = state?.loading ?? true;
   const slotScrollRef = useRef<HTMLDivElement>(null);
   const tl = state?.slotTimeline;
@@ -62,16 +64,23 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
 
   return (
     <>
-      <section className={s.banner} aria-label="Lịch săn mã Shopee">
+      <section className={s.banner} data-xmas-banner="vouchers" aria-label="Lịch săn mã Shopee">
         <div className={s.intro}>
-          <Image src="/brand/voucher-ticket.webp" className={s.mascot} alt=""
-            width={504} height={420} unoptimized />
+          <Image
+            src={isChristmas ? "/themes/christmas/voucher-ticket-xmas.webp" : "/brand/voucher-ticket.webp"}
+            className={s.mascot}
+            data-xmas-mascot="true"
+            alt=""
+            width={504}
+            height={420}
+            unoptimized
+          />
           <div>
             <h1>Mã giảm giá Shopee</h1>
             <p><CalendarBlankIcon aria-hidden="true" />Hôm nay, {state?.countdown.today ?? "--/--"}</p>
           </div>
         </div>
-        <div className={s.clock}>
+        <div className={s.clock} data-xmas-clock="true">
           <AlarmIcon className={s.alarm} aria-hidden="true" />
           <div className={s.slot}>
             <strong>Khung {state?.countdown.nextSlot ?? "--:--"}</strong>

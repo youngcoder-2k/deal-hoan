@@ -13,6 +13,7 @@ import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { slotToMinutes, type FlashDealsQueryResult, type FlashDealTier, type FlashDealSort } from "@/lib/deals/flash-deals-shared";
+import { useSiteTheme } from "@/app/components/site-theme-provider";
 import s from "./san-deal.module.css";
 
 export const tierChips: {
@@ -48,6 +49,7 @@ type ScheduleState = {
 };
 
 export function DealSchedule({ state }: { state?: ScheduleState }) {
+  const { isChristmas } = useSiteTheme();
   const scrollRef = useRef<HTMLDivElement>(null);
   const data = state?.data;
   const isViewingToday = state && state.data.activeDate === state.todayDate;
@@ -65,10 +67,16 @@ export function DealSchedule({ state }: { state?: ScheduleState }) {
   }, [state?.slot, state?.date]);
 
   return (
-    <section className={s.scheduleBanner} aria-label="Săn deal theo khung giờ" inert={!state}>
+    <section className={s.scheduleBanner} data-xmas-banner="deals" aria-label="Săn deal theo khung giờ" inert={!state}>
       <div className={s.scheduleIntro}>
-        <Image src="/brand/deal-clock.png" alt="" width={140} height={140}
-          className={s.scheduleArt} />
+        <Image
+          src={isChristmas ? "/themes/christmas/deal-clock-xmas.webp" : "/brand/deal-clock.png"}
+          alt=""
+          width={140}
+          height={140}
+          data-xmas-mascot="true"
+          className={s.scheduleArt}
+        />
         <div>
           <h1 className={s.scheduleTitle}>Săn deal theo giờ</h1>
           <label className={s.scheduleDate}>
@@ -86,7 +94,7 @@ export function DealSchedule({ state }: { state?: ScheduleState }) {
           </label>
         </div>
       </div>
-      <div className={s.timelineScroll} ref={scrollRef}>
+      <div className={s.timelineScroll} data-xmas-timeline="true" ref={scrollRef}>
         <div className={s.timeline} role="group" aria-label="Khung giờ Flash Sale">
           {["all", ...visibleSlots].map((slotKey, index) => {
             const selected = (state?.slot ?? "all") === slotKey;

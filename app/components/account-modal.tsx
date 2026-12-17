@@ -28,6 +28,8 @@ import { ShareNetwork } from "@phosphor-icons/react/dist/csr/ShareNetwork";
 import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { SITE_CONTACT } from "@/lib/content/contact";
+import { useSiteTheme } from "@/app/components/site-theme-provider";
+import { SantaHatMark } from "@/app/components/christmas-accents";
 import type { WithdrawalSharePayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
@@ -233,6 +235,7 @@ export default function AccountModal({
   onSignOut: () => void;
   onNotify: (msg: string) => void;
 }) {
+  const { isChristmas } = useSiteTheme();
   const [activeTab, setActiveTab] = useState<"orders" | "referral" | "withdraw">(initialTab);
   const initialCache = getCachedAccount(user.id);
   const [wallet, setWallet] = useState<WalletData>(() => {
@@ -950,8 +953,11 @@ export default function AccountModal({
       <div className={s.dialog} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onDialogKeyDown}>
         <header className={s.header}>
           <div className={s.brand}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/deal-hoan-mark.png" alt="" width="36" height="36" />
+            <span className="xmas-modal-mark-wrap">
+              <SantaHatMark className="xmas-santa-hat-modal" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/deal-hoan-mark.png" alt="" width="36" height="36" />
+            </span>
             <span>DealHoàn</span>
           </div>
           <h2 id={titleId}>Ví hoàn tiền</h2>
@@ -975,7 +981,13 @@ export default function AccountModal({
           </details>
           <button type="button" className={s.close} onClick={requestClose} aria-label="Đóng ví hoàn tiền"><X size={22} /></button>
         </header>
-        <div className={`${s.stats} ${showLockedStat ? s.statsThree : ""}`} aria-label="Tổng quan ví" aria-busy={loading.wallet}>
+        <div
+          className={`${s.stats} ${showLockedStat ? s.statsThree : ""}`}
+          data-xmas-wallet-stats="true"
+          data-xmas-three={showLockedStat ? "true" : undefined}
+          aria-label="Tổng quan ví"
+          aria-busy={loading.wallet}
+        >
           <div className={s.stat}>
             <div>
               <span className={s.statLabel}><Clock size={17} aria-hidden="true" />Chờ duyệt</span>
@@ -1000,7 +1012,7 @@ export default function AccountModal({
               </div>
             </button>
           )}
-          <div className={`${s.stat} ${s.available}`}>
+          <div className={`${s.stat} ${s.available}`} data-xmas-available="true">
             <div>
               <span className={s.statLabel}><Wallet size={17} aria-hidden="true" />Có thể rút</span>
               <strong data-length={formatVnd(wallet.balance).length > 9 ? "long" : formatVnd(wallet.balance).length > 6 ? "medium" : "short"}>
@@ -1069,7 +1081,7 @@ export default function AccountModal({
 
                         <div className={s.recordRight}>
                           {order.status !== "rejected" && (
-                            <span className={s.cashbackAmount}>
+                            <span className={s.cashbackAmount} data-xmas-cashback="true">
                               +{formatVnd(order.cashback_amount)}
                             </span>
                           )}
@@ -1401,7 +1413,7 @@ export default function AccountModal({
                   </div>
                 )}
 
-                <div className={s.inviteHeading}>
+                <div className={s.inviteHeading} data-xmas-invite="true">
                   <h3 className={s.sectionTitle}>
                     {referrerSharePct > 0 ? (
                       <>Mời bạn bè, nhận <em>{referrerSharePct}%</em> <br />hoa hồng trọn đời</>
@@ -1409,7 +1421,17 @@ export default function AccountModal({
                       <>Mời bạn bè, nhận <em>{formatVnd(referrerReward)}</em></>
                     )}
                   </h3>
-                  <Image src="/home-art/wallet-referral-gift.webp" width={120} height={96} unoptimized alt="" />
+                  <Image
+                    src={
+                      isChristmas
+                        ? "/themes/christmas/referral-gift-xmas.webp"
+                        : "/home-art/wallet-referral-gift.webp"
+                    }
+                    width={isChristmas ? 148 : 120}
+                    height={isChristmas ? 138 : 96}
+                    unoptimized
+                    alt=""
+                  />
                 </div>
                 {referrerSharePct <= 0 && (
                   <p className={s.refSub}>

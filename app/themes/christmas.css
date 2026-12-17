@@ -1,0 +1,538 @@
+/* ==========================================================================
+   DealHoàn — Christmas (Giáng Sinh / Noel) Seasonal Theme
+   100% scoped under html[data-site-theme="christmas"] so the default theme
+   remains pixel-identical when switched back after the holiday season.
+   ========================================================================== */
+
+:root {
+  --xmas-pine: #0d5231;
+  --xmas-pine-deep: #0a4227;
+  --xmas-pine-bright: #146a3f;
+  --xmas-orange: #fa4b23;
+  --xmas-crimson: #d92d20;
+  --xmas-snow: #ffffff;
+  --xmas-peach-bg: #fdf5ef;
+}
+
+/* --------------------------------------------------------------------------
+   1. Shared Utility Bar & Header Logo Santa Hat (Screens 1, 2, 3)
+   -------------------------------------------------------------------------- */
+html[data-site-theme="christmas"] body {
+  background: var(--xmas-peach-bg);
+}
+
+html[data-site-theme="christmas"] .utility {
+  background: linear-gradient(90deg, #0a4a2b 0%, #11623b 52%, #0c5230 100%) !important;
+  color: #f4fff8 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html[data-site-theme="christmas"] .utility .utility-left {
+  gap: 7px;
+}
+
+html[data-site-theme="christmas"] .xmas-utility-flake {
+  color: #e6fff0;
+  flex-shrink: 0;
+  opacity: 0.95;
+}
+
+html[data-site-theme="christmas"] .header-logo {
+  position: relative;
+  overflow: visible;
+}
+
+html[data-site-theme="christmas"] .xmas-santa-hat {
+  position: absolute;
+  top: -8px;
+  left: 3px;
+  width: 27px;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-12deg);
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.18));
+  z-index: 2;
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme="christmas"] .xmas-santa-hat {
+    top: -6px;
+    left: 2px;
+    width: 22px;
+  }
+}
+
+@media (max-width: 420px) {
+  html[data-site-theme="christmas"] .xmas-santa-hat {
+    top: -4px;
+    left: 2px;
+    width: 19px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Decorative Corner Pine Branches & Snowfall (Hero + DealHub)
+   -------------------------------------------------------------------------- */
+html[data-site-theme="christmas"] .xmas-corner-branches {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 260px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+html[data-site-theme="christmas"] .xmas-corner-branch {
+  position: absolute;
+  top: -20px;
+  width: 215px;
+  height: auto;
+  user-select: none;
+  filter: drop-shadow(0 8px 16px rgba(10, 42, 24, 0.14));
+}
+
+html[data-site-theme="christmas"] .xmas-corner-left {
+  left: -20px;
+}
+
+html[data-site-theme="christmas"] .xmas-corner-right {
+  right: -20px;
+  transform: scaleX(-1);
+}
+
+html[data-site-theme="christmas"] .xmas-corner-hub {
+  height: 210px;
+}
+
+html[data-site-theme="christmas"] .xmas-corner-hub .xmas-corner-branch {
+  width: 195px;
+  top: -16px;
+}
+
+@media (max-width: 1380px) {
+  html[data-site-theme="christmas"] .xmas-corner-branch {
+    width: 175px;
+  }
+  html[data-site-theme="christmas"] .xmas-corner-hub .xmas-corner-branch {
+    width: 155px;
+  }
+}
+
+@media (max-width: 1120px) {
+  html[data-site-theme="christmas"] .xmas-corner-branch {
+    width: 138px;
+    opacity: 0.9;
+  }
+  html[data-site-theme="christmas"] .xmas-corner-hub .xmas-corner-branch {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  html[data-site-theme="christmas"] .xmas-corner-branches {
+    height: 112px;
+  }
+  html[data-site-theme="christmas"] .xmas-corner-branch {
+    width: 96px;
+    top: -22px;
+    opacity: 0.9;
+  }
+  html[data-site-theme="christmas"] .xmas-corner-left {
+    left: -14px;
+  }
+  html[data-site-theme="christmas"] .xmas-corner-right {
+    right: -14px;
+  }
+}
+
+/* Gentle CSS Snowfall inside Hero */
+html[data-site-theme="christmas"] .xmas-snowfall {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+html[data-site-theme="christmas"] .xmas-snowflake {
+  position: absolute;
+  top: -12px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #ffffff 35%, rgba(255, 255, 255, 0.15) 100%);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+  animation-name: xmasSnowDrift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes xmasSnowDrift {
+  0% {
+    transform: translate3d(0, -10px, 0);
+  }
+  50% {
+    transform: translate3d(16px, 340px, 0);
+  }
+  100% {
+    transform: translate3d(-10px, 720px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-site-theme="christmas"] .xmas-snowflake {
+    animation: none;
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Screen 1 — Trang chủ (Hero, Story, Snow-capped Calculator Card)
+   -------------------------------------------------------------------------- */
+html[data-site-theme="christmas"] [data-xmas-hero="true"] {
+  background:
+    linear-gradient(180deg, rgba(252, 224, 206, 0.48) 0%, rgba(255, 245, 238, 0.25) 55%, rgba(255, 255, 255, 0.35) 100%),
+    url('/themes/christmas/hero-snow-bg.webp') center bottom / cover no-repeat !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-hero="true"] > div:not(.xmas-corner-branches):not(.xmas-snowfall) {
+  position: relative;
+  z-index: 2;
+  padding-top: 52px;
+}
+
+@media (max-width: 600px) {
+  html[data-site-theme="christmas"] [data-xmas-hero="true"] > div:not(.xmas-corner-branches):not(.xmas-snowfall) {
+    padding-top: 44px;
+  }
+}
+
+/* Deep pine-green "Mua sắm ngay," + DealHoàn signature orange "Hoàn tiền liền tay" */
+html[data-site-theme="christmas"] [data-xmas-slogan="true"] {
+  color: var(--xmas-pine) !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-slogan="true"] > span {
+  color: #f14815 !important;
+}
+
+/* Festive Shopping Bag + Decorated Christmas Tree scene */
+html[data-site-theme="christmas"] .xmas-hero-bag-scene {
+  width: 98% !important;
+  max-width: 530px;
+  left: -2% !important;
+  bottom: 12px !important;
+  filter: drop-shadow(0 16px 26px rgba(15, 50, 30, 0.14));
+}
+
+html[data-site-theme="christmas"] [data-xmas-coin="1"] {
+  width: 68px !important;
+  top: 26px !important;
+  left: 27% !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-coin="2"] {
+  width: 84px !important;
+  top: 78px !important;
+  right: 4% !important;
+}
+
+@media (max-width: 900px) {
+  html[data-site-theme="christmas"] .xmas-hero-bag-scene {
+    width: 106% !important;
+    left: -3% !important;
+    bottom: 4px !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-coin="1"] {
+    width: 34px !important;
+    top: 12px !important;
+    left: 24% !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-coin="2"] {
+    width: 44px !important;
+    top: 4px !important;
+    right: 2px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  html[data-site-theme="christmas"] [data-xmas-slogan="true"] + p {
+    max-width: 224px;
+  }
+  html[data-site-theme="christmas"] .xmas-hero-bag-scene {
+    width: 108% !important;
+    left: -4% !important;
+    bottom: 6px !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-coin="1"] {
+    width: 28px !important;
+    top: 22px !important;
+    left: 14% !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-coin="2"] {
+    width: 34px !important;
+    top: 8px !important;
+    right: 6px !important;
+  }
+}
+
+/* Calculator card wrapper: give clear headroom ABOVE input bar so snowman hands rest on top rim without covering "Tính" */
+html[data-site-theme="christmas"] [data-xmas-calc="true"] {
+  position: relative;
+  margin-top: 44px;
+}
+
+html[data-site-theme="christmas"] .xmas-card-snow-cap {
+  position: absolute;
+  top: -8px;
+  left: 22px;
+  width: 38%;
+  height: 11px;
+  border-radius: 16px 24px 12px 10px;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 72%, rgba(235, 241, 248, 0.72) 100%);
+  box-shadow:
+    0 2px 6px rgba(148, 163, 184, 0.2),
+    inset 0 2px 3px #ffffff;
+  pointer-events: none;
+  z-index: 4;
+}
+
+html[data-site-theme="christmas"] .xmas-snowman-peek {
+  position: absolute;
+  top: -96px;
+  right: 26px;
+  width: 90px;
+  height: auto;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.12));
+  user-select: none;
+}
+
+html[data-site-theme="christmas"] .xmas-card-gifts {
+  position: absolute;
+  bottom: -10px;
+  right: -34px;
+  width: 114px;
+  height: auto;
+  pointer-events: none;
+  z-index: 5;
+  filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.16));
+  user-select: none;
+}
+
+/* Pine-green heading & festive snow-touched steps inside CashbackEmpty */
+html[data-site-theme="christmas"] [data-xmas-empty="true"] h2 {
+  color: var(--xmas-pine) !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-empty="true"] [data-xmas-empty-coin="true"] {
+  display: none !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-empty="true"] [data-xmas-step-icon="true"] {
+  border-color: #f6c2a5 !important;
+  background: linear-gradient(180deg, #ffffff 0%, #fff7f0 100%) !important;
+  box-shadow:
+    0 6px 14px rgba(250, 75, 35, 0.08),
+    inset 0 3px 0 #ffffff;
+}
+
+html[data-site-theme="christmas"] [data-xmas-empty="true"] [data-xmas-step-icon="true"] > span {
+  background: var(--xmas-orange) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(250, 75, 35, 0.35);
+}
+
+@media (max-width: 1200px) {
+  html[data-site-theme="christmas"] .xmas-card-gifts {
+    right: -12px;
+    width: 90px;
+  }
+}
+
+@media (max-width: 600px) {
+  html[data-site-theme="christmas"] [data-xmas-calc="true"] {
+    margin-top: 52px;
+  }
+  html[data-site-theme="christmas"] .xmas-snowman-peek {
+    top: -75px;
+    right: 16px;
+    width: 72px;
+  }
+  html[data-site-theme="christmas"] .xmas-card-snow-cap {
+    width: 40%;
+    height: 9px;
+    top: -6px;
+    left: 16px;
+  }
+  html[data-site-theme="christmas"] .xmas-card-gifts {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Screens 2 & 3 — DealHub (/san-deal & /ma-giam-gia)
+   -------------------------------------------------------------------------- */
+html[data-site-theme="christmas"] [data-xmas-hub="true"] {
+  position: relative;
+  overflow-x: clip;
+  background: linear-gradient(180deg, #fbf0e8 0%, #fdf6f2 240px, #faf3ef 100%);
+}
+
+html[data-site-theme="christmas"] [data-xmas-hub="true"] > main {
+  position: relative;
+  z-index: 4;
+}
+
+/* Festive snowy banner shared look for Săn Deal 1K & Mã giảm giá */
+html[data-site-theme="christmas"] [data-xmas-banner="deals"],
+html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] {
+  position: relative;
+  overflow: hidden;
+  background:
+    url('/themes/christmas/banner-tree-right.webp') right 16px bottom / auto 96% no-repeat,
+    linear-gradient(90deg, rgba(255, 245, 238, 0.42) 0%, rgba(255, 245, 238, 0.16) 55%, rgba(255, 245, 238, 0) 100%),
+    url('/themes/christmas/banner-snow-sky.webp') left bottom / cover no-repeat !important;
+  border: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 8px 24px rgba(15, 58, 34, 0.06);
+  min-height: clamp(106px, 8.6vw, 124px);
+}
+
+html[data-site-theme="christmas"] [data-xmas-banner="deals"] h1,
+html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] h1 {
+  color: var(--xmas-pine) !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-mascot="true"] {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.12));
+}
+
+html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-mascot="true"] {
+  width: 98px;
+  height: auto;
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.12));
+}
+
+/* Stop scrollable timeline & countdown completely clear of the right Christmas tree on desktop */
+@media (min-width: 961px) {
+  html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-timeline="true"] {
+    margin-right: 118px;
+    padding-right: 8px;
+  }
+  html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-clock="true"] {
+    padding-right: 132px;
+  }
+}
+
+@media (max-width: 960px) {
+  html[data-site-theme="christmas"] [data-xmas-banner="deals"],
+  html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] {
+    background: url('/themes/christmas/wallet-snow-bg.webp') left bottom / cover no-repeat !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-mascot="true"] {
+    width: 72px;
+    height: 72px;
+  }
+  html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-mascot="true"] {
+    width: 76px;
+  }
+}
+
+@media (max-width: 560px) {
+  html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-mascot="true"] {
+    width: 58px;
+    height: 58px;
+  }
+  html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-mascot="true"] {
+    width: 62px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Screens 4, 5, 6 — Ví hoàn tiền (AccountModal: Đơn hoàn tiền, Giới thiệu, Rút tiền)
+   -------------------------------------------------------------------------- */
+html[data-site-theme="christmas"] .xmas-modal-mark-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html[data-site-theme="christmas"] .xmas-santa-hat-modal {
+  position: absolute;
+  top: -10px;
+  left: -3px;
+  width: 24px;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-14deg);
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.16));
+  z-index: 2;
+}
+
+/* Snowy Winter Balance Card with Christmas Tree, Gifts & Smiling Snowman */
+html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] {
+  background:
+    url('/themes/christmas/wallet-tree-snowman.webp') right 12px bottom / auto 95% no-repeat,
+    url('/themes/christmas/wallet-snow-bg.webp') left bottom / cover no-repeat !important;
+  border: 1px solid #f7dfd1;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  padding-right: 175px;
+}
+
+html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"][data-xmas-three="true"] {
+  padding-right: 120px;
+  background-size: auto 84%, cover !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] [data-xmas-available="true"] strong {
+  color: #0d6832 !important;
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] {
+    padding-right: 112px;
+    background-size: auto 88%, cover !important;
+    background-position: right 6px bottom, left bottom !important;
+  }
+  html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"][data-xmas-three="true"] {
+    padding-right: 0;
+    background: url('/themes/christmas/wallet-snow-bg.webp') left bottom / cover no-repeat !important;
+  }
+}
+
+@media (max-width: 440px) {
+  html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] {
+    padding-right: 76px;
+    background-size: auto 76%, cover !important;
+  }
+}
+
+/* Tab 5: Giới thiệu — Deep Pine Green Heading + 3D Christmas Open Gift Box */
+html[data-site-theme="christmas"] [data-xmas-invite="true"] h3 {
+  color: var(--xmas-pine) !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-invite="true"] em {
+  color: var(--xmas-orange) !important;
+}
+
+html[data-site-theme="christmas"] [data-xmas-invite="true"] img {
+  width: 148px !important;
+  height: auto;
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.08));
+}
+
+@media (max-width: 768px) {
+  html[data-site-theme="christmas"] [data-xmas-invite="true"] img {
+    width: min(34vw, 134px) !important;
+  }
+}
+
+/* Tab 4 & 6: Rich Festive Pine Green accents on cashback amounts */
+html[data-site-theme="christmas"] [data-xmas-cashback="true"] {
+  color: #0d7a3a !important;
+}

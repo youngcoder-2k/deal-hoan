@@ -14,6 +14,7 @@ import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import { HeaderLogo } from "@/app/components/header-logo";
+import { UtilitySnowflake } from "@/app/components/christmas-accents";
 import styles from "../home-redesign.module.css";
 
 export type SiteHeaderSection = "home" | "deals" | "vouchers";
@@ -92,6 +93,7 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
       <div className="utility">
         <div className="container">
           <div className="utility-left">
+            <UtilitySnowflake />
             <span>Mua sắm · Hoàn tiền</span>
           </div>
           <div className="utility-right">

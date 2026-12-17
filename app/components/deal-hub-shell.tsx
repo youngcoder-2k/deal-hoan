@@ -3,6 +3,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { SiteHeader } from "@/app/components/site-header";
 import { DealHubTabs } from "@/app/components/deal-hub-tabs";
+import { ChristmasCornerBranches } from "@/app/components/christmas-accents";
 import {
   useSiteHeaderBridge,
   useSiteHeaderContext,
@@ -28,8 +29,9 @@ export function DealHubShell({ children, mainClassName = "", ...header }: DealHu
   });
 
   return (
-    <div className={`${home.page} ${s.hub}`} aria-busy={header.loading}>
+    <div className={`${home.page} ${s.hub}`} data-xmas-hub="true" aria-busy={header.loading}>
       {!inPersistentShell && <SiteHeader {...header} />}
+      <ChristmasCornerBranches variant="hub" />
       <main className={`${s.main} ${mainClassName}`}>
         <DealHubTabs active={header.section} />
         {children}

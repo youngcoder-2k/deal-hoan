@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import {
   getBoosterSettings,
@@ -7,13 +8,18 @@ import {
 } from "@/lib/deals/cashback-booster";
 import { getReferralSettings, updateReferralSettings } from "@/lib/referral/config";
 import type { ReferralSettings } from "@/lib/referral/types";
+import {
+  getSiteThemeSettings,
+  normalizeSiteTheme,
+  updateSiteThemeSettings,
+} from "@/lib/theme/site-theme";
 import { logAuditEvent } from "@/lib/audit/logger";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/admin/settings
- * Lấy cấu hình tỷ lệ hoàn tiền & cấu hình chương trình giới thiệu hiện tại (Chỉ dành cho Admin)
+ * Lấy cấu hình tỷ lệ hoàn tiền, chương trình giới thiệu & giao diện theo mùa hiện tại (Chỉ dành cho Admin)
  */
 export async function GET(request: NextRequest) {
   try {
@@ -25,15 +31,17 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const [settings, referralSettings] = await Promise.all([
+    const [settings, referralSettings, siteTheme] = await Promise.all([
       getBoosterSettings({ forceRefresh: true }),
       getReferralSettings({ forceRefresh: true }),
+      getSiteThemeSettings({ forceRefresh: true }),
     ]);
 
     return NextResponse.json({
       success: true,
       settings,
       referralSettings,
+      siteTheme,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Internal error";
@@ -43,7 +51,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/admin/settings
- * Cập nhật cấu hình tỷ lệ hoàn tiền và/hoặc cấu hình chương trình giới thiệu (Chỉ dành cho Admin)
+ * Cập nhật cấu hình tỷ lệ hoàn tiền, chương trình giới thiệu và/hoặc giao diện theo mùa (Chỉ dành cho Admin)
  */
 export async function POST(request: NextRequest) {
   try {
@@ -65,6 +73,15 @@ export async function POST(request: NextRequest) {
       userCashbackPercent = Math.max(50.0, Math.min(98.0, Number((100 - body.safetyMarginPercent).toFixed(1))));
     }
 
+    const rawThemeInput =
+      typeof body.siteTheme === "string"
+        ? body.siteTheme
+        : body.siteTheme && typeof body.siteTheme === "object" && typeof body.siteTheme.activeTheme === "string"
+          ? body.siteTheme.activeTheme
+          : typeof body.activeTheme === "string"
+            ? body.activeTheme
+            : undefined;
+
     const updatedBooster =
       userCashbackPercent !== undefined
         ? await updateBoosterSettings(
@@ -81,6 +98,33 @@ export async function POST(request: NextRequest) {
         ? await updateReferralSettings(body.referralSettings as Partial<ReferralSettings>, userEmail)
         : await getReferralSettings();
 
+    const updatedTheme =
+      rawThemeInput !== undefined
+        ? await updateSiteThemeSettings(normalizeSiteTheme(rawThemeInput), userEmail)
+        : await getSiteThemeSettings();
+
+    if (rawThemeInput !== undefined) {
+      try {
+        revalidatePath("/", "layout");
+        revalidatePath("/");
+        revalidatePath("/san-deal");
+        revalidatePath("/ma-giam-gia");
+      } catch {
+        // Ignore if called outside Next request cache context (e.g. unit tests)
+      }
+    }
+
+    const summaryParts: string[] = [];
+    if (userCashbackPercent !== undefined) {
+      summaryParts.push(`tỷ lệ hoàn tiền ${userCashbackPercent}%`);
+    }
+    if (body.referralSettings && typeof body.referralSettings === "object") {
+      summaryParts.push("chương trình giới thiệu");
+    }
+    if (rawThemeInput !== undefined) {
+      summaryParts.push(`giao diện ${updatedTheme.activeTheme}`);
+    }
+
     void logAuditEvent({
       category: "settings",
       action: "admin_update_settings",
@@ -90,13 +134,14 @@ export async function POST(request: NextRequest) {
       targetType: "settings",
       targetId: "app_settings",
       summary:
-        userCashbackPercent !== undefined
-          ? `Cập nhật tỷ lệ hoàn tiền người dùng thành ${userCashbackPercent}%`
-          : "Cập nhật cấu hình chương trình giới thiệu",
+        summaryParts.length > 0
+          ? `Cập nhật ${summaryParts.join(", ")}`
+          : "Cập nhật cấu hình hệ thống",
       metadata: {
         userCashbackPercent: updatedBooster.userCashbackPercent,
         safetyMarginPercent: updatedBooster.safetyMarginPercent,
         referralUpdated: Boolean(body.referralSettings && typeof body.referralSettings === "object"),
+        siteTheme: updatedTheme.activeTheme,
       },
     });
 
@@ -105,6 +150,7 @@ export async function POST(request: NextRequest) {
       message: "Đã lưu cấu hình hệ thống thành công.",
       settings: updatedBooster,
       referralSettings: updatedReferral,
+      siteTheme: updatedTheme,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Internal error";
