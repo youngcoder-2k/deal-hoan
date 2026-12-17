@@ -9,10 +9,15 @@ const load = loadTs({
     usePathname: () => "/",
     useSearchParams: () => new URLSearchParams(),
   },
+  "./christmas-music-player.module.css": {
+    __esModule: true,
+    default: new Proxy({}, { get: (_, key) => key }),
+  },
 });
 
 const themeTypes = load("lib/theme/site-theme-types.ts");
 const { SiteThemeProvider, useSiteTheme } = load("app/components/site-theme-provider.tsx");
+const ChristmasMusicPlayer = load("app/components/christmas-music-player.tsx").default;
 const {
   SantaHatMark,
   UtilitySnowflake,
@@ -99,4 +104,25 @@ test("SiteThemeProvider forces default theme on /admin even when christmas is ac
   assert.match(html, /data-theme="default"/);
   assert.match(html, /data-saved="christmas"/);
   assert.match(html, /data-xmas="false"/);
+});
+
+test("ChristmasMusicPlayer renders sound toggle only in christmas theme and stays hidden in default", () => {
+  const defaultHtml = renderToStaticMarkup(
+    React.createElement(
+      SiteThemeProvider,
+      { initialTheme: "default" },
+      React.createElement(ChristmasMusicPlayer)
+    )
+  );
+  assert.equal(defaultHtml, "");
+
+  const xmasHtml = renderToStaticMarkup(
+    React.createElement(
+      SiteThemeProvider,
+      { initialTheme: "christmas" },
+      React.createElement(ChristmasMusicPlayer)
+    )
+  );
+  assert.match(xmasHtml, /Bật nhạc nền Giáng Sinh|Tắt nhạc nền Giáng Sinh/);
+  assert.match(xmasHtml, /hiddenHost/);
 });

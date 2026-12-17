@@ -1,0 +1,139 @@
+.root {
+  position: fixed;
+  bottom: 22px;
+  left: 22px;
+  z-index: 47;
+}
+
+/* Giữ iframe 240x135 ngoài vùng nhìn thấy để YouTube phát audio ổn định, tuyệt đối không hiện video */
+.hiddenHost {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 240px;
+  height: 135px;
+  opacity: 0.001;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.toggleBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.92);
+  color: #475569;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.toggleBtn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.18);
+}
+
+.toggleBtn:active {
+  transform: scale(0.95);
+}
+
+.toggleBtn:focus-visible {
+  outline: 3px solid #fa4b23;
+  outline-offset: 3px;
+}
+
+.playing {
+  background: linear-gradient(135deg, #0d5b36 0%, #147346 100%);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.34), 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.playing:hover {
+  box-shadow: 0 13px 28px rgba(13, 91, 54, 0.42);
+}
+
+.pending {
+  background: linear-gradient(135deg, #0f623a 0%, #167a4b 100%);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.28);
+}
+
+.pulseRing {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid rgba(20, 115, 70, 0.45);
+  pointer-events: none;
+  animation: xmasSoundPulse 2s ease-out infinite;
+}
+
+.waveDot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4ade80;
+  border: 1.5px solid #0d5b36;
+  animation: xmasWaveBlink 1.5s ease-in-out infinite;
+}
+
+@keyframes xmasSoundPulse {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes xmasWaveBlink {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.82);
+  }
+}
+
+@media (max-width: 640px) {
+  .root {
+    bottom: 16px;
+    left: 14px;
+  }
+
+  .toggleBtn {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulseRing,
+  .waveDot {
+    animation: none;
+  }
+  .toggleBtn {
+    transition: none;
+  }
+}
