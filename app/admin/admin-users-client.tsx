@@ -49,7 +49,6 @@ import {
   AdminReferralSettingsCard,
   AdminReferralsTab,
 } from "./admin-referral-ledger";
-import { AdminAuditLogsTab } from "./admin-audit-logs";
 import { AdminTrackingTab } from "./admin-tracking-tab";
 import { isSyntheticTestOrder, parseShopeeConversionReport } from "@/lib/deals/shopee-import";
 import {
@@ -193,7 +192,7 @@ export default function AdminUsersClient({
   initialUsers: AdminUserItem[];
   initialStats: AdminKPIStats;
   isInitialRealData: boolean;
-  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "audit" | "tracking" | "settings" | "sync" | "import";
+  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "tracking" | "settings" | "sync" | "import";
 }) {
   const [users, setUsers] = useState<AdminUserItem[]>(() => applyLocalBalanceOverrides(initialUsers));
   const [stats, setStats] = useState<AdminKPIStats>(initialStats);
@@ -201,15 +200,15 @@ export default function AdminUsersClient({
   const [loading, setLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Tab điều hướng: users, withdrawals, referrals, ledger (gồm Sổ cái + Tracking Click + Nhật ký), settings, sync
-  const [ledgerSubTab, setLedgerSubTab] = useState<"ledger" | "tracking" | "audit">(() => {
+  // Tab điều hướng: users, withdrawals, referrals, ledger (gồm Sổ cái + Tracking Click & Đơn), settings, sync
+  const [ledgerSubTab, setLedgerSubTab] = useState<"ledger" | "tracking">(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t === "tracking" || t === "clicks") return "tracking";
-      if (t === "audit" || t === "logs" || t === "nhat-ky") return "audit";
+      if (t === "tracking" || t === "clicks" || t === "audit" || t === "logs" || t === "nhat-ky") {
+        return "tracking";
+      }
     }
-    if (initialTab === "tracking") return "tracking";
-    return initialTab === "audit" ? "audit" : "ledger";
+    return initialTab === "tracking" ? "tracking" : "ledger";
   });
 
   const [activeTab, setActiveTab] = useState<
@@ -225,7 +224,7 @@ export default function AdminUsersClient({
       if (t === "ledger" || t === "so-cai" || t === "audit" || t === "logs" || t === "nhat-ky" || t === "tracking" || t === "clicks") return "ledger";
     }
     if (initialTab === "import") return "sync";
-    if (initialTab === "audit" || initialTab === "tracking") return "ledger";
+    if (initialTab === "tracking") return "ledger";
     return initialTab;
   });
 
@@ -1982,7 +1981,7 @@ export default function AdminUsersClient({
           onClick={() => setActiveTab("ledger")}
         >
           <BookOpenText size={17} weight={activeTab === "ledger" ? "bold" : "regular"} />
-          <span>Sổ cái &amp; Nhật ký</span>
+          <span>Sổ cái &amp; Tracking</span>
         </button>
         <button
           type="button"
@@ -2916,40 +2915,20 @@ export default function AdminUsersClient({
               >
                 Tracking Click &amp; Đơn
               </button>
-              <button
-                type="button"
-                onClick={() => setLedgerSubTab("audit")}
-                className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                  ledgerSubTab === "audit"
-                    ? "bg-white text-stone-900 shadow-xs"
-                    : "text-stone-500 hover:text-stone-800"
-                }`}
-              >
-                Nhật ký hệ thống
-              </button>
             </div>
           );
           const handleToast = (msg: string) => {
             setToastMsg(msg);
             setTimeout(() => setToastMsg(null), 4000);
           };
-          if (ledgerSubTab === "tracking") {
-            return (
-              <AdminTrackingTab
-                getHeaders={getAdminFetchHeaders}
-                onToast={handleToast}
-                headerSlot={switcher}
-              />
-            );
-          }
-          return ledgerSubTab === "ledger" ? (
-            <AdminLedgerTab
+          return ledgerSubTab === "tracking" ? (
+            <AdminTrackingTab
               getHeaders={getAdminFetchHeaders}
               onToast={handleToast}
               headerSlot={switcher}
             />
           ) : (
-            <AdminAuditLogsTab
+            <AdminLedgerTab
               getHeaders={getAdminFetchHeaders}
               onToast={handleToast}
               headerSlot={switcher}

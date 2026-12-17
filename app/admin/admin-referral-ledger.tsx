@@ -1097,7 +1097,7 @@ export function AdminLedgerTab({
     <section className="flex flex-col gap-4">
       <div className={design.titleBar} style={{ marginBottom: 0 }}>
         <div className="flex items-center gap-3 flex-wrap">
-          <h1>{headerSlot ? "Sổ cái & Nhật ký" : "Sổ cái tài chính"}</h1>
+          <h1>{headerSlot ? "Sổ cái & Tracking" : "Sổ cái tài chính"}</h1>
           {headerSlot}
         </div>
         <div className="admin-actions-area">

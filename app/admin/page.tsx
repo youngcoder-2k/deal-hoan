@@ -77,10 +77,12 @@ export default async function AdminPage(props: {
       ? "withdrawals"
       : searchParams?.tab === "referrals" || searchParams?.tab === "gioi-thieu"
       ? "referrals"
-      : searchParams?.tab === "tracking" || searchParams?.tab === "clicks"
+      : searchParams?.tab === "tracking" ||
+        searchParams?.tab === "clicks" ||
+        searchParams?.tab === "audit" ||
+        searchParams?.tab === "logs" ||
+        searchParams?.tab === "nhat-ky"
       ? "tracking"
-      : searchParams?.tab === "audit" || searchParams?.tab === "logs" || searchParams?.tab === "nhat-ky"
-      ? "audit"
       : searchParams?.tab === "ledger" || searchParams?.tab === "so-cai"
       ? "ledger"
       : "users";
