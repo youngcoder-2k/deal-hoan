@@ -464,7 +464,10 @@ export function extractShopeeFoodRestaurantId(rawUrl?: string): string | null {
     }
     const groupShopId = extractGroupOrderShopId(parsed);
     if (groupShopId) return groupShopId;
-    const qRest = parsed.searchParams.get("restaurantId") || parsed.searchParams.get("restaurant_id");
+    const qRest =
+      parsed.searchParams.get("restaurantId") ||
+      parsed.searchParams.get("restaurant_id") ||
+      parsed.searchParams.get("storeId");
     if (qRest && /^\d+$/.test(qRest) && Number(qRest) > 0) return qRest;
     const mShop = parsed.pathname.match(/\/now-food\/(?:shop|dish)\/(\d+)(?:\/|$)/i);
     if (mShop?.[1]) return mShop[1];
@@ -567,7 +570,9 @@ export function toShopeeFoodUniversalUrl(
       if (
         !key.startsWith("utm_") &&
         !key.startsWith("aff_") &&
+        !key.startsWith("af_") &&
         !key.startsWith("stm_") &&
+        key !== "smtt" &&
         key !== "shareChannel" &&
         key !== "fbclid" &&
         key !== "uls_trackid" &&
@@ -649,17 +654,27 @@ export function isTrackableShopeeFoodUrl(rawUrl?: string): boolean {
 }
 
 /**
+ * Formats a ShopeeFood Type-A `utm_content` value using Shopee's 5-slot
+ * `sub1-sub2-sub3-sub4-sub5` structure (e.g. `dh1f162a518baa404eb16aca4e2d2c4b8d----`).
+ */
+export function formatShopeeFoodUtmContent(subId?: string | null): string {
+  const clean = subId ? toShopeeSubId(subId) : "";
+  if (!clean) return "----";
+  if (clean.includes("-")) return clean;
+  return `${clean}----`;
+}
+
+/**
  * Generates a direct ShopeeFood Universal Link / App Link with official affiliate_food tracking params:
- *   https://shopeefood.vn/<path>?...&mmp_pid=an_<affId>&utm_source=an_<affId>&utm_medium=affiliate_food&utm_campaign=-&utm_content=<subId>
+ *   https://shopeefood.vn/<path>?...&utm_source=an_<affId>&utm_medium=affiliate_food&utm_campaign=-&utm_content=<subId>----
  *
- * WHY NOT `s.shopee.vn/an_redir` OR `spf.shopee.vn/an_redir`?
- * - `s.shopee.vn` AASA / assetlinks bind EXCLUSIVELY to the main Shopee app (`com.shopee.vn`), where
- *   web-built ShopeeFood affiliate orders are NOT attributed (0đ).
- * - `spf.shopee.vn` AASA / assetlinks list App Shopee (`com.shopee.vn`) BEFORE App ShopeeFood (`com.deliverynow`),
- *   so phones with both apps installed still open App Shopee instead of App ShopeeFood.
+ * WHY NO `mmp_pid` AND WHY DIRECT `shopeefood.vn`?
+ * - `mmp_pid` is ONLY valid when paired with server-minted `uls_trackid` & `utm_term` from `spf.shopee.vn`;
+ *   sending a naked `mmp_pid` without `uls_trackid`/`utm_term` causes ShopeeFood MMP validation to drop attribution.
+ *   Both live production platforms (Longhousee) and ShopeeFood Affiliate specs strip `mmp_pid` and pass clean UTM params.
  * - `shopeefood.vn` AASA / assetlinks bind EXCLUSIVELY to the standalone ShopeeFood app (`vn.foody.DeliveryNow` /
- *   `com.deliverynow`), guaranteeing the buyer lands in App ShopeeFood with `utm_medium=affiliate_food`,
- *   `utm_source=an_<affId>`, `mmp_pid=an_<affId>`, and `utm_content=<subId>` intact.
+ *   `com.deliverynow`), whereas `s.shopee.vn` binds ONLY to App Shopee and `spf.shopee.vn` lists App Shopee FIRST.
+ * - `utm_content` follows ShopeeFood Type-A 5-slot `sub1----` format so conversion reports (`tenant=2`) map cleanly.
  */
 export function buildShopeeFoodAffiliateUrl(
   rawUrl?: string,
@@ -677,14 +692,17 @@ export function buildShopeeFoodAffiliateUrl(
     const parsed = new URL(targetUrl);
     const host = parsed.hostname.toLowerCase();
     if (host === "shopeefood.vn" || host === "www.shopeefood.vn") {
+      // Strip any stale/unsigned MMP or ULS params before setting clean affiliate_food UTM params
+      parsed.searchParams.delete("mmp_pid");
+      parsed.searchParams.delete("uls_trackid");
+      parsed.searchParams.delete("utm_term");
       if (affiliateId) {
-        parsed.searchParams.set("mmp_pid", `an_${affiliateId}`);
         parsed.searchParams.set("utm_source", `an_${affiliateId}`);
       }
       parsed.searchParams.set("utm_medium", "affiliate_food");
       parsed.searchParams.set("utm_campaign", "-");
-      if (subId) {
-        parsed.searchParams.set("utm_content", subId);
+      if (options?.subId) {
+        parsed.searchParams.set("utm_content", formatShopeeFoodUtmContent(options.subId));
       }
       return parsed.toString();
     }
@@ -1033,7 +1051,8 @@ export function formatSubIdForUser(userId?: string | null): string {
   const parsed = parseUserIdFromSubId(cleanId);
   if (parsed && UUID_PATTERN.test(parsed)) return `dh${parsed.replace(/-/g, "")}`;
   const alnum = cleanId.replace(/[^A-Za-z0-9]/g, "");
-  return alnum ? `dh${alnum}`.slice(0, 50) : "dealhoan";
+  if (!alnum) return "dealhoan";
+  return (/^dh[A-Za-z0-9]+$/i.test(alnum) ? alnum : `dh${alnum}`).slice(0, 50);
 }
 
 /** Makes any tracking value safe for Shopee's alphanumeric sub_id field. */

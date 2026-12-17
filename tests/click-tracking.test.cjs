@@ -189,3 +189,86 @@ test('diagnoseTrackingEvent flags guest anonymous subId and desktop ShopeeFood',
   assert.ok(diagnosed.diagnostics.some((d) => d.code === 'food_desktop'));
   assert.ok(diagnosed.diagnostics.some((d) => d.code === 'food_no_restaurant_id'));
 });
+
+test('parseShopeeConversionReport auto-detects ShopeeFood tenant=2 JSON without explicit tenant field', () => {
+  const { parseShopeeConversionReport } = loadTs({})('lib/deals/shopee-import.ts');
+  const sampleTenant2Json = JSON.stringify({
+    code: 0,
+    msg: 'success',
+    data: {
+      page_num: 1,
+      page_size: 100,
+      total_count: 1,
+      list: [
+        {
+          checkout_id: '1872247192',
+          purchase_time: 1797400000,
+          conversion_status: 1,
+          utm_content: 'dh668a48523510472f8fb2cfe6e8f5a58b----',
+          checkout_cap: 2500000000,
+          gross_commission: 630000000,
+          capped_commission: 630000000,
+          is_shopee_capped: false,
+          affiliate_net_commission: '630000000',
+          orders: [
+            {
+              order_id: '1872247192',
+              order_sn: '',
+              order_status: 'PAID',
+              display_order_status: 1,
+              items: [
+                {
+                  shop_id: 1190358,
+                  shop_name: 'Cơm Tấm Sà Bì Chưởng',
+                  promotion_id: '0_0_1901361979',
+                  item_id: 159006906,
+                  item_name: 'Cơm Sườn Bì Chả',
+                  item_price: 7000000000,
+                  actual_amount: 7000000000,
+                  qty: 1,
+                  platform_commission_rate: 9000,
+                  item_commission: 630000000,
+                  affiliate_item_status: 1,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  });
+
+  const report = parseShopeeConversionReport(sampleTenant2Json, { userCashbackPercent: 88 });
+  assert.equal(report.validOrders.length, 1);
+  assert.equal(report.validOrders[0].platform, 'ShopeeFood');
+  assert.equal(report.validOrders[0].orderId, '1872247192');
+  assert.equal(report.validOrders[0].userId, '668a4852-3510-472f-8fb2-cfe6e8f5a58b');
+  assert.equal(report.validOrders[0].orderValue, 70000);
+  assert.equal(report.validOrders[0].commissionAmount, 6300);
+});
+
+test('diagnoseTrackingEvent matches legacy misclassified numeric checkout_id ShopeeFood orders', () => {
+  const { diagnoseTrackingEvent } = loadTracking();
+  const ev = baseEvent();
+  const diagnosed = diagnoseTrackingEvent(
+    ev,
+    [
+      {
+        order_id: '1872247192',
+        platform: 'Shopee',
+        user_id: '668a4852-3510-472f-8fb2-cfe6e8f5a58b',
+        sub_id: 'dh668a48523510472f8fb2cfe6e8f5a58b',
+        product_name: 'Gà Rán Lotteria',
+        order_value: 95000,
+        commission_amount: 8550,
+        cashback_amount: 6696,
+        status: 'pending',
+        ordered_at: '2026-12-15T05:25:00.000Z',
+        note: null,
+      },
+    ],
+    Date.parse('2026-12-16T07:00:00.000Z')
+  );
+  assert.equal(diagnosed.matchStatus, 'matched');
+  assert.equal(diagnosed.matchedOrder?.orderId, '1872247192');
+});

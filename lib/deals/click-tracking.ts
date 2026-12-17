@@ -338,9 +338,15 @@ export function diagnoseTrackingEvent(
 
   let matchedOrder: MatchedOrderSummary | null = null;
   if (Number.isFinite(eventMs) && effectiveUserId) {
-    let bestDeltaAbs = Number.POSITIVE_INFINITY;
+    let bestScore = Number.POSITIVE_INFINITY;
     for (const order of candidateOrders) {
-      if (normalizePlatformFamily(order.platform) !== event.platformFamily) continue;
+      const orderFamily = normalizePlatformFamily(order.platform);
+      const isLegacyMisclassifiedFood =
+        event.platformFamily === "ShopeeFood" &&
+        orderFamily === "Shopee" &&
+        (/^\d{7,15}$/.test(String(order.order_id || "").trim()) ||
+          /shopeefood/i.test(String(order.note || "")));
+      if (orderFamily !== event.platformFamily && !isLegacyMisclassifiedFood) continue;
       const orderUid = resolveEffectiveUserId(order.user_id, order.sub_id);
       if (!orderUid || orderUid !== effectiveUserId) continue;
 
@@ -350,9 +356,11 @@ export function diagnoseTrackingEvent(
       const deltaMs = orderMs - eventMs;
       if (deltaMs < -MATCH_GRACE_BEFORE_MS || deltaMs > MATCH_WINDOW_AFTER_MS) continue;
 
-      const score = deltaMs >= 0 ? deltaMs : Math.abs(deltaMs) + 60_000;
-      if (score < bestDeltaAbs) {
-        bestDeltaAbs = score;
+      // Prefer exact platform match over legacy misclassified fallback, then closest subsequent order
+      const platformPenalty = isLegacyMisclassifiedFood ? 1_000_000_000 : 0;
+      const score = platformPenalty + (deltaMs >= 0 ? deltaMs : Math.abs(deltaMs) + 60_000);
+      if (score < bestScore) {
+        bestScore = score;
         matchedOrder = {
           orderId: String(order.order_id || ""),
           platform: String(order.platform || event.platform),

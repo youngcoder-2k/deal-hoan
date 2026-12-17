@@ -1013,19 +1013,31 @@ export function parseShopeeApiReport(
       : [];
     const firstOrder = ordersArr[0] || null;
 
-    const isFood =
-      options?.forcePlatform === "ShopeeFood" ||
-      Number(checkout.tenant) === 2 ||
-      String(checkout.platform || "").toLowerCase() === "shopeefood" ||
-      String(checkout.order_type || "").toLowerCase() === "food";
-    const platform: "Shopee" | "ShopeeFood" = isFood ? "ShopeeFood" : "Shopee";
-
     const orderSn = String(
       checkout.order_sn ?? firstOrder?.order_sn ?? ""
     ).trim();
     const checkoutId = String(
       checkout.checkout_id ?? firstOrder?.order_id ?? checkout.order_id ?? ""
     ).trim();
+    const firstOrderId = String(firstOrder?.order_id ?? "").trim();
+    const utmMediumStr = String(checkout.utm_medium ?? checkout.channel ?? "").toLowerCase();
+    // ShopeeFood `tenant=2` JSON rows omit `"tenant": 2` and ALWAYS leave `order_sn` empty while
+    // setting numeric `checkout_id` (= `orders[0].order_id`) and `checkout_cap` / `is_shopee_capped`.
+    const looksLikeShopeeFoodV3 =
+      !orderSn &&
+      /^\d{7,15}$/.test(checkoutId) &&
+      (checkout.checkout_cap !== undefined ||
+        checkout.is_shopee_capped !== undefined ||
+        (firstOrderId !== "" && firstOrderId === checkoutId));
+    const isFood =
+      options?.forcePlatform === "ShopeeFood" ||
+      Number(checkout.tenant) === 2 ||
+      String(checkout.platform || "").toLowerCase() === "shopeefood" ||
+      String(checkout.order_type || "").toLowerCase() === "food" ||
+      utmMediumStr.includes("food") ||
+      looksLikeShopeeFoodV3;
+    const platform: "Shopee" | "ShopeeFood" = isFood ? "ShopeeFood" : "Shopee";
+
     const orderId = orderSn || checkoutId;
     if (!orderId || orderId.length < 3) continue;
 
