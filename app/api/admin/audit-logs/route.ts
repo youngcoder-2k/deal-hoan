@@ -14,6 +14,7 @@ const ALLOWED_CATEGORIES = new Set([
   "webhook",
   "link_resolve",
   "cron",
+  "security",
   "system",
 ]);
 

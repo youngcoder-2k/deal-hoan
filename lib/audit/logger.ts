@@ -10,6 +10,7 @@ export type AuditCategory =
   | "webhook"
   | "link_resolve"
   | "cron"
+  | "security"
   | "system";
 
 export type AuditLevel = "info" | "warn" | "error";
@@ -56,6 +57,7 @@ export const AUDIT_CATEGORY_LABELS: Record<string, string> = {
   webhook: "Webhook sàn",
   link_resolve: "Tạo link hoàn tiền",
   cron: "Tác vụ tự động",
+  security: "Bảo mật & Chống cào",
   system: "Hệ thống",
 };
 

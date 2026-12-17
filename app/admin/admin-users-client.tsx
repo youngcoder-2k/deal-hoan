@@ -35,6 +35,7 @@ import {
   Trash,
   Gift,
   BookOpenText,
+  ShieldWarning,
 } from "@phosphor-icons/react";
 import design from "./admin-users.module.css";
 import { type AdminUserItem, type AdminKPIStats, isHqvTestWithdrawal } from "@/lib/auth/admin";
@@ -50,6 +51,7 @@ import {
   AdminReferralsTab,
 } from "./admin-referral-ledger";
 import { AdminTrackingTab } from "./admin-tracking-tab";
+import { AdminSecurityTab } from "./admin-security-tab";
 import AdminThemeSettingsCard from "./admin-theme-settings-card";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
@@ -198,7 +200,16 @@ export default function AdminUsersClient({
   initialUsers: AdminUserItem[];
   initialStats: AdminKPIStats;
   isInitialRealData: boolean;
-  initialTab?: "users" | "withdrawals" | "referrals" | "ledger" | "tracking" | "settings" | "sync" | "import";
+  initialTab?:
+    | "users"
+    | "withdrawals"
+    | "referrals"
+    | "ledger"
+    | "tracking"
+    | "security"
+    | "settings"
+    | "sync"
+    | "import";
 }) {
   const [users, setUsers] = useState<AdminUserItem[]>(() => applyLocalBalanceOverrides(initialUsers));
   const [stats, setStats] = useState<AdminKPIStats>(initialStats);
@@ -218,13 +229,14 @@ export default function AdminUsersClient({
   });
 
   const [activeTab, setActiveTab] = useState<
-    "users" | "withdrawals" | "referrals" | "ledger" | "settings" | "sync" | "import"
+    "users" | "withdrawals" | "referrals" | "ledger" | "security" | "settings" | "sync" | "import"
   >(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
       const t = p.get("tab");
       if (t === "sync" || t === "import" || t === "shopee") return "sync";
       if (t === "settings") return "settings";
+      if (t === "security" || t === "bao-mat") return "security";
       if (t === "withdrawals" || t === "rut-tien") return "withdrawals";
       if (t === "referrals" || t === "gioi-thieu") return "referrals";
       if (t === "ledger" || t === "so-cai" || t === "audit" || t === "logs" || t === "nhat-ky" || t === "tracking" || t === "clicks") return "ledger";
@@ -2038,6 +2050,14 @@ export default function AdminUsersClient({
         </button>
         <button
           type="button"
+          className={`admin-nav-tab-btn ${activeTab === "security" ? "active" : ""}`}
+          onClick={() => setActiveTab("security")}
+        >
+          <ShieldWarning size={17} weight={activeTab === "security" ? "bold" : "regular"} />
+          <span>Bảo mật</span>
+        </button>
+        <button
+          type="button"
           className={`admin-nav-tab-btn ${activeTab === "settings" ? "active" : ""}`}
           onClick={() => {
             setActiveTab("settings");
@@ -2994,6 +3014,10 @@ export default function AdminUsersClient({
             />
           );
         })()}
+
+        {activeTab === "security" && (
+          <AdminSecurityTab getHeaders={getAdminFetchHeaders} />
+        )}
 
         {(activeTab === "sync" || activeTab === "import") && (
           <section className="admin-import-container flex flex-col gap-4">

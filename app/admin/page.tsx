@@ -85,6 +85,8 @@ export default async function AdminPage(props: {
       ? "tracking"
       : searchParams?.tab === "ledger" || searchParams?.tab === "so-cai"
       ? "ledger"
+      : searchParams?.tab === "security" || searchParams?.tab === "bao-mat"
+      ? "security"
       : "users";
 
   return (
