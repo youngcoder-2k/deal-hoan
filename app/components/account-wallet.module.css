@@ -630,3 +630,18 @@
   background: url("/themes/christmas/wallet-holiday.webp") center bottom / contain no-repeat;
   pointer-events: none;
 }
+
+:global(html[data-site-theme="christmas"]) .dialog {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Pale blue edges show on white without washing out text underneath. */
+.dialog > :global(.xmas-snowfall) {
+  mix-blend-mode: multiply;
+}
+
+:global(html[data-site-theme="christmas"]) .dialog :global(.xmas-snowflake) {
+  background: radial-gradient(circle, #fff 10%, #b9dcf9 55%, transparent 74%);
+  box-shadow: 0 0 4px #a7d3f866;
+}

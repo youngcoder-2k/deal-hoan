@@ -29,7 +29,7 @@ import { PhoneCall } from "@phosphor-icons/react/dist/csr/PhoneCall";
 import { FacebookLogo } from "@phosphor-icons/react/dist/csr/FacebookLogo";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import { useSiteTheme } from "@/app/components/site-theme-provider";
-import { SantaHatMark } from "@/app/components/christmas-accents";
+import { ChristmasSnowfall, SantaHatMark } from "@/app/components/christmas-accents";
 import type { WithdrawalSharePayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
@@ -951,6 +951,7 @@ export default function AccountModal({
       onClick={event => { if (event.target === event.currentTarget) requestClose(); }}
     >
       <div className={s.dialog} ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={onDialogKeyDown}>
+        <ChristmasSnowfall />
         <header className={s.header}>
           <div className={s.brand}>
             <span className="xmas-modal-mark-wrap">
