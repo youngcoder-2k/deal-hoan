@@ -16,6 +16,7 @@ import { LinkIcon } from "@phosphor-icons/react/dist/csr/Link";
 import { PercentIcon } from "@phosphor-icons/react/dist/csr/Percent";
 import { formatPrice } from "@/lib/deals/format";
 import { useSiteTheme } from "./site-theme-provider";
+import { ChristmasDottedArrow } from "./christmas-accents";
 import CouponSheet from "./coupon-sheet";
 import type { CalculatedProduct } from "@/lib/deals/resolve";
 import styles from "../home-redesign.module.css";
@@ -117,10 +118,29 @@ function resetGlassLight(event: PointerEvent<HTMLDivElement>, surface?: HTMLDivE
 }
 
 export function CashbackEmpty({ busy }: { busy: boolean }) {
+  const { isChristmas } = useSiteTheme();
   const steps = [
-    { title: "Sao chép", detail: "link sản phẩm", Icon: CopyIcon },
-    { title: "Bấm nút dán", detail: "link vừa chép", Icon: LinkIcon },
-    { title: "Xem tiền", detail: "hoàn dự kiến", Icon: CurrencyCircleDollarIcon },
+    {
+      title: "Sao chép",
+      detail: "link sản phẩm",
+      xmasLabel: "Sao chép link",
+      xmasImg: "/themes/christmas/step-1-copy.webp",
+      Icon: CopyIcon,
+    },
+    {
+      title: "Bấm nút dán",
+      detail: "link vừa chép",
+      xmasLabel: "Dán vào ô trên",
+      xmasImg: "/themes/christmas/step-2-link.webp",
+      Icon: LinkIcon,
+    },
+    {
+      title: "Xem tiền",
+      detail: "hoàn dự kiến",
+      xmasLabel: "Xem tiền hoàn",
+      xmasImg: "/themes/christmas/step-3-coin.webp",
+      Icon: CurrencyCircleDollarIcon,
+    },
   ];
   return (
     <div
@@ -134,33 +154,57 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
       <div className={styles.emptyIntro}>
         <p className={styles.emptyEyebrow}>
           {busy ? "ĐANG KIỂM TRA LINK" : "CHỈ 3 BƯỚC"}
-          <SparkleIcon size={20} weight="fill" aria-hidden="true" />
+          {!isChristmas && <SparkleIcon size={20} weight="fill" aria-hidden="true" />}
         </p>
         <div className={styles.emptyCoin} data-xmas-empty-coin="true" aria-hidden="true">
           <Image src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="(max-width: 600px) 54px, 72px" />
           <SparkleIcon className={styles.coinSparkle} size={19} weight="fill" />
           <SparkleIcon className={styles.coinSparkleSmall} size={12} weight="fill" />
         </div>
-        <h2 id="cashback-empty-title">{busy ? <>Đang tìm tiền hoàn<br />cho bạn…</> : <>Dán link,<br />xem ngay tiền hoàn</>}</h2>
+        <h2 id="cashback-empty-title">
+          {busy ? (
+            <>Đang tìm tiền hoàn<br />cho bạn…</>
+          ) : isChristmas ? (
+            <>Dán link, xem ngay tiền hoàn</>
+          ) : (
+            <>Dán link,<br />xem ngay tiền hoàn</>
+          )}
+        </h2>
         <p className={styles.emptyDescription}>
           {busy ? "Đang kiểm tra sản phẩm. Bạn chờ một chút nhé." : "Xem khoản hoàn trước khi mua."}
         </p>
       </div>
-      <ol className={styles.steps} aria-label="Ba bước xem tiền hoàn">
-        {steps.map(({ title, detail, Icon }, index) => (
+      <ol className={styles.steps} data-xmas-steps={isChristmas ? "true" : undefined} aria-label="Ba bước xem tiền hoàn">
+        {steps.map(({ title, detail, xmasLabel, xmasImg, Icon }, index) => (
           <li key={title}>
-            <div className={styles.stepIcon} data-xmas-step-icon="true">
-              <span aria-hidden="true">{index + 1}</span>
-              <Icon size={42} weight="bold" aria-hidden="true" />
-            </div>
-            <span className={styles.stepLabel}>{title}<br />{detail}</span>
-            {index < 2 && <ArrowArcRightIcon className={styles.stepArrow} size={36} weight="light" aria-hidden="true" />}
-            {index === 2 && <SparkleIcon className={styles.stepSparkle} size={13} weight="fill" aria-hidden="true" />}
+            {isChristmas ? (
+              <>
+                <div className="xmas-step-art" aria-hidden="true">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={xmasImg} alt="" loading="eager" decoding="async" />
+                </div>
+                <span className="xmas-step-num" aria-hidden="true">{index + 1}</span>
+                <span className={`${styles.stepLabel} xmas-step-label`}>{xmasLabel}</span>
+                {index < 2 && <ChristmasDottedArrow />}
+              </>
+            ) : (
+              <>
+                <div className={styles.stepIcon} data-xmas-step-icon="true">
+                  <span aria-hidden="true">{index + 1}</span>
+                  <Icon size={42} weight="bold" aria-hidden="true" />
+                </div>
+                <span className={styles.stepLabel}>{title}<br />{detail}</span>
+                {index < 2 && <ArrowArcRightIcon className={styles.stepArrow} size={36} weight="light" aria-hidden="true" />}
+                {index === 2 && <SparkleIcon className={styles.stepSparkle} size={13} weight="fill" aria-hidden="true" />}
+              </>
+            )}
           </li>
         ))}
       </ol>
-      <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, Lazada và TikTok Shop.</p>
-      <div className={styles.guideFooter}>
+      {!isChristmas && (
+        <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, Lazada và TikTok Shop.</p>
+      )}
+      <div className={styles.guideFooter} data-xmas-guide-footer={isChristmas ? "true" : undefined}>
         <GuideVideo className={styles.guideLink} />
       </div>
     </div>

@@ -56,15 +56,6 @@ function parsePreviewParam(raw: string | null): SiteThemeId | null {
   return null;
 }
 
-function readPreviewThemeFromWindow(): SiteThemeId | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return parsePreviewParam(new URLSearchParams(window.location.search).get("theme"));
-  } catch {
-    return null;
-  }
-}
-
 function ThemeQuerySync({
   onChange,
 }: {
@@ -91,9 +82,8 @@ export function SiteThemeProvider({
   const [savedTheme, setSavedTheme] = useState<SiteThemeId>(() =>
     normalizeSiteTheme(initialTheme, "default")
   );
-  const [previewTheme, setPreviewTheme] = useState<SiteThemeId | null>(() =>
-    readPreviewThemeFromWindow()
-  );
+  // Khởi tạo null để khớp 100% SSR HTML khi hydrate, sau đó ThemeQuerySync áp dụng ?theme= ngay lập tức
+  const [previewTheme, setPreviewTheme] = useState<SiteThemeId | null>(null);
 
   // Đồng bộ theme mới nhất từ server khi admin vừa chuyển theme (tránh chờ ISR 15 phút)
   useEffect(() => {

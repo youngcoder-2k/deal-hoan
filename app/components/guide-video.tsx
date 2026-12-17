@@ -2,9 +2,12 @@
 
 import { useRef, useState } from "react";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
+import { useSiteTheme } from "./site-theme-provider";
+import { ChristmasGuidePlayIcon } from "./christmas-accents";
 import s from "./guide-video.module.css";
 
 export default function GuideVideo({ className }: { className?: string }) {
+  const { isChristmas } = useSiteTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   function close() {
@@ -17,7 +20,16 @@ export default function GuideVideo({ className }: { className?: string }) {
         setOpen(true);
         dialog.current?.showModal();
       }}>
-        Cách lấy link sản phẩm <ArrowRightIcon size={22} aria-hidden="true" />
+        {isChristmas ? (
+          <>
+            <ChristmasGuidePlayIcon />
+            <span>Cách lấy link sản phẩm</span>
+          </>
+        ) : (
+          <>
+            Cách lấy link sản phẩm <ArrowRightIcon size={22} aria-hidden="true" />
+          </>
+        )}
       </button>
       <dialog ref={dialog} className={s.dialog} aria-labelledby="guide-video-title"
         onClose={() => setOpen(false)}
