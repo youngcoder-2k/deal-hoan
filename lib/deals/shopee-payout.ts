@@ -34,7 +34,7 @@ export interface PayoutReconciliationSummary {
 }
 
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
-const SHOPEE_HT_REGEX = /Shopee\s*HT\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})/i;
+const SHOPEE_HT_REGEX = /(Shopee(?:Food)?)\s*HT\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})/i;
 
 /**
  * Kiểm tra ghi chú đơn hàng có đánh dấu đã được Admin duyệt/giải ngân thủ công hay chưa.
@@ -77,32 +77,50 @@ export function toVnDateKey(isoOrDate?: string | Date | null): string | null {
 }
 
 /**
- * Rút trích ngày hoàn thành trên Shopee (YYYY-MM-DD, +07:00) từ `completedAt`, `confirmedAt` hoặc tag `Shopee HT DD/MM/YYYY` trong ghi chú.
+ * Rút trích ngày hoàn thành trên Shopee / ShopeeFood (YYYY-MM-DD, +07:00) từ
+ * tag `Shopee HT` / `ShopeeFood HT DD/MM/YYYY`, `completedAt`, `confirmedAt`.
+ * Riêng đơn ShopeeFood (giao trong ngày) nếu API `tenant=2` để trống `complete_time`,
+ * tự động lấy ngày đặt (`orderedAt`) làm ngày hoàn thành để lọc đối soát `from → to` không bị bỏ sót.
  */
 export function extractShopeeCompletedDateKey(order: {
+  platform?: string | null;
+  status?: string | null;
   completedAt?: string | null;
   confirmedAt?: string | null;
   confirmed_at?: string | null;
+  orderedAt?: string | null;
+  ordered_at?: string | null;
   note?: string | null;
 }): string | null {
   const noteMatch = String(order.note || "").match(SHOPEE_HT_REGEX);
   if (noteMatch) {
-    return `${noteMatch[3]}-${noteMatch[2]}-${noteMatch[1]}`;
+    return `${noteMatch[4]}-${noteMatch[3]}-${noteMatch[2]}`;
   }
   const direct = order.completedAt || order.confirmedAt || order.confirmed_at;
   if (direct) {
     return toVnDateKey(direct);
   }
+  const isShopeeFood = String(order.platform || "").trim().toLowerCase() === "shopeefood";
+  if (isShopeeFood && order.status !== "rejected") {
+    const ordered = order.orderedAt || order.ordered_at;
+    if (ordered) {
+      return toVnDateKey(ordered);
+    }
+  }
   return null;
 }
 
 /**
- * Rút trích tag hiển thị `DD/MM/YYYY` ngày Shopee hoàn thành đơn (nếu có).
+ * Rút trích tag hiển thị `DD/MM/YYYY` ngày Shopee / ShopeeFood hoàn thành đơn (nếu có).
  */
 export function extractShopeeCompletedLabel(order: {
+  platform?: string | null;
+  status?: string | null;
   completedAt?: string | null;
   confirmedAt?: string | null;
   confirmed_at?: string | null;
+  orderedAt?: string | null;
+  ordered_at?: string | null;
   note?: string | null;
 }): string | null {
   const key = extractShopeeCompletedDateKey(order);
@@ -112,13 +130,14 @@ export function extractShopeeCompletedLabel(order: {
 }
 
 /**
- * Giữ lại tag ngày Shopee hoàn thành khi Admin cập nhật ghi chú duyệt giải ngân.
+ * Giữ lại tag ngày Shopee / ShopeeFood hoàn thành khi Admin cập nhật ghi chú duyệt giải ngân.
  */
 export function buildAdminSettlementNote(baseNote: string, existingNote?: string | null): string {
   const cleanBase = baseNote.trim() || "Admin duyệt giải ngân Shopee";
   const match = String(existingNote || "").match(SHOPEE_HT_REGEX);
   if (!match) return cleanBase;
-  const tag = `Shopee HT ${match[1]}/${match[2]}/${match[3]}`;
+  const prefix = match[1].toLowerCase() === "shopeefood" ? "ShopeeFood" : "Shopee";
+  const tag = `${prefix} HT ${match[2]}/${match[3]}/${match[4]}`;
   if (cleanBase.toLowerCase().includes(tag.toLowerCase())) return cleanBase;
   return `${cleanBase} (${tag})`;
 }

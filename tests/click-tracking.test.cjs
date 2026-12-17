@@ -272,3 +272,49 @@ test('diagnoseTrackingEvent matches legacy misclassified numeric checkout_id Sho
   assert.equal(diagnosed.matchStatus, 'matched');
   assert.equal(diagnosed.matchedOrder?.orderId, '1872247192');
 });
+
+test('reconcilePayoutOrders includes ShopeeFood orders by ShopeeFood HT tag or orderedAt fallback in from-to filter', () => {
+  const {
+    extractShopeeCompletedDateKey,
+    extractShopeeCompletedLabel,
+    buildAdminSettlementNote,
+    reconcilePayoutOrders,
+  } = loadTs({})('lib/deals/shopee-payout.ts');
+
+  const foodWithTag = {
+    orderId: '1973129031',
+    platform: 'ShopeeFood',
+    userId: 'user-a',
+    commissionAmount: 9963,
+    status: 'pending',
+    orderedAt: '2026-12-04T07:48:00.000Z',
+    note: 'ShopeeFood HT 04/12/2026 · Chờ Shopee đối soát',
+  };
+  const foodNoCompleteTime = {
+    orderId: '1971935828',
+    platform: 'ShopeeFood',
+    userId: 'user-b',
+    commissionAmount: 23000,
+    status: 'pending',
+    orderedAt: '2026-12-03T04:05:00.000Z',
+    note: 'Đơn ShopeeFood · Chờ Shopee đối soát',
+  };
+
+  assert.equal(extractShopeeCompletedDateKey(foodWithTag), '2026-12-04');
+  assert.equal(extractShopeeCompletedLabel(foodWithTag), '04/12/2026');
+  assert.equal(extractShopeeCompletedDateKey(foodNoCompleteTime), '2026-12-03');
+  assert.equal(extractShopeeCompletedLabel(foodNoCompleteTime), '03/12/2026');
+  assert.equal(
+    buildAdminSettlementNote('Admin duyệt giải ngân', foodWithTag.note),
+    'Admin duyệt giải ngân (ShopeeFood HT 04/12/2026)'
+  );
+
+  const summary = reconcilePayoutOrders([foodWithTag, foodNoCompleteTime], {
+    fromDate: '2026-12-01',
+    toDate: '2026-12-15',
+    dateField: 'completedAt',
+    userCashbackPercent: 88,
+  });
+  assert.equal(summary.orders.length, 2);
+  assert.equal(summary.totalGrossCommission, 32963);
+});
