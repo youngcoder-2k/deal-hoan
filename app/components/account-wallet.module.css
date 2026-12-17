@@ -609,3 +609,24 @@
 @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes sheetDown { from { transform: var(--exit-from, translateY(0)); } to { transform: translateY(100%); } }
 @keyframes shadeOut { to { background-color: transparent; backdrop-filter: blur(0); } }
+
+/* Keep the scene in the scrolling panel, never over controls or the footer. */
+:global(html[data-site-theme="christmas"]) .content {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 4px;
+}
+
+:global(html[data-site-theme="christmas"]) .content > * {
+  flex-shrink: 0;
+}
+
+:global(html[data-site-theme="christmas"]) .content::after {
+  content: "";
+  flex: 0 1 160px;
+  min-height: 52px;
+  margin-top: auto;
+  border-top: 6px solid transparent;
+  background: url("/themes/christmas/wallet-holiday.webp") center bottom / contain no-repeat;
+  pointer-events: none;
+}
