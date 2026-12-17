@@ -15,7 +15,6 @@ import { CashbackStory, CashbackEmpty, CashbackReceipt } from "./components/cash
 import {
   ChristmasCalculatorDecor,
   ChristmasCornerBranches,
-  ChristmasInputLinkIcon,
   ChristmasSnowfall,
 } from "./components/christmas-accents";
 import TopToast, { type ToastData } from "./components/top-toast";
@@ -989,13 +988,12 @@ export default function HomeClient({
           <CashbackStory />
           <div
             className={`${styles.calculatorPanel} ${result && calculatedProduct ? "" : styles.calculatorIntro}`}
-            data-xmas-calc="true"
+            data-xmas-calc={result && calculatedProduct ? "result" : "intro"}
             aria-busy={busy}
           >
             <ChristmasCalculatorDecor showGifts={!(result && calculatedProduct)} />
             <form className={`${styles.calculator} ${styles.pasteActionForm}`} onSubmit={calc}>
               <div className={styles.inputActionRow}>
-                <ChristmasInputLinkIcon />
                 <input
                   ref={linkInputRef}
                   autoFocus

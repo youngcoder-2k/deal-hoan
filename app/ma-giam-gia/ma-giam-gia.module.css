@@ -519,21 +519,3 @@
   .alarm { display: none; }
   .update button { width: 32px; }
 }
-
-.hourSelect { display: none; }
-@media (min-width: 961px) {
-  :global(html[data-site-theme="christmas"]) .main {
-    .intro p { font-size: clamp(16px,1.4vw,21px); }
-    .toolbar { margin-top: 18px; padding: 10px 14px; }
-    .filters button, .status { font-size: clamp(14px,1.25vw,18px); }
-    .filters button { min-height: 46px; padding-inline: 16px; }
-    .slotBar { display: none; }
-    .hourSelect { display: block; height: 42px; background: white; font: inherit; color: var(--muted); cursor: pointer; }
-    .hourSelect:focus-visible { outline: 2px solid var(--brand-dark); }
-    .list { --tile-size: clamp(52px,5vw,72px); --gap: 24px; margin-top: 18px; padding-inline: 24px; }
-    .row { min-height: clamp(86px,7.4vw,110px); grid-template-columns: minmax(0,1fr) clamp(190px,18vw,270px); }
-    .title { font-size: clamp(17px,1.75vw,26px); letter-spacing: -.035em; }
-    .terms { font-size: clamp(14px,1.34vw,20px); }
-    .action { font-size: clamp(15px,1.4vw,21px); min-height: 52px; border-radius: 14px; }
-  }
-}

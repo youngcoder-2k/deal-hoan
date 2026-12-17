@@ -218,18 +218,6 @@ function cleanUserNote(note?: string | null, status?: string): string | null {
   return null;
 }
 
-function OrderThumbnail({ src }: { src?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  const allowed = src && /^https:\/\/(?:down-vn\.img\.susercontent\.com|cf\.shopee\.vn|[\w-]+\.(?:slatic\.net|lazada\.vn|alicdn\.com))\//i.test(src);
-  return (
-    <span className={s.orderThumb} aria-hidden="true">
-      {allowed && !failed ? (
-        <Image src={src} alt="" fill unoptimized referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-      ) : <ShoppingBag size={30} />}
-    </span>
-  );
-}
-
 export default function AccountModal({
   user,
   initialBalance,
@@ -342,7 +330,7 @@ export default function AccountModal({
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
-  const [historyOpen, setHistoryOpen] = useState(isChristmas);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sharePayload, setSharePayload] = useState<WithdrawalSharePayload | null>(null);
 
   const [editingBank, setEditingBank] = useState(false);
@@ -1072,7 +1060,6 @@ export default function AccountModal({
                   return (
                     <article className={s.record} key={order.id}>
                       <div className={s.recordBody}>
-                        {isChristmas && <OrderThumbnail key={order.product_image} src={order.product_image} />}
                         <div className={s.recordLeft}>
                           <h4 className={s.productTitle} title={order.product_name || ""}>
                             {cleanedTitle}
@@ -1426,86 +1413,50 @@ export default function AccountModal({
                   </div>
                 )}
 
-                {isChristmas && referrerSharePct > 0 ? (
-                  <div className="xmas-ref-hero" data-xmas-invite="true">
-                    <div className="xmas-ref-hero-copy">
-                      <h3 className={s.sectionTitle}>
-                        Mời bạn bè, nhận <em>{referrerSharePct}%</em> <br />hoa hồng trọn đời
-                      </h3>
-                      <ol className={s.refSteps} aria-label="Cách nhận hoa hồng giới thiệu">
-                        <li>
-                          <b>1</b>
-                          <span>Gửi link mời cho bạn bè</span>
-                        </li>
-                        <li>
-                          <b>2</b>
-                          <span>Bạn bè đăng ký nhận <strong>{formatVnd(refereeReward)}</strong></span>
-                        </li>
-                        <li>
-                          <b>3</b>
-                          <span>Bạn nhận <strong>{referrerSharePct}%</strong> hoa hồng trọn đời</span>
-                        </li>
-                      </ol>
-                    </div>
-                    <div className="xmas-ref-hero-art" aria-hidden="true">
-                      <Image
-                        src="/themes/christmas/referral-gift-xmas.webp"
-                        width={220}
-                        height={206}
-                        unoptimized
-                        alt=""
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className={s.inviteHeading} data-xmas-invite="true">
-                      <h3 className={s.sectionTitle}>
-                        {referrerSharePct > 0 ? (
-                          <>Mời bạn bè, nhận <em>{referrerSharePct}%</em> <br />hoa hồng trọn đời</>
-                        ) : (
-                          <>Mời bạn bè, nhận <em>{formatVnd(referrerReward)}</em></>
-                        )}
-                      </h3>
-                      <Image
-                        src={
-                          isChristmas
-                            ? "/themes/christmas/referral-gift-xmas.webp"
-                            : "/home-art/wallet-referral-gift.webp"
-                        }
-                        width={isChristmas ? 148 : 120}
-                        height={isChristmas ? 138 : 96}
-                        unoptimized
-                        alt=""
-                      />
-                    </div>
-                    {referrerSharePct <= 0 && (
-                      <p className={s.refSub}>
-                        {referrerReward === refereeReward && referrerMin === refereeMin
-                          ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
-                          : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
-                      </p>
+                <div className={s.inviteHeading} data-xmas-invite="true">
+                  <h3 className={s.sectionTitle}>
+                    {referrerSharePct > 0 ? (
+                      <>Mời bạn bè, nhận <em>{referrerSharePct}%</em> <br />hoa hồng trọn đời</>
+                    ) : (
+                      <>Mời bạn bè, nhận <em>{formatVnd(referrerReward)}</em></>
                     )}
-
-                    {referrerSharePct > 0 && (
-                      <ol className={s.refSteps} aria-label="Cách nhận hoa hồng giới thiệu">
-                        <li>
-                          <b>1</b>
-                          <span>Gửi link mời cho bạn bè</span>
-                        </li>
-                        <li>
-                          <b>2</b>
-                          <span>Bạn bè đăng ký nhận <strong>{formatVnd(refereeReward)}</strong></span>
-                        </li>
-                        <li>
-                          <b>3</b>
-                          <span>Bạn nhận <strong>{referrerSharePct}%</strong> hoa hồng trọn đời</span>
-                        </li>
-                      </ol>
-                    )}
-                  </>
+                  </h3>
+                  <Image
+                    src={
+                      isChristmas
+                        ? "/themes/christmas/referral-gift-xmas.webp"
+                        : "/home-art/wallet-referral-gift.webp"
+                    }
+                    width={120}
+                    height={96}
+                    unoptimized
+                    alt=""
+                  />
+                </div>
+                {referrerSharePct <= 0 && (
+                  <p className={s.refSub}>
+                    {referrerReward === refereeReward && referrerMin === refereeMin
+                      ? `Mỗi người nhận ${formatVnd(referrerReward)} khi cùng đạt ${formatVnd(refereeMin)} tiền hoàn trong ${expiryDays} ngày.`
+                      : `Bạn nhận ${formatVnd(referrerReward)}, bạn bè nhận ${formatVnd(refereeReward)} khi đạt mốc hoàn tiền trong ${expiryDays} ngày.`}
+                  </p>
                 )}
 
+                {referrerSharePct > 0 && (
+                  <ol className={s.refSteps} aria-label="Cách nhận hoa hồng giới thiệu">
+                    <li>
+                      <b>1</b>
+                      <span>Gửi link mời cho bạn bè</span>
+                    </li>
+                    <li>
+                      <b>2</b>
+                      <span>Bạn bè đăng ký nhận <strong>{formatVnd(refereeReward)}</strong></span>
+                    </li>
+                    <li>
+                      <b>3</b>
+                      <span>Bạn nhận <strong>{referrerSharePct}%</strong> hoa hồng trọn đời</span>
+                    </li>
+                  </ol>
+                )}
                 {renderLinkBox()}
 
                 {claimRefSuccess && (

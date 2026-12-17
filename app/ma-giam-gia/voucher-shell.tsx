@@ -155,13 +155,6 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
           ))}
         </div>
         <div className={s.update}>
-          {isChristmas && (
-            <select className={s.hourSelect} aria-label="Lọc theo giờ" value={tl?.selectedSlot ?? "all"}
-              onChange={event => tl?.onSlot(event.target.value)}>
-              <option value="all">Tất cả giờ</option>
-              {tl?.visibleSlots.map(slot => <option key={slot} value={slot}>{slot} ({tl.slotCounts[slot] ?? 0})</option>)}
-            </select>
-          )}
           <span className={s.status} role="status" data-error={state?.failed}>
             {loading ? "Đang tải…" : state?.status}
           </span>

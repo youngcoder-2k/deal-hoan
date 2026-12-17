@@ -1421,75 +1421,22 @@
   }
 }
 
-
-
-/* Christmas: keep the artwork and calculator on the same baseline.
-   Scale the vertical rhythm down for shorter laptop displays. */
+/* Position seasonal scenery inside the original hero, never size the grid to the image. */
 @media (min-width: 901px) {
   :global(html[data-site-theme="christmas"]) .heroGrid {
-    --unit: clamp(.7px, min(.06725vw, max(min(.061vw, .9px), .09452vh)), 1px);
-    max-width: 1487px;
-    min-height: calc(923 * var(--unit));
-    /* The upper 135px of the illustration are bleed above the navigation. */
+    position: relative;
+    isolation: isolate;
     &::before {
       content: "";
       position: absolute;
-      inset: 0 0 auto;
+      inset: 0;
       z-index: -1;
-      height: calc(923 * var(--unit));
-      background: url('/themes/christmas/home/village.webp') center bottom / 100% 114.63% no-repeat;
       pointer-events: none;
+      background: url('/themes/christmas/home/village.webp') center bottom / 100% 105% no-repeat;
+      mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent),
+        linear-gradient(transparent 24%, black 39%);
+      mask-composite: intersect;
     }
-    grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
-    padding-inline: min(9.5vw, 141px) min(6vw, 89px);
-    gap: min(3vw, 44px);
-  }
-  :global(html[data-site-theme="christmas"]) .story {
-    padding-top: 0;
-    .slogan { font-size: calc(61 * var(--unit)); letter-spacing: -.035em; line-height: 1.04; }
-    .slogan > span { font-size: calc(93 * var(--unit)); letter-spacing: -.035em; line-height: .91; margin-top: 8px; }
-    .storyDescription { font-size: calc(22 * var(--unit)); margin: calc(10 * var(--unit)) 0 calc(17 * var(--unit)); color: #30373d; letter-spacing: -.01em; }
-    .marketplaces { justify-content: start; gap: calc(21 * var(--unit)); padding: 0; margin: 0; min-height: 34px; }
-    .heroIllustration { display: none; }
-    .marketplaces > span:first-child, .marketplaceBrand { font-size: calc(18 * var(--unit)); }
-    .marketplaceBrand img { width: calc(28 * var(--unit)); }
-    .lazadaBrand { width: calc(150 * var(--unit)); box-sizing: border-box; padding-inline: calc(21 * var(--unit)); height: calc(33 * var(--unit)); border-inline: 1px solid #ff956f; }
-  }
-  :global(html[data-site-theme="christmas"]) .calculatorPanel {
-    align-self: start;
-    .inputActionRow { height: max(54px, calc(70 * var(--unit))); border-width: 1.5px; padding: 6px 6px 6px 20px; gap: 5px; }
-    .inputActionRow input, .inputActionRow input::placeholder { font-size: max(15px, calc(19 * var(--unit))); }
-    .inlineCalcBtn { height: 100%; min-width: 25.5%; font-size: max(16px, calc(22 * var(--unit))); background: linear-gradient(#ff6921,#f43e06); box-shadow: none; }
-    .emptyEyebrow { font-size: calc(19 * var(--unit)); padding-inline: 27px; color: #ee4604; }
-    .emptyDescription, .guideLink { font-size: max(15px, calc(20 * var(--unit))); }
-    .emptyDescription { color: #30373d; }
-    .inlineCalcBtn svg { width: 1.25em; height: 1.25em; }
-    .guideLink svg { width: 1.8em; height: 1.8em; }
-    .pasteActionForm { margin-bottom: calc(22 * var(--unit)); }
-    .steps { width: 106%; }
-    .steps li:nth-child(2) { transform: translateX(-4%); }
-  }
-}
-@media (min-width: 1488px) {
-  :global(html[data-site-theme="christmas"]) .heroGrid::before {
-    mask-image: linear-gradient(90deg, transparent, black 6%, black 94%, transparent);
-  }
-}
-@media (min-width: 901px) and (max-width: 1150px) {
-  :global(html[data-site-theme="christmas"]) .heroGrid { padding-inline: 9vw 5vw; }
-  :global(html[data-site-theme="christmas"]) .story .marketplaces { gap: 7px; }
-  :global(html[data-site-theme="christmas"]) .story .lazadaBrand { width: 92px; padding-inline: 8px; }
-}
-@media (max-width: 900px) {
-  :global(html[data-site-theme="christmas"]) .heroGrid { grid-template-columns: minmax(0, 1fr); }
-  :global(html[data-site-theme="christmas"]) .calculatorPanel { min-width: 0; }
-}
-@media (max-width: 374px) {
-  :global(html[data-site-theme="christmas"]) .story .marketplaces { gap: 6px; }
-  :global(html[data-site-theme="christmas"]) .story .storyDescription { max-width: 60%; }
-  :global(html[data-site-theme="christmas"]) .calculatorPanel {
-    .inputActionRow { padding-left: 8px; }
-    .inputActionRow input::placeholder { font-size: 11px; }
-    .inlineCalcBtn { padding-inline: 9px; }
+    .heroIllustration > img { visibility: hidden; }
   }
 }

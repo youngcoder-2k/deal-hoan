@@ -94,7 +94,7 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
         <div className="container">
           <div className="utility-left">
             <UtilitySnowflake />
-            <span>Mua sắm<span className="xmas-tagline"> thông minh</span> · Hoàn tiền<span className="xmas-tagline"> thật · Tiết kiệm mỗi ngày</span></span>
+            <span>Mua sắm · Hoàn tiền</span>
           </div>
           <div className="utility-right">
             <Link href={home ? "#how" : "/#how"} className={styles.utilityNavLink}>Cách hoạt động</Link>
