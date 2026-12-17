@@ -138,6 +138,7 @@ export default function ChristmasMusicPlayer() {
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
   const isEnabledRef = useRef(true);
+  const isPlayingRef = useRef(false);
   const [isEnabled, setIsEnabled] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
 
@@ -154,6 +155,7 @@ export default function ChristmasMusicPlayer() {
   useEffect(() => {
     if (!isChristmas) {
       readyRef.current = false;
+      isPlayingRef.current = false;
       try {
         playerRef.current?.destroy();
       } catch {}
@@ -162,6 +164,7 @@ export default function ChristmasMusicPlayer() {
     }
 
     isEnabledRef.current = true;
+    isPlayingRef.current = false;
     let disposed = false;
 
     const mountPlayer = () => {
@@ -202,6 +205,7 @@ export default function ChristmasMusicPlayer() {
               } else {
                 event.target.mute();
                 event.target.pauseVideo();
+                isPlayingRef.current = false;
                 setIsPlaying(false);
               }
             } catch {}
@@ -215,6 +219,7 @@ export default function ChristmasMusicPlayer() {
                   event.target.mute();
                   event.target.pauseVideo();
                 } catch {}
+                isPlayingRef.current = false;
                 setIsPlaying(false);
                 return;
               }
@@ -225,6 +230,7 @@ export default function ChristmasMusicPlayer() {
                   event.target.setVolume(DEFAULT_VOLUME);
                 } catch {}
               }
+              isPlayingRef.current = true;
               setIsPlaying(true);
             } else if (event.data === 0) {
               if (isEnabledRef.current) {
@@ -233,14 +239,19 @@ export default function ChristmasMusicPlayer() {
                   event.target.playVideo();
                 } catch {}
               } else {
+                isPlayingRef.current = false;
                 setIsPlaying(false);
               }
             } else if (event.data === 2) {
+              isPlayingRef.current = false;
               setIsPlaying(false);
             }
           },
           onError: () => {
-            if (!disposed) setIsPlaying(false);
+            if (!disposed) {
+              isPlayingRef.current = false;
+              setIsPlaying(false);
+            }
           },
         },
       });
@@ -265,7 +276,7 @@ export default function ChristmasMusicPlayer() {
       try {
         const state = player.getPlayerState?.();
         const mutedNow = Boolean(player.isMuted?.());
-        if (state !== 1 || mutedNow) {
+        if ((state !== 1 && state !== 3) || mutedNow) {
           player.unMute();
           player.setVolume(DEFAULT_VOLUME);
           player.playVideo();
@@ -283,6 +294,7 @@ export default function ChristmasMusicPlayer() {
     return () => {
       disposed = true;
       readyRef.current = false;
+      isPlayingRef.current = false;
       window.removeEventListener("pointerdown", unlockOnFirstGesture, true);
       window.removeEventListener("mousedown", unlockOnFirstGesture, true);
       window.removeEventListener("touchstart", unlockOnFirstGesture, true);
@@ -297,11 +309,18 @@ export default function ChristmasMusicPlayer() {
   }, [isChristmas]);
 
   const handleToggle = () => {
+    // Nếu đang mặc định bật nhưng trình duyệt chặn autoplay nên chưa phát tiếng -> bấm icon loa mở tiếng ngay
+    if (isEnabledRef.current && !isPlayingRef.current) {
+      startPlayback();
+      return;
+    }
+
     const nextEnabled = !isEnabledRef.current;
     isEnabledRef.current = nextEnabled;
     setIsEnabled(nextEnabled);
 
     if (!nextEnabled) {
+      isPlayingRef.current = false;
       setIsPlaying(false);
       try {
         playerRef.current?.mute();
