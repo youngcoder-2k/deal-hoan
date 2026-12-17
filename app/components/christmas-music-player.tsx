@@ -15,6 +15,7 @@ interface YTPlayerInstance {
   isMuted: () => boolean;
   setVolume: (volume: number) => void;
   getPlayerState: () => number;
+  getIframe?: () => HTMLIFrameElement;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   destroy: () => void;
 }
@@ -138,24 +139,50 @@ export default function ChristmasMusicPlayer() {
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
   const isEnabledRef = useRef(true);
-  const isPlayingRef = useRef(false);
+  const isAudibleRef = useRef(false);
+  const userGestureAttemptedRef = useRef(false);
   const [isEnabled, setIsEnabled] = useState(true);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isAudible, setIsAudible] = useState(false);
 
-  const startPlayback = useCallback(() => {
+  const syncAudibleState = useCallback(() => {
+    const player = playerRef.current;
+    if (!player || !readyRef.current || !isEnabledRef.current) {
+      isAudibleRef.current = false;
+      setIsAudible(false);
+      return false;
+    }
+    try {
+      const state = player.getPlayerState?.();
+      const audibleNow = state === 1 && !Boolean(player.isMuted?.());
+      isAudibleRef.current = audibleNow;
+      setIsAudible(audibleNow);
+      return audibleNow;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const unmuteAndEnsurePlaying = useCallback(() => {
     const player = playerRef.current;
     if (!player || !readyRef.current || !isEnabledRef.current) return;
     try {
+      const state = player.getPlayerState?.();
       player.unMute();
       player.setVolume(DEFAULT_VOLUME);
-      player.playVideo();
+      // Nếu đang phát ấm (state === 1) chỉ cần unMute đồng bộ là có tiếng tức thì trên iOS/Android mà không bị khựng lại
+      if (state !== 1 && state !== 3) {
+        player.playVideo();
+      }
+      window.setTimeout(syncAudibleState, 160);
+      window.setTimeout(syncAudibleState, 550);
     } catch {}
-  }, []);
+  }, [syncAudibleState]);
 
   useEffect(() => {
     if (!isChristmas) {
       readyRef.current = false;
-      isPlayingRef.current = false;
+      isAudibleRef.current = false;
+      userGestureAttemptedRef.current = false;
       try {
         playerRef.current?.destroy();
       } catch {}
@@ -164,8 +191,21 @@ export default function ChristmasMusicPlayer() {
     }
 
     isEnabledRef.current = true;
-    isPlayingRef.current = false;
+    isAudibleRef.current = false;
+    userGestureAttemptedRef.current = false;
     let disposed = false;
+    const timers: number[] = [];
+
+    const scheduleTimer = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        if (!disposed) fn();
+      }, ms);
+      timers.push(id);
+    };
+
+    const isTouchPrimary =
+      Boolean(window.matchMedia?.("(pointer: coarse)")?.matches) ||
+      (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
 
     const mountPlayer = () => {
       if (disposed || !hostRef.current || !window.YT?.Player) return;
@@ -175,12 +215,12 @@ export default function ChristmasMusicPlayer() {
       hostRef.current.appendChild(targetEl);
 
       const player = new window.YT.Player(targetEl, {
-        width: 240,
-        height: 135,
+        width: 200,
+        height: 200,
         videoId: YOUTUBE_VIDEO_ID,
         playerVars: {
           autoplay: 1,
-          mute: 0,
+          mute: 1,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -197,16 +237,61 @@ export default function ChristmasMusicPlayer() {
             if (disposed) return;
             readyRef.current = true;
             setIsEnabled(isEnabledRef.current);
+
+            try {
+              const iframeEl = event.target.getIframe?.();
+              if (iframeEl) {
+                iframeEl.setAttribute("tabindex", "-1");
+                iframeEl.setAttribute("aria-hidden", "true");
+              }
+            } catch {}
+
             try {
               event.target.setVolume(DEFAULT_VOLUME);
-              if (isEnabledRef.current) {
-                event.target.unMute();
-                event.target.playVideo();
-              } else {
+              if (!isEnabledRef.current) {
                 event.target.mute();
                 event.target.pauseVideo();
-                isPlayingRef.current = false;
-                setIsPlaying(false);
+                isAudibleRef.current = false;
+                setIsAudible(false);
+                return;
+              }
+
+              // Luôn chạy ấm ở chế độ mute trước để iOS Safari / iPadOS / Android Chrome cho phép autoplay ngay
+              event.target.mute();
+              event.target.playVideo();
+
+              const hasUserActivation = Boolean(
+                (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } })
+                  .userActivation?.hasBeenActive
+              );
+
+              if (!isTouchPrimary || hasUserActivation || userGestureAttemptedRef.current) {
+                // Thử mở tiếng tự động trên desktop (hoặc khi người dùng đã chạm trước lúc player sẵn sàng)
+                scheduleTimer(() => {
+                  if (!isEnabledRef.current) return;
+                  try {
+                    event.target.unMute();
+                    event.target.setVolume(DEFAULT_VOLUME);
+                  } catch {}
+
+                  scheduleTimer(() => {
+                    if (!isEnabledRef.current) return;
+                    try {
+                      const state = event.target.getPlayerState?.();
+                      const mutedNow = Boolean(event.target.isMuted?.());
+                      if (state === 1 && !mutedNow) {
+                        isAudibleRef.current = true;
+                        setIsAudible(true);
+                      } else if (state !== 1 && state !== 3) {
+                        // Trình duyệt chặn mở tiếng trước tương tác -> tiếp tục giữ luồng ấm muted để mở tức thì khi chạm
+                        event.target.mute();
+                        event.target.playVideo();
+                        isAudibleRef.current = false;
+                        setIsAudible(false);
+                      }
+                    } catch {}
+                  }, 550);
+                }, 450);
               }
             } catch {}
           },
@@ -219,19 +304,13 @@ export default function ChristmasMusicPlayer() {
                   event.target.mute();
                   event.target.pauseVideo();
                 } catch {}
-                isPlayingRef.current = false;
-                setIsPlaying(false);
+                isAudibleRef.current = false;
+                setIsAudible(false);
                 return;
               }
-              const mutedNow = Boolean(event.target.isMuted?.());
-              if (mutedNow) {
-                try {
-                  event.target.unMute();
-                  event.target.setVolume(DEFAULT_VOLUME);
-                } catch {}
-              }
-              isPlayingRef.current = true;
-              setIsPlaying(true);
+              const audibleNow = !Boolean(event.target.isMuted?.());
+              isAudibleRef.current = audibleNow;
+              setIsAudible(audibleNow);
             } else if (event.data === 0) {
               if (isEnabledRef.current) {
                 try {
@@ -239,18 +318,18 @@ export default function ChristmasMusicPlayer() {
                   event.target.playVideo();
                 } catch {}
               } else {
-                isPlayingRef.current = false;
-                setIsPlaying(false);
+                isAudibleRef.current = false;
+                setIsAudible(false);
               }
             } else if (event.data === 2) {
-              isPlayingRef.current = false;
-              setIsPlaying(false);
+              isAudibleRef.current = false;
+              setIsAudible(false);
             }
           },
           onError: () => {
             if (!disposed) {
-              isPlayingRef.current = false;
-              setIsPlaying(false);
+              isAudibleRef.current = false;
+              setIsAudible(false);
             }
           },
         },
@@ -261,9 +340,10 @@ export default function ChristmasMusicPlayer() {
 
     loadYouTubeIframeApi(mountPlayer);
 
-    // Nếu trình duyệt chặn tự phát có tiếng trước tương tác đầu tiên, tự mở tiếng ngay cú chạm/click đầu tiên
+    // Mở tiếng đồng bộ ngay cú chạm / click / phím đầu tiên (iOS/iPadOS Safari yêu cầu touchend/click đồng bộ)
     const unlockOnFirstGesture = (event: Event) => {
       if (disposed || !isEnabledRef.current) return;
+      userGestureAttemptedRef.current = true;
       if (
         toggleBtnRef.current &&
         event.target instanceof Node &&
@@ -276,42 +356,64 @@ export default function ChristmasMusicPlayer() {
       try {
         const state = player.getPlayerState?.();
         const mutedNow = Boolean(player.isMuted?.());
-        if ((state !== 1 && state !== 3) || mutedNow) {
+        if (state !== 1 || mutedNow) {
           player.unMute();
           player.setVolume(DEFAULT_VOLUME);
-          player.playVideo();
+          if (state !== 1 && state !== 3) {
+            player.playVideo();
+          }
+          scheduleTimer(syncAudibleState, 160);
+          scheduleTimer(syncAudibleState, 550);
+        } else if (!isAudibleRef.current) {
+          isAudibleRef.current = true;
+          setIsAudible(true);
         }
       } catch {}
     };
 
-    window.addEventListener("pointerdown", unlockOnFirstGesture, { capture: true, passive: true });
-    window.addEventListener("mousedown", unlockOnFirstGesture, { capture: true, passive: true });
-    window.addEventListener("touchstart", unlockOnFirstGesture, { capture: true, passive: true });
+    // Không dùng touchstart để tránh iOS Safari hủy luồng phát ấm khi người dùng chỉ bắt đầu chạm cuộn trang
     window.addEventListener("touchend", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("click", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnFirstGesture, { capture: true, passive: true });
+    if (!isTouchPrimary) {
+      window.addEventListener("pointerdown", unlockOnFirstGesture, { capture: true, passive: true });
+      window.addEventListener("mousedown", unlockOnFirstGesture, { capture: true, passive: true });
+    }
 
     return () => {
       disposed = true;
       readyRef.current = false;
-      isPlayingRef.current = false;
-      window.removeEventListener("pointerdown", unlockOnFirstGesture, true);
-      window.removeEventListener("mousedown", unlockOnFirstGesture, true);
-      window.removeEventListener("touchstart", unlockOnFirstGesture, true);
+      isAudibleRef.current = false;
+      for (const id of timers) window.clearTimeout(id);
       window.removeEventListener("touchend", unlockOnFirstGesture, true);
       window.removeEventListener("click", unlockOnFirstGesture, true);
       window.removeEventListener("keydown", unlockOnFirstGesture, true);
+      if (!isTouchPrimary) {
+        window.removeEventListener("pointerdown", unlockOnFirstGesture, true);
+        window.removeEventListener("mousedown", unlockOnFirstGesture, true);
+      }
       try {
         playerRef.current?.destroy();
       } catch {}
       playerRef.current = null;
     };
-  }, [isChristmas]);
+  }, [isChristmas, syncAudibleState]);
 
   const handleToggle = () => {
-    // Nếu đang mặc định bật nhưng trình duyệt chặn autoplay nên chưa phát tiếng -> bấm icon loa mở tiếng ngay
-    if (isEnabledRef.current && !isPlayingRef.current) {
-      startPlayback();
+    userGestureAttemptedRef.current = true;
+    const player = playerRef.current;
+    const liveAudible =
+      isAudibleRef.current ||
+      Boolean(
+        player &&
+          readyRef.current &&
+          player.getPlayerState?.() === 1 &&
+          !Boolean(player.isMuted?.())
+      );
+
+    // Nếu đang mặc định bật nhưng trình duyệt chặn tiếng ban đầu -> bấm 1 lần vào nút loa là mở tiếng ngay
+    if (isEnabledRef.current && !liveAudible) {
+      unmuteAndEnsurePlaying();
       return;
     }
 
@@ -320,36 +422,38 @@ export default function ChristmasMusicPlayer() {
     setIsEnabled(nextEnabled);
 
     if (!nextEnabled) {
-      isPlayingRef.current = false;
-      setIsPlaying(false);
+      isAudibleRef.current = false;
+      setIsAudible(false);
       try {
-        playerRef.current?.mute();
-        playerRef.current?.pauseVideo();
+        player?.mute();
+        player?.pauseVideo();
       } catch {}
       return;
     }
 
-    startPlayback();
+    unmuteAndEnsurePlaying();
   };
 
   if (!isChristmas) return null;
 
   return (
-    <div className={s.root}>
+    <>
       <div ref={hostRef} className={s.hiddenHost} aria-hidden="true" />
-      <button
-        ref={toggleBtnRef}
-        type="button"
-        onClick={handleToggle}
-        className={`${s.toggleBtn} ${isEnabled ? "" : s.muted}`}
-        aria-label={isEnabled ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
-        aria-pressed={isEnabled}
-        title={isEnabled ? "Đang bật nhạc Giáng Sinh — Bấm để tắt" : "Đang tắt nhạc Giáng Sinh — Bấm để bật"}
-      >
-        {isEnabled && !isPlaying && <span className={s.pulseRing} aria-hidden="true" />}
-        {isEnabled ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
-        {isEnabled && isPlaying && <span className={s.waveDot} aria-hidden="true" />}
-      </button>
-    </div>
+      <div className={s.root}>
+        <button
+          ref={toggleBtnRef}
+          type="button"
+          onClick={handleToggle}
+          className={`${s.toggleBtn} ${isEnabled ? "" : s.muted}`}
+          aria-label={isEnabled ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
+          aria-pressed={isEnabled}
+          title={isEnabled ? "Đang bật nhạc Giáng Sinh — Bấm để tắt" : "Đang tắt nhạc Giáng Sinh — Bấm để bật"}
+        >
+          {isEnabled && !isAudible && <span className={s.pulseRing} aria-hidden="true" />}
+          {isEnabled ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
+          {isEnabled && isAudible && <span className={s.waveDot} aria-hidden="true" />}
+        </button>
+      </div>
+    </>
   );
 }

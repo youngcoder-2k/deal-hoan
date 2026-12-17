@@ -5,16 +5,18 @@
   z-index: 47;
 }
 
-/* Giữ iframe 240x135 ngoài vùng nhìn thấy để YouTube phát audio ổn định, tuyệt đối không hiện video */
+/* Đặt trong viewport 200x200 ở độ mờ 0.001 (vô hình, không chặn chạm) để iOS/iPadOS/Android cho phép chạy nền ấm & mở tiếng tức thì */
 .hiddenHost {
   position: fixed;
-  left: -9999px;
-  top: -9999px;
-  width: 240px;
-  height: 135px;
+  left: 0;
+  bottom: 0;
+  width: 200px;
+  height: 200px;
   opacity: 0.001;
   pointer-events: none;
   overflow: hidden;
+  z-index: 1;
+  contain: strict;
 }
 
 .toggleBtn {
