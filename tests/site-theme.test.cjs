@@ -127,5 +127,5 @@ test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidd
   assert.match(xmasHtml, /aria-pressed="true"/);
   assert.match(xmasHtml, /M15\.54 8\.46/);
   assert.doesNotMatch(xmasHtml, /class="[^"]*\bmuted\b/);
-  assert.match(xmasHtml, /hiddenHost/);
+  assert.match(xmasHtml, /<audio[^>]+src="\/audio\/christmas-bg\.mp3"/);
 });
