@@ -203,9 +203,10 @@ export default function ChristmasMusicPlayer() {
       timers.push(id);
     };
 
-    const isTouchPrimary =
-      Boolean(window.matchMedia?.("(pointer: coarse)")?.matches) ||
-      (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
+    const isIOSWebKit =
+      typeof navigator !== "undefined" &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
     const mountPlayer = () => {
       if (disposed || !hostRef.current || !window.YT?.Player) return;
@@ -256,7 +257,7 @@ export default function ChristmasMusicPlayer() {
                 return;
               }
 
-              // Luôn chạy ấm ở chế độ mute trước để iOS Safari / iPadOS / Android Chrome cho phép autoplay ngay
+              // Luôn chạy ấm ở chế độ mute trước để mọi trình duyệt cho phép autoplay ngay
               event.target.mute();
               event.target.playVideo();
 
@@ -265,8 +266,9 @@ export default function ChristmasMusicPlayer() {
                   .userActivation?.hasBeenActive
               );
 
-              if (!isTouchPrimary || hasUserActivation || userGestureAttemptedRef.current) {
-                // Thử mở tiếng tự động trên desktop (hoặc khi người dùng đã chạm trước lúc player sẵn sàng)
+              // Luôn thử tự mở tiếng trên Desktop / DevTools tablet-mobile / Android;
+              // chỉ bỏ qua bước thử không chạm trên iOS/iPadOS thật (vì WebKit iOS chặn 100% trước cú chạm đầu)
+              if (!isIOSWebKit || hasUserActivation || userGestureAttemptedRef.current) {
                 scheduleTimer(() => {
                   if (!isEnabledRef.current) return;
                   try {
@@ -283,15 +285,15 @@ export default function ChristmasMusicPlayer() {
                         isAudibleRef.current = true;
                         setIsAudible(true);
                       } else if (state !== 1 && state !== 3) {
-                        // Trình duyệt chặn mở tiếng trước tương tác -> tiếp tục giữ luồng ấm muted để mở tức thì khi chạm
+                        // Trình duyệt chặn mở tiếng trước tương tác -> giữ luồng ấm muted để bật tức thì khi chạm
                         event.target.mute();
                         event.target.playVideo();
                         isAudibleRef.current = false;
                         setIsAudible(false);
                       }
                     } catch {}
-                  }, 550);
-                }, 450);
+                  }, 500);
+                }, 250);
               }
             } catch {}
           },
@@ -373,9 +375,10 @@ export default function ChristmasMusicPlayer() {
 
     // Không dùng touchstart để tránh iOS Safari hủy luồng phát ấm khi người dùng chỉ bắt đầu chạm cuộn trang
     window.addEventListener("touchend", unlockOnFirstGesture, { capture: true, passive: true });
+    window.addEventListener("pointerup", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("click", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnFirstGesture, { capture: true, passive: true });
-    if (!isTouchPrimary) {
+    if (!isIOSWebKit) {
       window.addEventListener("pointerdown", unlockOnFirstGesture, { capture: true, passive: true });
       window.addEventListener("mousedown", unlockOnFirstGesture, { capture: true, passive: true });
     }
@@ -386,9 +389,10 @@ export default function ChristmasMusicPlayer() {
       isAudibleRef.current = false;
       for (const id of timers) window.clearTimeout(id);
       window.removeEventListener("touchend", unlockOnFirstGesture, true);
+      window.removeEventListener("pointerup", unlockOnFirstGesture, true);
       window.removeEventListener("click", unlockOnFirstGesture, true);
       window.removeEventListener("keydown", unlockOnFirstGesture, true);
-      if (!isTouchPrimary) {
+      if (!isIOSWebKit) {
         window.removeEventListener("pointerdown", unlockOnFirstGesture, true);
         window.removeEventListener("mousedown", unlockOnFirstGesture, true);
       }
