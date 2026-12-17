@@ -106,7 +106,7 @@ test("SiteThemeProvider forces default theme on /admin even when christmas is ac
   assert.match(html, /data-xmas="false"/);
 });
 
-test("ChristmasMusicPlayer renders sound toggle only in christmas theme and stays hidden in default", () => {
+test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidden in default", () => {
   const defaultHtml = renderToStaticMarkup(
     React.createElement(
       SiteThemeProvider,
@@ -123,6 +123,9 @@ test("ChristmasMusicPlayer renders sound toggle only in christmas theme and stay
       React.createElement(ChristmasMusicPlayer)
     )
   );
-  assert.match(xmasHtml, /Bật nhạc nền Giáng Sinh|Tắt nhạc nền Giáng Sinh/);
+  assert.match(xmasHtml, /aria-label="Tắt nhạc nền Giáng Sinh"/);
+  assert.match(xmasHtml, /aria-pressed="true"/);
+  assert.match(xmasHtml, /M15\.54 8\.46/);
+  assert.doesNotMatch(xmasHtml, /class="[^"]*\bmuted\b/);
   assert.match(xmasHtml, /hiddenHost/);
 });

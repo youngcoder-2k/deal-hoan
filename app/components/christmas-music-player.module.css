@@ -26,23 +26,20 @@
   height: 44px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  background: rgba(255, 255, 255, 0.92);
-  color: #475569;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: linear-gradient(135deg, #0d5b36 0%, #147346 100%);
+  color: #ffffff;
+  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.34), 0 2px 6px rgba(15, 23, 42, 0.12);
   cursor: pointer;
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    box-shadow 0.2s ease;
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
 }
 
 .toggleBtn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(15, 23, 42, 0.18);
+  filter: brightness(1.06);
+  box-shadow: 0 13px 28px rgba(13, 91, 54, 0.42), 0 3px 8px rgba(15, 23, 42, 0.14);
 }
 
 .toggleBtn:active {
@@ -54,22 +51,8 @@
   outline-offset: 3px;
 }
 
-.playing {
-  background: linear-gradient(135deg, #0d5b36 0%, #147346 100%);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: #ffffff;
-  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.34), 0 2px 6px rgba(15, 23, 42, 0.12);
-}
-
-.playing:hover {
-  box-shadow: 0 13px 28px rgba(13, 91, 54, 0.42);
-}
-
-.pending {
-  background: linear-gradient(135deg, #0f623a 0%, #167a4b 100%);
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #ffffff;
-  box-shadow: 0 10px 24px rgba(13, 91, 54, 0.28);
+.muted svg {
+  opacity: 0.88;
 }
 
 .pulseRing {

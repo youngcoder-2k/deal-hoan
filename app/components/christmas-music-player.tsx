@@ -6,7 +6,6 @@ import s from "./christmas-music-player.module.css";
 
 const YOUTUBE_VIDEO_ID = "LUjn3RpkcKY";
 const DEFAULT_VOLUME = 35;
-const STORAGE_KEY = "dealhoan_xmas_music_muted";
 
 interface YTPlayerInstance {
   playVideo: () => void;
@@ -85,26 +84,6 @@ function loadYouTubeIframeApi(onReady: () => void) {
   }
 }
 
-function readStoredMuted(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeStoredMuted(muted: boolean) {
-  if (typeof window === "undefined") return;
-  try {
-    if (muted) {
-      window.localStorage.setItem(STORAGE_KEY, "1");
-    } else {
-      window.localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {}
-}
-
 function SpeakerOnIcon() {
   return (
     <svg
@@ -158,13 +137,13 @@ export default function ChristmasMusicPlayer() {
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const readyRef = useRef(false);
-  const userMutedRef = useRef(false);
-  const [userMuted, setUserMuted] = useState(false);
+  const isEnabledRef = useRef(true);
+  const [isEnabled, setIsEnabled] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
 
   const startPlayback = useCallback(() => {
     const player = playerRef.current;
-    if (!player || !readyRef.current || userMutedRef.current) return;
+    if (!player || !readyRef.current || !isEnabledRef.current) return;
     try {
       player.unMute();
       player.setVolume(DEFAULT_VOLUME);
@@ -182,8 +161,7 @@ export default function ChristmasMusicPlayer() {
       return;
     }
 
-    const initialMuted = readStoredMuted();
-    userMutedRef.current = initialMuted;
+    isEnabledRef.current = true;
     let disposed = false;
 
     const mountPlayer = () => {
@@ -198,7 +176,8 @@ export default function ChristmasMusicPlayer() {
         height: 135,
         videoId: YOUTUBE_VIDEO_ID,
         playerVars: {
-          autoplay: initialMuted ? 0 : 1,
+          autoplay: 1,
+          mute: 0,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -214,16 +193,16 @@ export default function ChristmasMusicPlayer() {
           onReady: (event) => {
             if (disposed) return;
             readyRef.current = true;
-            setUserMuted(userMutedRef.current);
+            setIsEnabled(isEnabledRef.current);
             try {
               event.target.setVolume(DEFAULT_VOLUME);
-              if (userMutedRef.current) {
+              if (isEnabledRef.current) {
+                event.target.unMute();
+                event.target.playVideo();
+              } else {
                 event.target.mute();
                 event.target.pauseVideo();
                 setIsPlaying(false);
-              } else {
-                event.target.unMute();
-                event.target.playVideo();
               }
             } catch {}
           },
@@ -231,16 +210,24 @@ export default function ChristmasMusicPlayer() {
             if (disposed) return;
             // 1 = PLAYING, 0 = ENDED, 2 = PAUSED
             if (event.data === 1) {
+              if (!isEnabledRef.current) {
+                try {
+                  event.target.mute();
+                  event.target.pauseVideo();
+                } catch {}
+                setIsPlaying(false);
+                return;
+              }
               const mutedNow = Boolean(event.target.isMuted?.());
-              if (!userMutedRef.current && mutedNow) {
+              if (mutedNow) {
                 try {
                   event.target.unMute();
                   event.target.setVolume(DEFAULT_VOLUME);
                 } catch {}
               }
-              setIsPlaying(!userMutedRef.current);
+              setIsPlaying(true);
             } else if (event.data === 0) {
-              if (!userMutedRef.current) {
+              if (isEnabledRef.current) {
                 try {
                   event.target.seekTo(0, true);
                   event.target.playVideo();
@@ -265,7 +252,7 @@ export default function ChristmasMusicPlayer() {
 
     // Nếu trình duyệt chặn tự phát có tiếng trước tương tác đầu tiên, tự mở tiếng ngay cú chạm/click đầu tiên
     const unlockOnFirstGesture = (event: Event) => {
-      if (disposed || userMutedRef.current) return;
+      if (disposed || !isEnabledRef.current) return;
       if (
         toggleBtnRef.current &&
         event.target instanceof Node &&
@@ -287,6 +274,8 @@ export default function ChristmasMusicPlayer() {
     };
 
     window.addEventListener("pointerdown", unlockOnFirstGesture, { capture: true, passive: true });
+    window.addEventListener("mousedown", unlockOnFirstGesture, { capture: true, passive: true });
+    window.addEventListener("touchstart", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("touchend", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("click", unlockOnFirstGesture, { capture: true, passive: true });
     window.addEventListener("keydown", unlockOnFirstGesture, { capture: true, passive: true });
@@ -295,6 +284,8 @@ export default function ChristmasMusicPlayer() {
       disposed = true;
       readyRef.current = false;
       window.removeEventListener("pointerdown", unlockOnFirstGesture, true);
+      window.removeEventListener("mousedown", unlockOnFirstGesture, true);
+      window.removeEventListener("touchstart", unlockOnFirstGesture, true);
       window.removeEventListener("touchend", unlockOnFirstGesture, true);
       window.removeEventListener("click", unlockOnFirstGesture, true);
       window.removeEventListener("keydown", unlockOnFirstGesture, true);
@@ -306,11 +297,11 @@ export default function ChristmasMusicPlayer() {
   }, [isChristmas]);
 
   const handleToggle = () => {
-    const currentlyActive = isPlaying && !userMuted;
-    if (currentlyActive) {
-      userMutedRef.current = true;
-      writeStoredMuted(true);
-      setUserMuted(true);
+    const nextEnabled = !isEnabledRef.current;
+    isEnabledRef.current = nextEnabled;
+    setIsEnabled(nextEnabled);
+
+    if (!nextEnabled) {
       setIsPlaying(false);
       try {
         playerRef.current?.mute();
@@ -319,16 +310,10 @@ export default function ChristmasMusicPlayer() {
       return;
     }
 
-    userMutedRef.current = false;
-    writeStoredMuted(false);
-    setUserMuted(false);
     startPlayback();
   };
 
   if (!isChristmas) return null;
-
-  const isAudible = isPlaying && !userMuted;
-  const isWaitingGesture = !isPlaying && !userMuted;
 
   return (
     <div className={s.root}>
@@ -337,14 +322,14 @@ export default function ChristmasMusicPlayer() {
         ref={toggleBtnRef}
         type="button"
         onClick={handleToggle}
-        className={`${s.toggleBtn} ${isAudible ? s.playing : isWaitingGesture ? s.pending : ""}`}
-        aria-label={isAudible ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
-        aria-pressed={isAudible}
-        title={isAudible ? "Đang phát nhạc Giáng Sinh — Bấm để tắt" : "Bật nhạc nền Giáng Sinh"}
+        className={`${s.toggleBtn} ${isEnabled ? "" : s.muted}`}
+        aria-label={isEnabled ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
+        aria-pressed={isEnabled}
+        title={isEnabled ? "Đang bật nhạc Giáng Sinh — Bấm để tắt" : "Đang tắt nhạc Giáng Sinh — Bấm để bật"}
       >
-        {isWaitingGesture && <span className={s.pulseRing} aria-hidden="true" />}
-        {isAudible ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
-        {isAudible && <span className={s.waveDot} aria-hidden="true" />}
+        {isEnabled && !isPlaying && <span className={s.pulseRing} aria-hidden="true" />}
+        {isEnabled ? <SpeakerOnIcon /> : <SpeakerOffIcon />}
+        {isEnabled && isPlaying && <span className={s.waveDot} aria-hidden="true" />}
       </button>
     </div>
   );
