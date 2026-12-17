@@ -609,6 +609,7 @@ export default function SanDealClient({
           loading,
           failed: Boolean(fetchError),
           status: statusText,
+          liveNow: !fetchError && viewMode === "live" && data.activeDate === countdown.todayDate && effectiveSlot === countdown.activeSlot,
           filtered: minAmount > 0 || viewMode !== "live" || sort === "random",
           onSubmit: handleHeaderSearchSubmit,
           onSearch: handleSearchChange,

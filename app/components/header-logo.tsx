@@ -13,7 +13,7 @@ export function HeaderLogo() {
         alt="Deal Hoàn"
         width={930}
         height={200}
-        sizes="(max-width: 374px) 144px, (max-width: 768px) 163px, 200px"
+        sizes="(max-width: 374px) 144px, (max-width: 768px) 163px, 244px"
         loading="eager"
       />
     </Link>

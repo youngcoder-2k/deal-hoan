@@ -1678,3 +1678,29 @@
     width: 32px;
   }
 }
+
+.priceSelect, .dealHeading { display: none; }
+@media (min-width: 961px) {
+  :global(html[data-site-theme="christmas"]) .timeline { width: 100%; }
+  :global(html[data-site-theme="christmas"]) .timelineSlot { padding-inline: 0; }
+}
+@media (min-width: 1024px) {
+  :global(html[data-site-theme="christmas"]) .main {
+    .scheduleDate { font-size: clamp(16px, 1.35vw, 21px); }
+    .timelineTime { font-size: 18px; }
+    .timelineSelected .timelineStatus { color: var(--brand); }
+    .timelineSelected .timelineNode { width: 19px; height: 19px; }
+    .timelineStatus { font-size: 14px; }
+    .filterToolbar { min-height: 68px; padding-inline: 18px; }
+    .filters, .status { display: none; }
+    .dealHeading { display: flex; align-items: center; gap: 10px; font-size: clamp(18px,1.6vw,24px); font-weight: 750; color: var(--ink); }
+    .dealHeading[data-live="true"]::after { content: ""; width: 11px; height: 11px; background: #40be55; border-radius: 50%; }
+    .priceSelect, .sortSelect, .moreFilters summary, .layoutSwitch { display: flex; height: 44px; font-size: 16px; }
+    .priceSelect { background: white; border: 1px solid var(--line); border-radius: 10px; padding-inline: 12px; cursor: pointer; }
+    .layoutSwitch { display: inline-flex; }
+    .update { gap: 14px; }
+    .cardTitle { font-size: 16px; }
+    .salePrice { font-size: 23px; }
+    .huntBtn { min-height: 46px; font-size: 17px; }
+  }
+}

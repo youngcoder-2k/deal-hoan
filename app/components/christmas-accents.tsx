@@ -252,7 +252,7 @@ export function ChristmasCalculatorDecor({ showGifts = true }: { showGifts?: boo
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/themes/christmas/card-snow-cap.webp"
+        src="/themes/christmas/home/card-snow-cap.webp"
         alt=""
         aria-hidden="true"
         className="xmas-card-snow-cap"
@@ -261,7 +261,7 @@ export function ChristmasCalculatorDecor({ showGifts = true }: { showGifts?: boo
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/themes/christmas/snowman-peek.webp"
+        src="/themes/christmas/home/snowman-peek.webp"
         alt=""
         aria-hidden="true"
         className="xmas-snowman-peek"
@@ -271,7 +271,7 @@ export function ChristmasCalculatorDecor({ showGifts = true }: { showGifts?: boo
       {showGifts && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src="/themes/christmas/card-gifts.webp"
+          src="/themes/christmas/home/card-gifts.webp"
           alt=""
           aria-hidden="true"
           className="xmas-card-gifts"

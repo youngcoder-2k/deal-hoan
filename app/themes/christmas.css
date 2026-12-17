@@ -280,9 +280,9 @@ html[data-site-theme="christmas"] [data-xmas-coin="2"] {
 /* Unified Snow-Capped White Card (matches 01-trang-chu.png) */
 html[data-site-theme="christmas"] [data-xmas-calc="true"] {
   position: relative;
-  width: 590px;
+  width: 100%;
   max-width: 100%;
-  margin-top: 52px;
+  margin-top: calc(88 * var(--unit, .6px));
   padding: 28px 28px 20px !important;
   border-radius: 30px !important;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(255, 251, 247, 0.95) 100%) !important;
@@ -433,7 +433,7 @@ html[data-site-theme="christmas"] .xmas-guide-play-icon {
 
 @media (max-width: 1200px) {
   html[data-site-theme="christmas"] [data-xmas-calc="true"] {
-    width: 550px;
+    max-width: 680px;
     padding: 24px 22px 18px !important;
   }
   html[data-site-theme="christmas"] .xmas-snowman-peek {
@@ -507,6 +507,7 @@ html[data-site-theme="christmas"] [data-xmas-hub="true"] {
 html[data-site-theme="christmas"] [data-xmas-hub="true"] > main {
   position: relative;
   z-index: 4;
+  max-width: 1440px;
 }
 
 /* Heroic tall snowy winter banner matching mockups 02 & 03 */
@@ -514,33 +515,33 @@ html[data-site-theme="christmas"] [data-xmas-banner="deals"],
 html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] {
   position: relative;
   overflow: hidden;
-  grid-template-columns: 44% 56% !important;
+  grid-template-columns: 46% 54% !important;
   background:
-    url('/themes/christmas/banner-tree-right.webp') right 18px bottom -4px / auto 104% no-repeat,
-    url('/themes/christmas/banner-snow-sky.webp') center bottom / cover no-repeat !important;
+    url('/themes/christmas/banner-tree-right.webp') right 6px bottom -4px / auto 98% no-repeat,
+    url('/themes/christmas/banner-snow-sky.webp') center bottom / 100% 100% no-repeat !important;
   border: 1.5px solid rgba(255, 255, 255, 0.94) !important;
   border-radius: 24px !important;
   box-shadow: 0 12px 32px rgba(15, 58, 34, 0.07);
-  min-height: clamp(166px, 13.5vw, 192px) !important;
+  min-height: clamp(174px, 16vw, 238px) !important;
   padding: 16px 28px !important;
 }
 
 html[data-site-theme="christmas"] [data-xmas-banner="deals"] h1,
 html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] h1 {
   color: var(--xmas-pine) !important;
-  font-size: clamp(24px, 2.25vw, 31px) !important;
+  font-size: clamp(22px, 2.45vw, 37px) !important;
   font-weight: 850 !important;
   letter-spacing: -0.03em !important;
 }
 
 html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-mascot="true"] {
-  width: 148px !important;
-  height: 148px !important;
+  width: min(13vw, 192px) !important;
+  height: min(13vw, 192px) !important;
   filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.14));
 }
 
 html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-mascot="true"] {
-  width: 152px !important;
+  width: min(13vw, 192px) !important;
   height: auto !important;
   filter: drop-shadow(0 10px 18px rgba(15, 23, 42, 0.14));
 }
@@ -548,16 +549,19 @@ html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-masco
 /* Crisp timeline & countdown spacing cleanly clear of the big right Christmas tree */
 @media (min-width: 961px) {
   html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-timeline="true"] {
-    margin-right: 176px;
-    padding-left: 26px;
-    padding-right: 8px;
-    scrollbar-width: none;
+    margin-right: min(13vw, 196px);
+    padding-inline: 0;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
   }
   html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-timeline="true"]::-webkit-scrollbar {
     display: none;
   }
   html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-timeline="true"] button {
-    min-width: 74px;
+    min-width: 0;
+    flex: none;
+    width: 25%;
+    scroll-snap-align: start;
   }
   html[data-site-theme="christmas"] [data-xmas-banner="deals"] [data-xmas-timeline="true"] button[aria-pressed="true"] span:first-child {
     font-size: 19px;
@@ -565,7 +569,7 @@ html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-masco
 
   html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-clock="true"] {
     padding-left: 28px;
-    padding-right: 184px;
+    padding-right: min(12vw, 180px);
     gap: 14px;
   }
   html[data-site-theme="christmas"] [data-xmas-banner="vouchers"] [data-xmas-alarm="true"] {
@@ -707,8 +711,8 @@ html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] [data-xmas-ava
 
 @media (max-width: 440px) {
   html[data-site-theme="christmas"] [data-xmas-wallet-stats="true"] {
-    padding-right: 80px !important;
-    background-size: auto 76%, cover !important;
+    padding-right: 20% !important;
+    background-size: 18% auto, cover !important;
   }
 }
 
@@ -779,4 +783,70 @@ html[data-site-theme="christmas"] [data-xmas-invite="true"] em {
 /* Tab 4 & 6: Rich Festive Pine Green accents on cashback amounts */
 html[data-site-theme="christmas"] [data-xmas-cashback="true"] {
   color: #0d7a3a !important;
+}
+
+.xmas-tagline { display: none; }
+@media (min-width: 901px) {
+  html[data-site-theme="christmas"] {
+    & .utility .xmas-tagline { display: inline; }
+    & .utility .container, & header .container.nav { max-width: 1440px; }
+    & .utility, & .utility .container { height: 45px; font-size: 15px; }
+    & header .container.nav { min-height: clamp(72px, 8.5vh, 90px); gap: 20px; }
+    & .header-logo { width: min(16.4vw, 244px); }
+
+    & header .nav .search :is(button,input), & header .nav nav a,
+    & header .nav .account .account-login-btn { font-size: clamp(14px, 1.22vw, 18px); }
+    & header .nav .search button { min-width: min(9vw, 124px); }
+    & .xmas-corner-branch { width: min(15vw, 225px); height: min(11vw, 162px); }
+    & .xmas-corner-hub .xmas-corner-branch { width: 156px; height: 112px; }
+    & [data-xmas-hero] > div:not(.xmas-corner-branches):not(.xmas-snowfall) {
+      padding-block: calc(72 * var(--unit)) calc(34 * var(--unit));
+    }
+    & .xmas-corner-hero { display: none; }
+    & [data-xmas-hero="true"] { background: linear-gradient(#ffddca, #fff2e5 50%, #f4f0f2 83%, #fff) !important; }
+    & body:has([data-xmas-hero]) header .nav .search input::placeholder { font-size: inherit; color: #596274; }
+    & header .nav .search { height: 52px; }
+    & body:has([data-xmas-hero]) header .nav .search { height: 55px; box-shadow: 0 2px 3px #14244015; }
+    & body:has([data-xmas-hero]) header .nav nav a { padding-inline: clamp(12px, 1.45vw, 21px); }
+    & body:has([data-xmas-hero]) header .nav .account .account-login-btn:not(:hover) { background: white; }
+    & body:has([data-xmas-hero]) .utility .container { font-weight: 600; font-size: clamp(13px,1.1vw,16px); }
+    & .xmas-input-link-icon { width: 24px; height: 24px; }
+    & [data-xmas-calc="true"] [data-xmas-steps="true"] li { gap: calc(3 * var(--unit)) !important; }
+    & [data-xmas-calc="true"] {
+      padding: calc(49 * var(--unit)) 5.3% calc(36 * var(--unit)) !important;
+      border-radius: calc(48 * var(--unit)) !important;
+      box-shadow: inset 0 -5px 15px #e6c9b755, 0 9px 20px #98431726 !important;
+    }
+    & .xmas-snowman-peek { width: calc(167 * var(--unit)); top: calc(-130 * var(--unit)); right: 9%; filter: none; }
+    & .xmas-card-snow-cap { width: 50%; top: calc(-30 * var(--unit)); filter: brightness(1.08); }
+    & .xmas-card-gifts { width: 32%; right: -12%; bottom: -9%; filter: none; }
+    & [data-xmas-empty="true"] h2 { font-size: min(2.55vw, calc(38 * var(--unit))) !important; }
+    & [data-xmas-steps="true"] { margin-top: calc(36 * var(--unit)) !important; }
+    & .xmas-step-art { width: 85%; height: calc(118 * var(--unit)); }
+    & .xmas-step-num { width: calc(32 * var(--unit)); height: calc(32 * var(--unit)); font-size: calc(18 * var(--unit)); }
+    & .xmas-step-label { font-size: calc(19 * var(--unit)) !important; color: #30343a !important; }
+    & .xmas-step-num { box-shadow: none; }
+    & .xmas-step-art img { filter: none; }
+    & .xmas-step-dotted-arrow { top: 21%; width: 38%; right: -21%; height: 30px; }
+    & [data-xmas-guide-footer="true"] { margin-top: calc(38 * var(--unit)) !important; }
+  }
+}
+@media (max-width: 900px) {
+  html[data-site-theme="christmas"] .xmas-snowman-peek { width: 76px; top: -59px; }
+  html[data-site-theme="christmas"] .xmas-card-snow-cap { width: 37%; }
+  html[data-site-theme="christmas"] .xmas-corner-branch { height: 58px; }
+  html[data-site-theme="christmas"] [data-xmas-calc="true"] { margin-top: 38px; }
+}
+
+@media (min-width: 901px) {
+  html[data-site-theme="christmas"] .xmas-ref-hero {
+    grid-template-columns: minmax(0, 1fr) 38%;
+    margin-bottom: 14px;
+  }
+  html[data-site-theme="christmas"] .xmas-ref-hero-copy h3 {
+    font-size: calc(38 * var(--scale)) !important;
+  }
+  html[data-site-theme="christmas"] .xmas-ref-hero-art img {
+    width: min(100%, calc(320 * var(--scale))) !important;
+  }
 }

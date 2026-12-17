@@ -218,6 +218,18 @@ function cleanUserNote(note?: string | null, status?: string): string | null {
   return null;
 }
 
+function OrderThumbnail({ src }: { src?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const allowed = src && /^https:\/\/(?:down-vn\.img\.susercontent\.com|cf\.shopee\.vn|[\w-]+\.(?:slatic\.net|lazada\.vn|alicdn\.com))\//i.test(src);
+  return (
+    <span className={s.orderThumb} aria-hidden="true">
+      {allowed && !failed ? (
+        <Image src={src} alt="" fill unoptimized referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : <ShoppingBag size={30} />}
+    </span>
+  );
+}
+
 export default function AccountModal({
   user,
   initialBalance,
@@ -330,7 +342,7 @@ export default function AccountModal({
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawing, setWithdrawing] = useState(false);
   const [withdrawError, setWithdrawError] = useState("");
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(isChristmas);
   const [sharePayload, setSharePayload] = useState<WithdrawalSharePayload | null>(null);
 
   const [editingBank, setEditingBank] = useState(false);
@@ -1060,6 +1072,7 @@ export default function AccountModal({
                   return (
                     <article className={s.record} key={order.id}>
                       <div className={s.recordBody}>
+                        {isChristmas && <OrderThumbnail key={order.product_image} src={order.product_image} />}
                         <div className={s.recordLeft}>
                           <h4 className={s.productTitle} title={order.product_name || ""}>
                             {cleanedTitle}
@@ -1756,6 +1769,7 @@ export default function AccountModal({
                     <button
                       type="button"
                       key={amount}
+                      aria-pressed={Number(withdrawAmount) === amount}
                       disabled={busyWallet || withdrawing || wallet.balance < amount}
                       onClick={() => setPresetAmount(amount)}
                     >

@@ -66,8 +66,8 @@ export function CashbackStory() {
           width={isChristmas ? 752 : 640}
           height={isChristmas ? 587 : 520}
           alt=""
-          preload
-          sizes="(max-width: 900px) 220px, 540px"
+          preload={!isChristmas}
+          sizes={isChristmas ? "(max-width: 600px) 150px, 240px" : "(max-width: 900px) 220px, 540px"}
         />
         <Image
           className={`${styles.floatingCoin} ${styles.coinOne}`}
@@ -124,21 +124,21 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
       title: "Sao chép",
       detail: "link sản phẩm",
       xmasLabel: "Sao chép link",
-      xmasImg: "/themes/christmas/step-1-copy.webp",
+      xmasImg: "/themes/christmas/home/step-1-copy.webp",
       Icon: CopyIcon,
     },
     {
       title: "Bấm nút dán",
       detail: "link vừa chép",
       xmasLabel: "Dán vào ô trên",
-      xmasImg: "/themes/christmas/step-2-link.webp",
+      xmasImg: "/themes/christmas/home/step-2-link.webp",
       Icon: LinkIcon,
     },
     {
       title: "Xem tiền",
       detail: "hoàn dự kiến",
       xmasLabel: "Xem tiền hoàn",
-      xmasImg: "/themes/christmas/step-3-coin.webp",
+      xmasImg: "/themes/christmas/home/step-3-coin.webp",
       Icon: CurrencyCircleDollarIcon,
     },
   ];

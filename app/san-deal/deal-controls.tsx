@@ -130,6 +130,7 @@ type ToolbarState = {
   loading: boolean;
   failed: boolean;
   status: string;
+  liveNow?: boolean;
   filtered: boolean;
   onSubmit: FormEventHandler<HTMLFormElement>;
   onSearch: (value: string) => void;
@@ -141,6 +142,7 @@ type ToolbarState = {
 };
 
 export function DealToolbar({ state, children }: { state?: ToolbarState; children?: ReactNode }) {
+  const { isChristmas } = useSiteTheme();
   const loading = state?.loading ?? true;
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
@@ -179,6 +181,11 @@ export function DealToolbar({ state, children }: { state?: ToolbarState; childre
           )}
         </form>
 
+        {isChristmas && (
+          <span className={s.dealHeading} role="status" data-live={state?.liveNow && !loading} title={state?.status}>
+            {loading ? "Đang tải…" : state?.liveNow ? "Deal đang mở" : state?.status}
+          </span>
+        )}
         <div className={s.filters} role="group" aria-label="Mức giá">
           {tierChips.map(({ key, label, Icon }) => {
             const active = state ? state.viewMode === "live" && state.tier === key : key === "all";
@@ -208,6 +215,14 @@ export function DealToolbar({ state, children }: { state?: ToolbarState; childre
         </div>
 
         <div className={s.update}>
+          {isChristmas && (
+            <select className={s.priceSelect} aria-label="Mức giá" value={state?.viewMode === "live" ? state.tier : "all"}
+              onChange={event => state?.onTier(event.target.value as FlashDealTier)}>
+              {tierChips.map(({ key, label }) => (
+                <option key={key} value={key}>{key === "all" ? "Mức giá" : label}</option>
+              ))}
+            </select>
+          )}
           <span className={s.status} role="status" data-error={state?.failed}>
             {loading ? "Đang tải…" : state?.status}
           </span>
