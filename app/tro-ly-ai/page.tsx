@@ -1,9 +1,14 @@
+import { themedMetadata } from "@/lib/seo/themed-metadata";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import AssistantChatClient from "./assistant-chat-client";
 
-export const metadata: Metadata = buildPageMetadata({
+export function generateMetadata() {
+  return themedMetadata(baseMetadata);
+}
+
+const baseMetadata: Metadata = buildPageMetadata({
   title: "Trợ lý AI DealHoàn — Giải đáp hoàn tiền 24/7",
   description:
     "Hỏi đáp nhanh cùng Trợ lý AI DealHoàn về cách mua nhận hoàn tiền Shopee, Lazada, TikTok Shop, theo dõi đơn hàng, rút tiền miễn phí từ 10.000đ và giới thiệu bạn bè.",

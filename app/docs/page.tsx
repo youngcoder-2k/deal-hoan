@@ -1,3 +1,4 @@
+import { themedMetadata } from "@/lib/seo/themed-metadata";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenTextIcon } from "@phosphor-icons/react/dist/ssr/BookOpenText";
@@ -6,7 +7,11 @@ import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import { HelpHeader, HelpFooter } from "../components/help/site-chrome";
 import s from "../components/home-support.module.css";
 
-export const metadata: Metadata = buildPageMetadata({
+export function generateMetadata() {
+  return themedMetadata(baseMetadata);
+}
+
+const baseMetadata: Metadata = buildPageMetadata({
   title: "Cẩm nang hoàn tiền Shopee & Trợ giúp",
   description:
     "Tổng hợp hướng dẫn cách dán link hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop, mẹo săn sale và cách rút tiền về ngân hàng trên DealHoàn.",

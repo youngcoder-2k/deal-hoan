@@ -1,3 +1,4 @@
+import { themedMetadata } from "@/lib/seo/themed-metadata";
 import type { Metadata } from "next";
 import { queryLiveVouchers } from "@/lib/deals/live-vouchers-store";
 import type { LiveVoucherCategory } from "@/lib/deals/telegram-vouchers";
@@ -8,7 +9,11 @@ import MaGiamGiaClient from "./ma-giam-gia-client";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = buildPageMetadata({
+export function generateMetadata() {
+  return themedMetadata(baseMetadata);
+}
+
+const baseMetadata: Metadata = buildPageMetadata({
   title: "Mã Giảm Giá Shopee & Báo Mã Back Hôm Nay",
   description:
     "Cập nhật mã back Shopee, mã ShopeeVIP, mã Instagram/Facebook 50%, mã Bách Hóa, Hàng Việt theo từng khung giờ. Mở link qua DealHoàn tự động gắn hoàn tiền.",

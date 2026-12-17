@@ -1,3 +1,4 @@
+import { themedMetadata } from "@/lib/seo/themed-metadata";
 import type { Metadata } from "next";
 import {
   queryFlashDeals,
@@ -10,7 +11,11 @@ import SanDealClient from "./san-deal-client";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = buildPageMetadata({
+export function generateMetadata() {
+  return themedMetadata(baseMetadata);
+}
+
+const baseMetadata: Metadata = buildPageMetadata({
   title: "Săn Deal Flash Sale 1K, 9K, 29K Shopee Theo Khung Giờ",
   description:
     "Tổng hợp hàng nghìn deal Flash Sale Shopee 1K, 9K, 29K, 99K cập nhật liên tục theo khung giờ 00h, 09h, 12h, 15h, 17h, 19h, 21h. Mua qua DealHoàn tự động gắn hoàn tiền.",

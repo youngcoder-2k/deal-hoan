@@ -9,7 +9,7 @@ import ReferralTracker from "@/app/components/referral-tracker";
 import { SiteChrome } from "@/app/components/site-chrome";
 import { SiteThemeProvider } from "@/app/components/site-theme-provider";
 import { SITE_CONTACT } from "@/lib/content/contact";
-import { getSiteThemeSettings } from "@/lib/theme/site-theme";
+import { activeSiteTheme, themedMetadata } from "@/lib/seo/themed-metadata";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_SEO_KEYWORDS,
@@ -41,7 +41,11 @@ const DEFAULT_TITLE =
 const DEFAULT_DESCRIPTION =
   "Dán link kiểm tra tiền hoàn trước khi mua trên Shopee, Lazada và TikTok Shop. Săn deal Flash Sale 1K/9K, mã giảm giá cập nhật liên tục, rút tiền miễn phí từ 10.000đ.";
 
-export const metadata: Metadata = {
+export function generateMetadata() {
+  return themedMetadata(baseMetadata);
+}
+
+const baseMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: DEFAULT_TITLE,
@@ -165,9 +169,7 @@ const scrollResetScript = `try{if("scrollRestoration"in history){history.scrollR
 const themeInitScript = `try{var p=location.pathname||"";if(p==="/admin"||p.indexOf("/admin/")===0){document.documentElement.dataset.siteTheme="default";}else{var q=new URLSearchParams(location.search).get("theme");if(q){var v=q.trim().toLowerCase();if(v==="default"||v==="normal"||v==="standard"){document.documentElement.dataset.siteTheme="default";}else if(v==="christmas"||v==="xmas"||v==="noel"||v==="giang-sinh"){document.documentElement.dataset.siteTheme="christmas";}}}}catch(e){}`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { activeTheme } = await getSiteThemeSettings().catch(() => ({
-    activeTheme: "christmas" as const,
-  }));
+  const activeTheme = await activeSiteTheme();
 
   return (
     <html
