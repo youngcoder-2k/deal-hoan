@@ -10,7 +10,6 @@ import {
   Gift,
   LockKey,
   MagnifyingGlass,
-  ShieldCheck,
   ShieldWarning,
   XCircle,
   WarningCircle,
@@ -56,346 +55,237 @@ function formatDateTime(iso?: string | null) {
  * ============================================================================ */
 export function AdminReferralSettingsCard({
   referralSettings,
-  userCashbackPercent,
   onChange,
 }: {
   referralSettings: ReferralSettings;
-  userCashbackPercent: number;
+  userCashbackPercent?: number;
   onChange: (next: ReferralSettings) => void;
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const s = { ...DEFAULT_REFERRAL_SETTINGS, ...referralSettings };
-  const cashbackPct = userCashbackPercent || 88;
-  const marginPct = Math.max(0.1, 100 - cashbackPct);
-  const sharePct = Math.max(0, Math.min(50, Number(s.referrerCommissionSharePercent ?? 5)));
-  const bRetainPct = Number((100 - sharePct).toFixed(1));
-  const totalPoolAtUnlock =
-    bRetainPct > 0 ? s.refereeMinQualifyingCashback / (bRetainPct / 100) : s.refereeMinQualifyingCashback;
-  const estProfitFromB = Math.round((totalPoolAtUnlock * marginPct) / cashbackPct);
-  const totalFixedBonus = s.referrerReward + s.refereeReward;
-  const netDelta = estProfitFromB - totalFixedBonus;
 
   const updateField = <K extends keyof ReferralSettings>(key: K, value: ReferralSettings[K]) => {
     onChange({ ...s, [key]: value });
   };
 
-  const activeGuardSummary = [
-    s.blockSameDevice ? "Chặn trùng máy" : null,
-    s.blockSameBankAccount ? "Duyệt trùng STK" : null,
-    `IP ${s.flagSameIpHours}h (tối đa ${s.maxReferralsPerIp7d}/7 ngày)`,
-    s.maxAccountAgeDays > 0 ? `TK mới ≤ ${s.maxAccountAgeDays} ngày` : "Không giới hạn tuổi TK",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
-    <div className="bg-white border border-[#dfe5ed] rounded-xl p-6 mt-6">
+    <div className="bg-white border border-[#dfe5ed] rounded-xl px-5 py-4 mt-6">
       {/* Header */}
-      <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
-        <div>
-          <h2 className="text-base font-bold text-[#17212f] flex items-center gap-2 m-0">
-            <Gift size={20} weight="duotone" className="text-[#ee4c23]" />
-            <span>Chương trình Giới thiệu bạn bè</span>
-          </h2>
-          <p className="text-xs text-[#657084] mt-1 mb-0">
-            Người mời (A) nhận % hoa hồng trọn đời · Bạn mới (B) nhận quà chào mừng khi đạt mốc hoàn tiền.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-2">
+          <Gift size={18} weight="bold" className="text-[#ee4c23] shrink-0" />
+          <h2 className="text-sm font-bold text-[#17212f] m-0">Giới thiệu bạn bè</h2>
         </div>
-        <label className="inline-flex items-center gap-2.5 cursor-pointer select-none px-3.5 py-2 rounded-lg border border-[#dfe5ed] bg-[#f8fafc] hover:border-[#cbd5e1] transition-colors">
-          <input
-            type="checkbox"
-            checked={s.enabled}
-            onChange={(e) => updateField("enabled", e.target.checked)}
-            className="w-4 h-4 accent-[#ee4c23]"
-          />
-          <span className={`text-xs font-bold ${s.enabled ? "text-[#047857]" : "text-[#64748b]"}`}>
-            {s.enabled ? "Đang bật" : "Đang tắt"}
-          </span>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            aria-expanded={showAdvanced}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#657084] hover:text-[#17212f] hover:bg-stone-100 bg-transparent border-0 cursor-pointer transition-colors"
+          >
+            <span>Nâng cao</span>
+            {showAdvanced ? <CaretUp size={13} weight="bold" /> : <CaretDown size={13} weight="bold" />}
+          </button>
+
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none px-3 py-1.5 rounded-lg border border-[#dfe5ed] bg-[#f8fafc] hover:border-[#cbd5e1] transition-colors">
+            <input
+              type="checkbox"
+              checked={s.enabled}
+              onChange={(e) => updateField("enabled", e.target.checked)}
+              className="w-3.5 h-3.5 accent-[#ee4c23]"
+            />
+            <span className={`text-xs font-bold ${s.enabled ? "text-[#047857]" : "text-[#64748b]"}`}>
+              {s.enabled ? "Đang bật" : "Đang tắt"}
+            </span>
+          </label>
+        </div>
+      </div>
+
+      {/* 4 thông số chính gọn trong 1 hàng */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Hoa hồng người mời</span>
+          <div className="relative flex items-center">
+            <input
+              type="number"
+              min={0}
+              max={50}
+              step={0.5}
+              value={s.referrerCommissionSharePercent}
+              onChange={(e) =>
+                updateField(
+                  "referrerCommissionSharePercent",
+                  Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                )
+              }
+              className="w-full h-9 pl-3 pr-8 rounded-lg border border-[#dfe5ed] text-sm font-bold text-[#ee4c23] bg-stone-50 focus:bg-white focus:border-[#ee4c23] outline-none transition-colors"
+            />
+            <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">%</span>
+          </div>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Thưởng bạn mới</span>
+          <div className="relative flex items-center">
+            <input
+              type="number"
+              min={0}
+              step={1000}
+              value={s.refereeReward}
+              onChange={(e) => updateField("refereeReward", Math.max(0, Number(e.target.value) || 0))}
+              className="w-full h-9 pl-3 pr-7 rounded-lg border border-[#dfe5ed] text-sm font-bold text-[#17212f] bg-stone-50 focus:bg-white focus:border-[#ee4c23] outline-none transition-colors"
+            />
+            <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
+          </div>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Mốc mở khóa</span>
+          <div className="relative flex items-center">
+            <input
+              type="number"
+              min={0}
+              step={5000}
+              value={s.refereeMinQualifyingCashback}
+              onChange={(e) =>
+                updateField("refereeMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
+              }
+              className="w-full h-9 pl-3 pr-7 rounded-lg border border-[#dfe5ed] text-sm font-bold text-[#17212f] bg-stone-50 focus:bg-white focus:border-[#ee4c23] outline-none transition-colors"
+            />
+            <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
+          </div>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+          <span>Thời hạn</span>
+          <div className="relative flex items-center">
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={s.expiryDays}
+              onChange={(e) =>
+                updateField("expiryDays", Math.max(1, Math.min(365, Number(e.target.value) || 90)))
+              }
+              className="w-full h-9 pl-3 pr-11 rounded-lg border border-[#dfe5ed] text-sm font-bold text-[#17212f] bg-stone-50 focus:bg-white focus:border-[#ee4c23] outline-none transition-colors"
+            />
+            <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">ngày</span>
+          </div>
         </label>
       </div>
 
-      {/* 2 nhóm cấu hình chính: Người mời (A) & Bạn mới (B) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Khối A */}
-        <div className="lg:col-span-5 rounded-xl border border-[#ffe4d6] bg-[#fffaf7] p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-[#c83e19] mb-2.5">
-              1. Quyền lợi Người mời (A)
-            </div>
-            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#334155]">
-              <span>Hoa hồng trọn đời trên mỗi đơn của B</span>
+      {/* Chống gian lận & Tùy chọn nâng cao (ẩn mặc định) */}
+      {showAdvanced && (
+        <div className="mt-4 pt-4 border-t border-[#eef2f6] space-y-4">
+          <div className="flex flex-wrap gap-5">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={s.blockSameDevice}
+                onChange={(e) => updateField("blockSameDevice", e.target.checked)}
+                className="w-4 h-4 accent-[#ee4c23]"
+              />
+              <span>Chặn trùng thiết bị</span>
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={s.blockSameBankAccount}
+                onChange={(e) => updateField("blockSameBankAccount", e.target.checked)}
+                className="w-4 h-4 accent-[#ee4c23]"
+              />
+              <span>Duyệt tay khi trùng STK ngân hàng</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+              <span>Cảnh báo trùng IP trong</span>
+              <div className="relative flex items-center">
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={s.flagSameIpHours}
+                  onChange={(e) => updateField("flagSameIpHours", Math.max(1, Number(e.target.value) || 24))}
+                  className="w-full h-9 pl-3 pr-10 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+                />
+                <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">giờ</span>
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+              <span>Tối đa mỗi IP / 7 ngày</span>
+              <div className="relative flex items-center">
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={s.maxReferralsPerIp7d}
+                  onChange={(e) => updateField("maxReferralsPerIp7d", Math.max(1, Number(e.target.value) || 3))}
+                  className="w-full h-9 pl-3 pr-12 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
+                />
+                <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">lượt</span>
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+              <span>Tuổi TK tối đa nhập mã</span>
               <div className="relative flex items-center">
                 <input
                   type="number"
                   min={0}
-                  max={50}
-                  step={0.5}
-                  value={s.referrerCommissionSharePercent}
+                  max={3650}
+                  value={s.maxAccountAgeDays}
                   onChange={(e) =>
                     updateField(
-                      "referrerCommissionSharePercent",
-                      Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                      "maxAccountAgeDays",
+                      Math.max(0, Math.min(3650, Number(e.target.value) || 0))
                     )
                   }
-                  className="w-full h-10 pl-3 pr-10 rounded-lg border border-[#f5c2ad] text-base font-extrabold text-[#ee4c23] bg-white focus:border-[#ee4c23] outline-none"
+                  className="w-full h-9 pl-3 pr-12 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
                 />
-                <span className="absolute right-3 text-xs font-bold text-[#94a3b8]">%</span>
+                <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">ngày</span>
               </div>
             </label>
           </div>
-          <p className="text-[11.5px] text-[#64748b] m-0 leading-relaxed">
-            Tự tách <strong className="text-[#ee4c23]">{sharePct}%</strong> từ quỹ hoàn đơn của B (B nhận{" "}
-            <strong className="text-[#17212f]">{bRetainPct}%</strong>). Biên DealHoàn giữ nguyên{" "}
-            <strong className="text-[#047857]">{marginPct.toFixed(1)}%</strong>.
-          </p>
-        </div>
 
-        {/* Khối B */}
-        <div className="lg:col-span-7 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 flex flex-col justify-between gap-3">
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-[#334155] mb-2.5">
-              2. Quà chào mừng Bạn mới (B)
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Tiền thưởng</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={0}
-                    step={1000}
-                    value={s.refereeReward}
-                    onChange={(e) => updateField("refereeReward", Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full h-10 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
-                </div>
-              </label>
-
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Mốc mở khóa</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={0}
-                    step={5000}
-                    value={s.refereeMinQualifyingCashback}
-                    onChange={(e) =>
-                      updateField("refereeMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
-                    }
-                    className="w-full h-10 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
-                </div>
-              </label>
-
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Thời hạn</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={s.expiryDays}
-                    onChange={(e) =>
-                      updateField("expiryDays", Math.max(1, Math.min(365, Number(e.target.value) || 90)))
-                    }
-                    className="w-full h-10 pl-3 pr-12 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">ngày</span>
-                </div>
-              </label>
-            </div>
-          </div>
-          <p className="text-[11.5px] text-[#64748b] m-0 leading-relaxed">
-            B nhận <strong className="text-[#17212f]">{formatVnd(s.refereeReward)}</strong> đang khóa, tự mở khóa khi tích lũy đủ{" "}
-            <strong className="text-[#17212f]">{formatVnd(s.refereeMinQualifyingCashback)}</strong> tiền hoàn đã duyệt trong{" "}
-            <strong className="text-[#17212f]">{s.expiryDays} ngày</strong>.
-          </p>
-        </div>
-      </div>
-
-      {/* Tóm tắt dòng tiền gọn 3 cột */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-        <div className="rounded-lg border border-[#e2e8f0] bg-white px-3.5 py-2.5">
-          <div className="text-[11px] font-semibold text-[#64748b]">Chia quỹ hoàn đơn của B</div>
-          <div className="text-sm font-bold text-[#17212f] mt-0.5">
-            A <span className="text-[#ee4c23]">{sharePct}%</span> · B {bRetainPct}%
-          </div>
-        </div>
-        <div className="rounded-lg border border-[#e2e8f0] bg-white px-3.5 py-2.5">
-          <div className="text-[11px] font-semibold text-[#64748b]">
-            Lãi DealHoàn tại mốc {formatVnd(s.refereeMinQualifyingCashback)}
-          </div>
-          <div className="text-sm font-bold text-[#047857] mt-0.5">
-            +{formatVnd(estProfitFromB)}{" "}
-            <span className="text-[11px] font-medium text-[#64748b]">(biên {marginPct.toFixed(1)}%)</span>
-          </div>
-        </div>
-        <div
-          className={`rounded-lg border px-3.5 py-2.5 ${
-            netDelta >= 0 ? "border-[#bbf7d0] bg-[#f0fdf4]" : "border-[#fde68a] bg-[#fffbeb]"
-          }`}
-        >
-          <div className="text-[11px] font-semibold text-[#64748b]">
-            {netDelta >= 0 ? "Lãi ròng ngay tại mốc mở khóa" : "Chi phí kéo 1 user tại mốc mở khóa"}
-          </div>
-          <div className={`text-sm font-bold mt-0.5 ${netDelta >= 0 ? "text-[#047857]" : "text-[#b45309]"}`}>
-            {netDelta >= 0 ? `+${formatVnd(netDelta)}` : formatVnd(netDelta)}
-            <span className="text-[11px] font-medium text-[#64748b]">
-              {" "}
-              (thưởng {formatVnd(totalFixedBonus)})
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Chống gian lận & Tùy chọn nâng cao (thu gọn mặc định cho thoáng) */}
-      <div className="mt-4 pt-3.5 border-t border-[#eef2f6]">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="w-full flex items-center justify-between gap-3 text-left bg-transparent border-0 p-0 cursor-pointer group"
-          aria-expanded={showAdvanced}
-        >
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
-            <ShieldCheck size={17} weight="duotone" className="text-[#047857] shrink-0" />
-            <span className="text-xs font-bold text-[#334155] group-hover:text-[#ee4c23] transition-colors">
-              Chống gian lận &amp; Tùy chọn nâng cao
-            </span>
-            {!showAdvanced && (
-              <span className="text-[11.5px] text-[#64748b] truncate">{activeGuardSummary}</span>
-            )}
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#64748b] group-hover:text-[#ee4c23] shrink-0">
-            {showAdvanced ? (
-              <>
-                Thu gọn <CaretUp size={14} weight="bold" />
-              </>
-            ) : (
-              <>
-                Tùy chỉnh <CaretDown size={14} weight="bold" />
-              </>
-            )}
-          </span>
-        </button>
-
-        {showAdvanced && (
-          <div className="mt-4 space-y-4">
-            <div className="flex flex-wrap gap-5">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-dashed border-[#e2e8f0]">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+              <span>Thưởng cố định thêm cho A</span>
+              <div className="relative flex items-center">
                 <input
-                  type="checkbox"
-                  checked={s.blockSameDevice}
-                  onChange={(e) => updateField("blockSameDevice", e.target.checked)}
-                  className="w-4 h-4 accent-[#ee4c23]"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={s.referrerReward}
+                  onChange={(e) => updateField("referrerReward", Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full h-9 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
                 />
-                <span>Chặn trùng thiết bị (Device ID &amp; Fingerprint)</span>
-              </label>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#334155] cursor-pointer">
+                <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
+              </div>
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
+              <span>Mốc mở khóa của A (0 = không yêu cầu)</span>
+              <div className="relative flex items-center">
                 <input
-                  type="checkbox"
-                  checked={s.blockSameBankAccount}
-                  onChange={(e) => updateField("blockSameBankAccount", e.target.checked)}
-                  className="w-4 h-4 accent-[#ee4c23]"
+                  type="number"
+                  min={0}
+                  step={5000}
+                  value={s.referrerMinQualifyingCashback}
+                  onChange={(e) =>
+                    updateField("referrerMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="w-full h-9 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
                 />
-                <span>Chuyển duyệt tay khi trùng STK ngân hàng</span>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Cảnh báo trùng IP trong</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={1}
-                    max={720}
-                    value={s.flagSameIpHours}
-                    onChange={(e) => updateField("flagSameIpHours", Math.max(1, Number(e.target.value) || 24))}
-                    className="w-full h-9 pl-3 pr-10 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">giờ</span>
-                </div>
-              </label>
-
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Tối đa mỗi IP / 7 ngày</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={s.maxReferralsPerIp7d}
-                    onChange={(e) => updateField("maxReferralsPerIp7d", Math.max(1, Number(e.target.value) || 3))}
-                    className="w-full h-9 pl-3 pr-12 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">lượt</span>
-                </div>
-              </label>
-
-              <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                <span>Cho nhập mã với TK mới trong</span>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    min={0}
-                    max={3650}
-                    value={s.maxAccountAgeDays}
-                    onChange={(e) =>
-                      updateField(
-                        "maxAccountAgeDays",
-                        Math.max(0, Math.min(3650, Number(e.target.value) || 0))
-                      )
-                    }
-                    className="w-full h-9 pl-3 pr-12 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                  />
-                  <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">ngày</span>
-                </div>
-              </label>
-            </div>
-
-            <div className="pt-3 border-t border-dashed border-[#e2e8f0]">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-[#64748b] mb-2">
-                Thưởng cố định thêm cho A (tùy chọn — để 0 nếu chỉ dùng hoa hồng %)
+                <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                  <span>Thưởng cố định cho A</span>
-                  <div className="relative flex items-center">
-                    <input
-                      type="number"
-                      min={0}
-                      step={1000}
-                      value={s.referrerReward}
-                      onChange={(e) => updateField("referrerReward", Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full h-9 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                    />
-                    <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
-                  </div>
-                </label>
-
-                <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#475569]">
-                  <span>Mốc mở khóa của A (0 = không yêu cầu)</span>
-                  <div className="relative flex items-center">
-                    <input
-                      type="number"
-                      min={0}
-                      step={5000}
-                      value={s.referrerMinQualifyingCashback}
-                      onChange={(e) =>
-                        updateField("referrerMinQualifyingCashback", Math.max(0, Number(e.target.value) || 0))
-                      }
-                      className="w-full h-9 pl-3 pr-8 rounded-lg border border-[#cbd5e1] text-sm font-bold text-[#17212f] bg-white focus:border-[#ee4c23] outline-none"
-                    />
-                    <span className="absolute right-2.5 text-xs font-semibold text-[#94a3b8]">đ</span>
-                  </div>
-                </label>
-              </div>
-            </div>
+            </label>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
