@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import s from "./security-shield.module.css";
 
@@ -8,6 +9,7 @@ type LockReason =
   | null
   | "clone_domain_detected"
   | "iframe_embed_detected"
+  | "devtools_detected"
   | "automation_detected";
 
 const CANONICAL_ORIGIN = "https://dealhoan.com";
@@ -35,6 +37,13 @@ function isAuthorizedHost(hostname: string): boolean {
   return ALLOWED_ENCODED_HOSTS.some((enc) => decodeBase64(enc) === h);
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") return true;
+  return target.isContentEditable;
+}
+
 function sendSecurityBeacon(
   eventType:
     | "clone_domain_detected"
@@ -58,7 +67,8 @@ function sendSecurityBeacon(
       const blob = new Blob([payload], { type: "application/json" });
       if (navigator.sendBeacon(url, blob)) return;
     }
-    void fetch(url, {
+    const rawFetch = (window as Window & { __dhOrigFetch?: typeof window.fetch }).__dhOrigFetch || window.fetch;
+    void rawFetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: payload,
@@ -88,10 +98,71 @@ function detectAutomationSignals(): string | null {
   return null;
 }
 
+function triggerHardWipe(targetUrl: string) {
+  try {
+    document.documentElement.innerHTML = "";
+  } catch {}
+  try {
+    window.location.replace(targetUrl);
+  } catch {}
+}
+
 export default function SecurityShield() {
   const pathname = usePathname();
   const [lockReason, setLockReason] = useState<LockReason>(null);
+  const lockedRef = useRef<LockReason>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
   const reportedRef = useRef<Record<string, number>>({});
+
+  // Đồng bộ khóa toàn bộ nội dung trang & chống xóa/ẩn lớp phủ bằng tab Elements
+  useEffect(() => {
+    lockedRef.current = lockReason;
+    if (typeof document === "undefined") return;
+
+    if (!lockReason) {
+      document.documentElement.removeAttribute("data-shield-locked");
+      return;
+    }
+
+    document.documentElement.setAttribute("data-shield-locked", "1");
+
+    const observer = new MutationObserver(() => {
+      if (!lockedRef.current) return;
+      const overlayEl = overlayRef.current;
+      const attrMissing = document.documentElement.getAttribute("data-shield-locked") !== "1";
+      const overlayDetached = !overlayEl || !document.body.contains(overlayEl);
+      let overlayHidden = false;
+      if (overlayEl) {
+        const cs = window.getComputedStyle(overlayEl);
+        overlayHidden =
+          cs.display === "none" ||
+          cs.visibility === "hidden" ||
+          parseFloat(cs.opacity || "1") < 0.5;
+      }
+
+      if (attrMissing || overlayDetached || overlayHidden) {
+        triggerHardWipe(
+          lockedRef.current === "clone_domain_detected" ||
+            lockedRef.current === "iframe_embed_detected"
+            ? CANONICAL_ORIGIN
+            : "about:blank"
+        );
+      }
+    });
+
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-shield-locked", "style", "class"],
+      childList: true,
+      subtree: true,
+    });
+
+    return () => {
+      lockedRef.current = null;
+      observer.disconnect();
+      document.documentElement.removeAttribute("data-shield-locked");
+    };
+  }, [lockReason]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -114,9 +185,15 @@ export default function SecurityShield() {
     ) => {
       const now = Date.now();
       const last = reportedRef.current[eventType] || 0;
-      if (now - last < 45_000) return;
+      if (now - last < 30_000) return;
       reportedRef.current[eventType] = now;
       sendSecurityBeacon(eventType, extra, crossOriginFallback);
+    };
+
+    const activateLock = (reason: Exclude<LockReason, null>) => {
+      lockedRef.current = reason;
+      document.documentElement.setAttribute("data-shield-locked", "1");
+      queueMicrotask(() => setLockReason(reason));
     };
 
     // 1. Khóa cứng bản clone chạy trên domain lạ hoặc mở từ file://
@@ -130,11 +207,9 @@ export default function SecurityShield() {
         },
         true
       );
-      queueMicrotask(() => setLockReason("clone_domain_detected"));
+      activateLock("clone_domain_detected");
       const redirectTimer = window.setTimeout(() => {
-        try {
-          window.location.replace(CANONICAL_ORIGIN);
-        } catch {}
+        triggerHardWipe(CANONICAL_ORIGIN);
       }, 900);
       return () => window.clearTimeout(redirectTimer);
     }
@@ -151,7 +226,7 @@ export default function SecurityShield() {
         embedder: document.referrer || "unknown-frame",
         signal: "iframe_embedding",
       });
-      queueMicrotask(() => setLockReason("iframe_embed_detected"));
+      activateLock("iframe_embed_detected");
       try {
         window.top?.location.replace(window.location.href);
       } catch {}
@@ -170,59 +245,76 @@ export default function SecurityShield() {
     const automationSignal = detectAutomationSignals();
     if (automationSignal) {
       reportOnce("automation_detected", { signal: automationSignal });
-      queueMicrotask(() => setLockReason("automation_detected"));
+      activateLock("automation_detected");
     }
 
-    // 4. Chặn lưu trọn trang (Ctrl/Cmd+S) & ghi nhận âm thầm phím tắt DevTools/View Source (không khóa màn hình khách thật)
-    const onKeyDown = (e: KeyboardEvent) => {
-      const key = (e.key || "").toLowerCase();
-      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+    // 4. Chặn gọi API mới khi đang trong trạng thái khóa DevTools (ngăn quay lại luồng Network)
+    const winWithFetch = window as Window & { __dhOrigFetch?: typeof window.fetch };
+    const origFetch = window.fetch.bind(window);
+    winWithFetch.__dhOrigFetch = origFetch;
+    window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (lockedRef.current) {
+        const urlStr =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (!urlStr.includes(REPORT_ENDPOINT)) {
+          return Promise.reject(new Error("Blocked by security shield"));
+        }
+      }
+      return origFetch(input, init);
+    }) as typeof window.fetch;
 
-      if (ctrlOrMeta && key === "s") {
-        e.preventDefault();
-        e.stopPropagation();
-        reportOnce("devtools_shortcut", { signal: "save_page_blocked" });
+    const origXhrOpen = XMLHttpRequest.prototype.open;
+    const origXhrSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (
+      method: string,
+      url: string | URL,
+      async?: boolean,
+      username?: string | null,
+      password?: string | null
+    ) {
+      (this as XMLHttpRequest & { __dhUrl?: string }).__dhUrl = String(url);
+      return origXhrOpen.call(this, method, url, async ?? true, username ?? null, password ?? null);
+    };
+    XMLHttpRequest.prototype.send = function (body?: Document | XMLHttpRequestBodyInit | null) {
+      const targetUrl = (this as XMLHttpRequest & { __dhUrl?: string }).__dhUrl || "";
+      if (lockedRef.current && !targetUrl.includes(REPORT_ENDPOINT)) {
+        try {
+          this.abort();
+        } catch {}
         return;
       }
-
-      const isInspectKey =
-        key === "f12" ||
-        (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k")) ||
-        (e.metaKey && e.altKey && (key === "i" || key === "j" || key === "c" || key === "u")) ||
-        (ctrlOrMeta && key === "u");
-
-      if (isInspectKey) {
-        reportOnce("devtools_shortcut", {
-          signal: `${ctrlOrMeta ? "mod+" : ""}${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${key}`,
-        });
-      }
+      return origXhrSend.call(this, body);
     };
 
-    const onDragStart = (e: DragEvent) => {
-      if (e.target instanceof HTMLImageElement) {
-        e.preventDefault();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("dragstart", onDragStart, true);
-
-    // 5. Theo dõi âm thầm khi có người mở Console inspect (không dùng vòng lặp debugger, không khóa màn hình gây phiền khách)
+    // 5. Ghi đè & xóa sạch console trên production để ngăn đọc dữ liệu qua Console
     const rawDebug = console.debug.bind(console);
+    const rawClear = console.clear.bind(console);
     const origLog = console.log;
     const origInfo = console.info;
+    const origWarn = console.warn;
     const origTable = console.table;
     const origDir = console.dir;
+    const origTrace = console.trace;
     const noop = () => {};
 
     if (!isLocalHost) {
       console.log = noop;
       console.info = noop;
+      console.warn = noop;
       console.table = noop;
       console.dir = noop;
+      console.trace = noop;
     }
 
-    const runSilentConsoleProbe = () => {
+    // 6. Bộ dò DevTools đa tầng (chạy ngay khi vào trang + lặp mỗi 650ms)
+    const runDevtoolsProbe = () => {
+      let detectedSignal: string | null = null;
+
+      // Tầng A: Console Image getter probe (phát hiện kể cả khi đã bấm "Deactivate breakpoints")
       try {
         let getterHit = false;
         const decoy = new Image();
@@ -234,47 +326,164 @@ export default function SecurityShield() {
         });
         rawDebug("%c", decoy);
         if (getterHit) {
-          reportOnce("devtools_detected", { signal: "console_inspector_probe" });
+          detectedSignal = "console_inspector_probe";
         }
       } catch {}
+
+      // Tầng B: Error stack getter probe (phát hiện mở Console/Network trên Chromium & Safari)
+      if (!detectedSignal) {
+        try {
+          let stackHit = false;
+          const errProbe = new Error();
+          Object.defineProperty(errProbe, "stack", {
+            get() {
+              stackHit = true;
+              return "";
+            },
+          });
+          rawDebug(errProbe);
+          if (stackHit) {
+            detectedSignal = "error_stack_probe";
+          }
+        } catch {}
+      }
+
+      // Tầng C: Bẫy timing `debugger` — làm đóng băng thực thi & bắt dính DevTools ở mọi tab (Elements, Network, Sources, undocked)
+      if (!detectedSignal) {
+        try {
+          const start = performance.now();
+          (function () {}).constructor("debugger")();
+          const elapsed = performance.now() - start;
+          if (elapsed > 85) {
+            detectedSignal = `debugger_trap_${Math.round(elapsed)}ms`;
+          }
+        } catch {}
+      }
+
+      if (detectedSignal) {
+        try {
+          rawClear();
+        } catch {}
+        reportOnce("devtools_detected", { signal: detectedSignal });
+        activateLock("devtools_detected");
+      }
     };
 
-    const intervalId = window.setInterval(runSilentConsoleProbe, 3000);
+    // 7. Chặn chuột phải (trừ ô input/textarea để khách vẫn dán link sản phẩm), chặn mọi phím tắt mở DevTools / Network / Source / Save / Print
+    const onContextMenu = (e: MouseEvent) => {
+      if (isEditableElement(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = (e.key || "").toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      const isDevtoolsOrNetworkShortcut =
+        key === "f12" ||
+        (ctrlOrMeta &&
+          e.shiftKey &&
+          (key === "i" || key === "j" || key === "c" || key === "k" || key === "e" || key === "m")) ||
+        (e.metaKey &&
+          e.altKey &&
+          (key === "i" || key === "j" || key === "c" || key === "u" || key === "e" || key === "k")) ||
+        (ctrlOrMeta && (key === "u" || key === "s" || key === "p"));
+
+      if (isDevtoolsOrNetworkShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        const combo = `${ctrlOrMeta ? "mod+" : ""}${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${key}`;
+        reportOnce("devtools_shortcut", { signal: combo });
+
+        // Nếu bấm phím tắt mở DevTools / Network / Source -> khóa ngay để chặn kịp trước khi panel kịp ghi nhận
+        if (key !== "p") {
+          activateLock("devtools_detected");
+        }
+        window.setTimeout(runDevtoolsProbe, 90);
+        window.setTimeout(runDevtoolsProbe, 350);
+      }
+    };
+
+    const onDragStart = (e: DragEvent) => {
+      if (e.target instanceof HTMLImageElement) {
+        e.preventDefault();
+      }
+    };
+
+    const onResize = () => {
+      window.setTimeout(runDevtoolsProbe, 120);
+    };
+
+    window.addEventListener("contextmenu", onContextMenu, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("dragstart", onDragStart, true);
+    window.addEventListener("resize", onResize, { passive: true });
+
+    // Chạy kiểm tra ngay lập tức (bắt dính trường hợp mở sẵn DevTools/Network trước khi gõ URL) + lặp định kỳ
+    runDevtoolsProbe();
+    const intervalId = window.setInterval(runDevtoolsProbe, 650);
 
     return () => {
       window.clearInterval(intervalId);
+      window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("dragstart", onDragStart, true);
+      window.removeEventListener("resize", onResize);
+      window.fetch = origFetch;
+      delete winWithFetch.__dhOrigFetch;
+      XMLHttpRequest.prototype.open = origXhrOpen;
+      XMLHttpRequest.prototype.send = origXhrSend;
       if (!isLocalHost) {
         console.log = origLog;
         console.info = origInfo;
+        console.warn = origWarn;
         console.table = origTable;
         console.dir = origDir;
+        console.trace = origTrace;
       }
     };
   }, [pathname]);
 
-  if (!lockReason) return null;
+  if (!lockReason || typeof document === "undefined") return null;
 
   const title =
     lockReason === "clone_domain_detected"
       ? "Phát hiện trang web giả mạo / sao chép"
       : lockReason === "iframe_embed_detected"
         ? "Không cho phép nhúng DealHoàn"
-        : "Phát hiện công cụ tự động / cào dữ liệu";
+        : lockReason === "automation_detected"
+          ? "Phát hiện công cụ tự động / cào dữ liệu"
+          : "Không cho phép mở DevTools / Kiểm tra mạng";
 
   const desc =
     lockReason === "clone_domain_detected"
       ? "Bạn đang truy cập bản sao không chính thức. Đang chuyển hướng về trang chính thức dealhoan.com…"
       : lockReason === "iframe_embed_detected"
         ? "Vì lý do bảo mật tài khoản và hoàn tiền, DealHoàn chỉ hoạt động trực tiếp tại dealhoan.com."
-        : "Hệ thống bảo vệ DealHoàn đã tạm khóa hiển thị do phát hiện trình duyệt tự động. Vui lòng truy cập bằng trình duyệt thông thường.";
+        : "Hệ thống bảo vệ DealHoàn đã tạm ngưng hiển thị và chặn kết nối mạng do phát hiện thao tác kiểm tra mã nguồn / DevTools. Vui lòng đóng hoàn toàn DevTools rồi tải lại trang.";
 
-  return (
-    <div className={s.overlay} role="alertdialog" aria-modal="true" aria-label={title}>
+  return createPortal(
+    <div
+      ref={overlayRef}
+      data-security-overlay="true"
+      className={s.overlay}
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={title}
+    >
       <div className={s.card}>
         <div className={s.iconRing} aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -295,9 +504,10 @@ export default function SecurityShield() {
         >
           {lockReason === "clone_domain_detected" || lockReason === "iframe_embed_detected"
             ? "Về DealHoàn chính thức"
-            : "Tải lại trang"}
+            : "Tôi đã đóng DevTools — Tải lại trang"}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

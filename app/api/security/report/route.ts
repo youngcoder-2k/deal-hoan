@@ -83,14 +83,16 @@ export async function POST(request: NextRequest) {
         : baseSummary;
 
     const level =
-      eventType === "clone_domain_detected" || eventType === "iframe_embed_detected"
+      eventType === "clone_domain_detected" ||
+      eventType === "iframe_embed_detected" ||
+      eventType === "devtools_detected"
         ? "error"
         : "warn";
 
     await recordSecurityEvent({
       action: eventType,
       level,
-      blocked: eventType !== "devtools_shortcut" && eventType !== "devtools_detected",
+      blocked: true,
       summary,
       ip,
       country,
