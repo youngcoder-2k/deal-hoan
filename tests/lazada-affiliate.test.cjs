@@ -50,6 +50,9 @@ const lazada = loadTsModule("lib/deals/lazada-affiliate.ts", {
   "@/lib/deals/cashback": {
     recordCashbackOrder: async () => ({ success: true }),
   },
+  "@/lib/supabase/service": {
+    getSupabaseServiceClient: () => null,
+  },
 });
 
 test("Lazada URL detection, cleaning, and productId extraction", () => {
@@ -253,7 +256,10 @@ test("syncLazadaOrders splits cross-month ranges, maps conversion statuses, mult
                   subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
                   status: "Fulfilled",
                   validity: "Valid",
-                  conversionTime: "2026-10-28 08:30:00",
+                  paymentStatus: "Settlement Completed",
+                  paymentBillPeriod: "2026-10",
+                  paymentAdviceId: "PA202611001",
+                  conversionTime: "2026-10-28T08:30",
                 },
               ]
             : [
@@ -266,7 +272,10 @@ test("syncLazadaOrders splits cross-month ranges, maps conversion statuses, mult
                   subAffId: "dh1f162a518baa404eb16aca4e2d2c4b8d",
                   status: "Fulfilled",
                   validity: "Valid",
-                  conversionTime: "2026-11-20 10:15:00",
+                  paymentStatus: "Latest Bill",
+                  paymentBillPeriod: "-",
+                  paymentAdviceId: "-",
+                  conversionTime: "2026-11-20T22:04",
                 },
                 {
                   orderId: "9001001",
@@ -333,15 +342,95 @@ test("syncLazadaOrders splits cross-month ranges, maps conversion statuses, mult
 
   assert.equal(recorded[0].orderId, "9000999");
   assert.equal(recorded[0].status, "completed");
+  assert.equal(recorded[0].orderedAt, "2026-10-28T01:30:00.000Z");
 
+  // Newly placed Lazada order with status="Fulfilled" & paymentStatus="Latest Bill" MUST stay "pending"
   assert.equal(recorded[1].orderId, "9001001-L1");
   assert.equal(recorded[1].platform, "Lazada");
-  assert.equal(recorded[1].status, "completed");
+  assert.equal(recorded[1].status, "pending");
   assert.equal(recorded[1].commissionAmount, 35280);
+  // Vietnam local time "2026-11-20T22:04" (no TZ suffix) must parse as +07:00, not UTC!
+  assert.equal(recorded[1].orderedAt, "2026-11-20T15:04:00.000Z");
 
   assert.equal(recorded[2].orderId, "9001001-L2");
   assert.equal(recorded[2].status, "rejected");
 
   assert.equal(recorded[3].orderId, "9001002");
   assert.equal(recorded[3].status, "pending");
+});
+
+test("parseLazadaConversionStatus never approves newly placed Fulfilled/Latest Bill orders early and parses VN timestamps accurately", () => {
+  // Real live Lazada payload right after checkout (no deliveredTime, Latest Bill, paymentAdviceId="-")
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      orderId: "535326322943219",
+      status: "Fulfilled",
+      validity: "valid",
+      paymentStatus: "Latest Bill",
+      paymentBillPeriod: "-",
+      paymentAdviceId: "-",
+      conversionTime: "2026-12-17T22:04",
+      fulfilledTime: "2026-12-17T22:04",
+    }),
+    "pending"
+  );
+
+  // Fulfilled without paymentStatus still stays pending until settled/paid
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      status: "Fulfilled",
+      validity: "valid",
+    }),
+    "pending"
+  );
+
+  // Delivered & Settlement in Progress stays pending until Settlement Completed / Paid
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      status: "Fulfilled",
+      validity: "valid",
+      deliveredTime: "2026-12-20T10:00",
+      paymentStatus: "Settlement in Progress",
+      paymentBillPeriod: "2026-12",
+      paymentAdviceId: "-",
+    }),
+    "pending"
+  );
+
+  // Settled / Paid monthly bill -> completed
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      status: "Fulfilled",
+      validity: "valid",
+      paymentStatus: "Settlement Completed",
+      paymentBillPeriod: "2026-12",
+      paymentAdviceId: "PA2027011001",
+    }),
+    "completed"
+  );
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      status: "Fulfilled",
+      validity: "valid",
+      paymentStatus: "Paid",
+    }),
+    "completed"
+  );
+
+  // Delivered but later Rejected/invalid -> rejected
+  assert.equal(
+    lazada.parseLazadaConversionStatus({
+      orderId: "535108356932451",
+      status: "Rejected",
+      validity: "invalid",
+      deliveredTime: "2026-12-17T11:35",
+      paymentStatus: "Latest Bill",
+    }),
+    "rejected"
+  );
+
+  // Vietnam timestamp without offset ("2026-12-17T22:04") parses as +07:00 -> 15:04 UTC
+  assert.equal(lazada.parseLazadaTimestamp("2026-12-17T22:04"), "2026-12-17T15:04:00.000Z");
+  assert.equal(lazada.parseLazadaTimestamp("2026-12-17 22:04:00"), "2026-12-17T15:04:00.000Z");
+  assert.equal(lazada.parseLazadaTimestamp("2026-12-17T15:04:00Z"), "2026-12-17T15:04:00.000Z");
 });

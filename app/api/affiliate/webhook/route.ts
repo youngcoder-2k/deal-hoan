@@ -113,6 +113,8 @@ export async function GET(request: NextRequest) {
       ? (parseLazadaConversionStatus({
           status: searchParams.get("status") ?? searchParams.get("order_status") ?? "",
           validity: searchParams.get("validity") ?? searchParams.get("is_valid") ?? "",
+          paymentStatus: searchParams.get("payment_status") ?? searchParams.get("paymentStatus") ?? "",
+          paymentAdviceId: searchParams.get("payment_advice_id") ?? searchParams.get("paymentAdviceId") ?? "",
         }) ?? "pending")
       : rawStatus === "2" || rawStatus === "approved" || rawStatus === "completed"
         ? "completed"

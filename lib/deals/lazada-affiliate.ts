@@ -6,6 +6,8 @@ import {
   isLazadaUrl,
 } from "@/lib/deals/affiliate";
 import { recordCashbackOrder, type RecordCashbackOrderParams } from "@/lib/deals/cashback";
+import { isAdminSettledNote } from "@/lib/deals/shopee-payout";
+import { getSupabaseServiceClient } from "@/lib/supabase/service";
 
 export { isLazadaUrl, cleanLazadaUrl, extractLazadaProductId };
 
@@ -548,48 +550,114 @@ export function splitDateRangeByMonth(
   return slices;
 }
 
+function normalizeLazadaField(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+function hasRealLazadaId(value: unknown): boolean {
+  const raw = String(value ?? "").trim();
+  if (!raw) return false;
+  const lower = raw.toLowerCase();
+  return !["-", "null", "undefined", "none", "n/a", "na", "0"].includes(lower);
+}
+
 /**
- * Maps Lazada Conversion Report / Postback status & validity fields into DealHoàn order status.
- * - Invalid/cancelled/returned/refunded -> "rejected"
- * - Fulfilled/settled/approved/paid/completed (and valid) -> "completed"
- * - Pending/created/confirmed/shipped/delivered -> "pending"
+ * Maps Lazada Conversion Report / Postback status, validity, and payment settlement fields into DealHoàn order status.
+ *
+ * IMPORTANT: In Lazada Open Platform `/marketing/conversion/report`, `status: "Fulfilled"` is set
+ * immediately upon order placement (`fulfilledTime === conversionTime`) BEFORE delivery (`deliveredTime`)
+ * and BEFORE monthly commission settlement (`paymentStatus: "Latest Bill"`, `paymentAdviceId: "-"`).
+ * Such orders can still be cancelled, returned, or marked `Rejected`/`invalid` later.
+ *
+ * - Invalid/cancelled/returned/refunded/rejected -> "rejected"
+ * - Actually settled/paid (`paymentStatus` in paid/settled/settlement_completed/approved/completed,
+ *   or real `paymentAdviceId` without pending `paymentStatus`, or explicit postback settled/paid/approved/completed/2) -> "completed"
+ * - Everything else (including newly placed or delivered `Fulfilled` orders still on `Latest Bill`) -> "pending"
  */
 export function parseLazadaConversionStatus(record: Record<string, unknown>): "pending" | "completed" | "rejected" | null {
-  const validity = String(record.validity ?? record.isValid ?? "").trim().toLowerCase();
-  const status = String(
+  const validity = normalizeLazadaField(record.validity ?? record.isValid ?? "");
+  const status = normalizeLazadaField(
     record.status ?? record.orderStatus ?? record.fulfillmentStatus ?? record.conversionStatus ?? ""
-  )
-    .trim()
-    .toLowerCase();
+  );
+  const paymentStatus = normalizeLazadaField(
+    record.paymentStatus ?? record.payment_status ?? record.settlementStatus ?? record.settlement_status ?? ""
+  );
+  const paymentAdviceId = record.paymentAdviceId ?? record.payment_advice_id;
 
-  if (
-    validity === "invalid" ||
-    validity === "false" ||
-    validity === "0" ||
-    validity === "rejected" ||
-    validity === "cancelled" ||
-    validity === "canceled" ||
-    validity === "returned" ||
-    validity === "refunded"
-  ) {
+  const rejectedSet = new Set([
+    "invalid",
+    "false",
+    "0",
+    "rejected",
+    "cancelled",
+    "canceled",
+    "returned",
+    "refunded",
+    "failed",
+    "ineligible",
+  ]);
+
+  if (rejectedSet.has(validity) || rejectedSet.has(status) || status === "3" || rejectedSet.has(paymentStatus)) {
     return "rejected";
   }
 
-  if (
-    ["cancelled", "canceled", "returned", "refunded", "invalid", "rejected", "failed", "3"].includes(status)
-  ) {
-    return "rejected";
+  const paidSet = new Set([
+    "paid",
+    "settled",
+    "settlement_completed",
+    "approved",
+    "completed",
+    "payout_completed",
+  ]);
+  const pendingPaymentSet = new Set([
+    "latest_bill",
+    "pending",
+    "unpaid",
+    "processing",
+    "settlement_in_progress",
+    "awaiting_settlement",
+    "to_settle",
+    "in_progress",
+    "open",
+    "not_paid",
+    "unsettled",
+  ]);
+
+  if (paymentStatus) {
+    if (paidSet.has(paymentStatus)) {
+      return "completed";
+    }
+    if (pendingPaymentSet.has(paymentStatus)) {
+      return "pending";
+    }
   }
 
-  if (
-    ["fulfilled", "settled", "paid", "approved", "completed", "2"].includes(status)
-  ) {
+  if (hasRealLazadaId(paymentAdviceId)) {
+    return "completed";
+  }
+
+  if (["settled", "paid", "approved", "completed", "2"].includes(status)) {
     return "completed";
   }
 
   if (
     status === "" ||
-    ["pending", "created", "confirmed", "shipped", "delivered", "processing", "unpaid", "valid", "0", "1"].includes(status)
+    [
+      "fulfilled",
+      "pending",
+      "created",
+      "confirmed",
+      "shipped",
+      "delivered",
+      "processing",
+      "unpaid",
+      "valid",
+      "0",
+      "1",
+    ].includes(status)
   ) {
     return "pending";
   }
@@ -636,7 +704,7 @@ function parseLazadaMoney(value: unknown): number {
   return 0;
 }
 
-function parseLazadaTimestamp(value: unknown): string | undefined {
+export function parseLazadaTimestamp(value: unknown): string | undefined {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
     const ms = value < 1e12 ? value * 1000 : value;
     return new Date(ms).toISOString();
@@ -647,12 +715,39 @@ function parseLazadaTimestamp(value: unknown): string | undefined {
       const n = Number(raw);
       return new Date(n < 1e12 ? n * 1000 : n).toISOString();
     }
-    const d = new Date(raw.includes("T") ? raw : raw.replace(" ", "T") + "+07:00");
+    // Lazada VN API returns local Vietnam timestamps without offset, e.g. "2026-12-17T22:04" or "2026-12-17 22:04:00"
+    const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+    const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+    const isoCandidate = hasTimezone ? normalized : `${normalized}+07:00`;
+    const d = new Date(isoCandidate);
     if (!Number.isNaN(d.getTime())) {
       return d.toISOString();
     }
   }
   return undefined;
+}
+
+function buildLazadaOrderNote(
+  record: Record<string, unknown>,
+  status: "pending" | "completed" | "rejected"
+): string {
+  const billPeriod = hasRealLazadaId(record.paymentBillPeriod)
+    ? String(record.paymentBillPeriod).trim()
+    : "";
+  const deliveredTime = typeof record.deliveredTime === "string" ? record.deliveredTime.trim() : "";
+
+  if (status === "rejected") {
+    return "Đồng bộ Lazada Affiliate (Đơn bị hủy / trả hàng hoặc không hợp lệ)";
+  }
+  if (status === "completed") {
+    return billPeriod
+      ? `Đồng bộ Lazada Affiliate (Đã đối soát thanh toán · Kỳ ${billPeriod})`
+      : "Đồng bộ Lazada Affiliate (Đã đối soát thanh toán)";
+  }
+  if (deliveredTime) {
+    return "Đồng bộ Lazada Affiliate (Đã giao hàng · Chờ Lazada đối soát kỳ thanh toán)";
+  }
+  return "Đồng bộ Lazada Affiliate (Đơn mới / đang giao · Chờ Lazada giao hàng & đối soát)";
 }
 
 /**
@@ -694,6 +789,29 @@ export async function syncLazadaOrders(options: {
   const syncedOrderIds = new Set<string>();
   const counts = () => ({ processed, scanned, unmatched, failed, dateStart, dateEnd });
   const monthSlices = splitDateRangeByMonth(dateStart, dateEnd);
+
+  // Giữ nguyên các đơn Lazada đã được Admin duyệt giải ngân thủ công (trừ khi Lazada báo hủy/rejected)
+  const adminSettledOrderNotes = new Map<string, string>();
+  if (!options.record) {
+    try {
+      const db = getSupabaseServiceClient();
+      if (db) {
+        const { data: existingCompleted } = await db
+          .from("cashback_orders")
+          .select("order_id, note")
+          .eq("platform", "Lazada")
+          .eq("status", "completed")
+          .limit(500);
+        if (Array.isArray(existingCompleted)) {
+          for (const row of existingCompleted) {
+            if (row?.order_id && isAdminSettledNote(row.note)) {
+              adminSettledOrderNotes.set(String(row.order_id), String(row.note || ""));
+            }
+          }
+        }
+      }
+    } catch {}
+  }
 
   for (const slice of monthSlices) {
     const sliceSeenIds = new Set<string>();
@@ -804,6 +922,13 @@ export async function syncLazadaOrders(options: {
           item.conversionTime ?? item.clickTime ?? item.orderTime ?? item.createdTime
         );
 
+        const existingAdminNote = adminSettledOrderNotes.get(orderId);
+        const keepAdminSettled = Boolean(existingAdminNote && status !== "rejected");
+        const effectiveStatus = keepAdminSettled ? "completed" : status;
+        const effectiveNote = keepAdminSettled
+          ? existingAdminNote || "Admin duyệt giải ngân Lazada"
+          : buildLazadaOrderNote(item, status);
+
         const params: RecordCashbackOrderParams = {
           orderId,
           subId,
@@ -811,9 +936,9 @@ export async function syncLazadaOrders(options: {
           productName,
           orderValue,
           commissionAmount,
-          status,
+          status: effectiveStatus,
           orderedAt,
-          note: "Đồng bộ từ báo cáo chuyển đổi Lazada Affiliate chính chủ",
+          note: effectiveNote,
           actorType: "cron",
           actorId: "syncLazadaOrders",
         };
