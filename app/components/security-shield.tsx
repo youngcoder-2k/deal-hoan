@@ -8,11 +8,12 @@ type LockReason =
   | null
   | "clone_domain_detected"
   | "iframe_embed_detected"
-  | "devtools_detected"
   | "automation_detected";
 
 const CANONICAL_ORIGIN = "https://dealhoan.com";
 const REPORT_ENDPOINT = "/api/security/report";
+// Canary endpoint reference (UI thật không bao giờ gọi — chỉ dùng làm mồi phát hiện công cụ quét bundle như REA)
+const DECOY_CONFIG_ENDPOINT = "/api/internal/affiliate-config";
 const ALLOWED_ENCODED_HOSTS = [
   "ZGVhbGhvYW4uY29t", // dealhoan.com
   "d3d3LmRlYWxob2FuLmNvbQ==", // www.dealhoan.com
@@ -32,13 +33,6 @@ function isAuthorizedHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
   if (h.endsWith(".dealhoan.com") || h.endsWith(".vercel.app")) return true;
   return ALLOWED_ENCODED_HOSTS.some((enc) => decodeBase64(enc) === h);
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA") return true;
-  return target.isContentEditable;
 }
 
 function sendSecurityBeacon(
@@ -125,7 +119,7 @@ export default function SecurityShield() {
       sendSecurityBeacon(eventType, extra, crossOriginFallback);
     };
 
-    // 1. Domain Lock — phát hiện bản clone chạy trên domain lạ hoặc file://
+    // 1. Khóa cứng bản clone chạy trên domain lạ hoặc mở từ file://
     if (!isAuthorizedHost(hostname) || window.location.protocol === "file:") {
       reportOnce(
         "clone_domain_detected",
@@ -145,7 +139,7 @@ export default function SecurityShield() {
       return () => window.clearTimeout(redirectTimer);
     }
 
-    // 2. Anti-Iframe Clickjacking / Clone Embedding
+    // 2. Khóa cứng nếu bị domain lạ nhúng vào iframe
     let inForeignFrame = false;
     try {
       inForeignFrame = window.self !== window.top;
@@ -164,37 +158,40 @@ export default function SecurityShield() {
       return;
     }
 
-    // Bỏ qua các cơ chế khóa DevTools ở localhost dev (trừ khi bật ?testShield=1 để kiểm thử)
+    // Bỏ qua ở localhost dev (trừ khi bật ?testShield=1 để kiểm thử)
     if (isLocalHost && !forceTestShield) {
       return;
     }
 
-    // 3. Automation / CDP Headless detection (Playwright, Puppeteer, Selenium, REA)
+    // Giữ tham chiếu mồi tĩnh để tool quét bundle (như REA) nhìn thấy, tuyệt đối không tự gọi
+    void DECOY_CONFIG_ENDPOINT;
+
+    // 3. Khóa cứng trình duyệt tự động / bot cào (Playwright, Puppeteer, Selenium, CDP)
     const automationSignal = detectAutomationSignals();
     if (automationSignal) {
       reportOnce("automation_detected", { signal: automationSignal });
       queueMicrotask(() => setLockReason("automation_detected"));
     }
 
-    // 4. Chặn chuột phải (trừ ô input/textarea để khách vẫn dán được link sản phẩm!) & phím tắt DevTools / View Source / Save Page
-    const onContextMenu = (e: MouseEvent) => {
-      if (isEditableElement(e.target)) return;
-      e.preventDefault();
-    };
-
+    // 4. Chặn lưu trọn trang (Ctrl/Cmd+S) & ghi nhận âm thầm phím tắt DevTools/View Source (không khóa màn hình khách thật)
     const onKeyDown = (e: KeyboardEvent) => {
       const key = (e.key || "").toLowerCase();
       const ctrlOrMeta = e.ctrlKey || e.metaKey;
 
-      const isDevtoolsKey =
+      if (ctrlOrMeta && key === "s") {
+        e.preventDefault();
+        e.stopPropagation();
+        reportOnce("devtools_shortcut", { signal: "save_page_blocked" });
+        return;
+      }
+
+      const isInspectKey =
         key === "f12" ||
         (ctrlOrMeta && e.shiftKey && (key === "i" || key === "j" || key === "c" || key === "k")) ||
         (e.metaKey && e.altKey && (key === "i" || key === "j" || key === "c" || key === "u")) ||
-        (ctrlOrMeta && (key === "u" || key === "s"));
+        (ctrlOrMeta && key === "u");
 
-      if (isDevtoolsKey) {
-        e.preventDefault();
-        e.stopPropagation();
+      if (isInspectKey) {
         reportOnce("devtools_shortcut", {
           signal: `${ctrlOrMeta ? "mod+" : ""}${e.shiftKey ? "shift+" : ""}${e.altKey ? "alt+" : ""}${key}`,
         });
@@ -207,13 +204,11 @@ export default function SecurityShield() {
       }
     };
 
-    window.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("dragstart", onDragStart, true);
 
-    // 5. Lưu lại bản gốc console.debug/clear để dò CDP Console & hạn chế lộ log trên production
+    // 5. Theo dõi âm thầm khi có người mở Console inspect (không dùng vòng lặp debugger, không khóa màn hình gây phiền khách)
     const rawDebug = console.debug.bind(console);
-    const rawClear = console.clear.bind(console);
     const origLog = console.log;
     const origInfo = console.info;
     const origTable = console.table;
@@ -227,12 +222,7 @@ export default function SecurityShield() {
       console.dir = noop;
     }
 
-    // 6. Phát hiện mở DevTools / gắn CDP Debugger (debugger timing trap + console getter probe)
-    let cleanTicks = 0;
-    const runProbe = () => {
-      let detectedSignal: string | null = null;
-
-      // Probe A: Console object getter — chỉ chạy khi DevTools Console / CDP Runtime đang mở & inspect
+    const runSilentConsoleProbe = () => {
       try {
         let getterHit = false;
         const decoy = new Image();
@@ -244,42 +234,15 @@ export default function SecurityShield() {
         });
         rawDebug("%c", decoy);
         if (getterHit) {
-          detectedSignal = "console_inspector_probe";
+          reportOnce("devtools_detected", { signal: "console_inspector_probe" });
         }
       } catch {}
-
-      // Probe B: Debugger timing trap — chống gắn DevTools Debugger / CDP (morluto/rea)
-      if (!detectedSignal) {
-        try {
-          const start = performance.now();
-          (function () {}).constructor("debugger")();
-          const elapsed = performance.now() - start;
-          if (elapsed > 110) {
-            detectedSignal = `debugger_trap_${Math.round(elapsed)}ms`;
-          }
-        } catch {}
-      }
-
-      if (detectedSignal) {
-        cleanTicks = 0;
-        try {
-          rawClear();
-        } catch {}
-        reportOnce("devtools_detected", { signal: detectedSignal });
-        setLockReason("devtools_detected");
-      } else {
-        cleanTicks += 1;
-        if (cleanTicks >= 2) {
-          setLockReason((prev) => (prev === "devtools_detected" ? null : prev));
-        }
-      }
     };
 
-    const intervalId = window.setInterval(runProbe, 1400);
+    const intervalId = window.setInterval(runSilentConsoleProbe, 3000);
 
     return () => {
       window.clearInterval(intervalId);
-      window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("dragstart", onDragStart, true);
       if (!isLocalHost) {
@@ -298,16 +261,14 @@ export default function SecurityShield() {
       ? "Phát hiện trang web giả mạo / sao chép"
       : lockReason === "iframe_embed_detected"
         ? "Không cho phép nhúng DealHoàn"
-        : lockReason === "automation_detected"
-          ? "Phát hiện công cụ tự động / cào dữ liệu"
-          : "Phát hiện mở công cụ kiểm tra (DevTools)";
+        : "Phát hiện công cụ tự động / cào dữ liệu";
 
   const desc =
     lockReason === "clone_domain_detected"
       ? "Bạn đang truy cập bản sao không chính thức. Đang chuyển hướng về trang chính thức dealhoan.com…"
       : lockReason === "iframe_embed_detected"
         ? "Vì lý do bảo mật tài khoản và hoàn tiền, DealHoàn chỉ hoạt động trực tiếp tại dealhoan.com."
-        : "Hệ thống bảo vệ DealHoàn đã tạm khóa hiển thị để ngăn sao chép mã nguồn và cào dữ liệu. Vui lòng đóng DevTools hoặc dùng trình duyệt thông thường rồi tải lại trang.";
+        : "Hệ thống bảo vệ DealHoàn đã tạm khóa hiển thị do phát hiện trình duyệt tự động. Vui lòng truy cập bằng trình duyệt thông thường.";
 
   return (
     <div className={s.overlay} role="alertdialog" aria-modal="true" aria-label={title}>
@@ -334,7 +295,7 @@ export default function SecurityShield() {
         >
           {lockReason === "clone_domain_detected" || lockReason === "iframe_embed_detected"
             ? "Về DealHoàn chính thức"
-            : "Tôi đã đóng — Tải lại trang"}
+            : "Tải lại trang"}
         </button>
       </div>
     </div>

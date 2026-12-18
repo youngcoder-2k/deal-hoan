@@ -92,12 +92,28 @@ test("blocks scrapers, headless drivers, REA CLI, curl, and empty UA while allow
   }
 });
 
-test("blocks source-map and recon probe paths with 404", () => {
+test("blocks source-map and recon probe paths with 404 and triggers tripwire traps with 403", () => {
   for (const p of ["/_next/static/chunks/main.js.map", "/.env", "/.git/config", "/wp-login.php"]) {
     const res = guard.evaluateRequestSecurity(makeCtx({ pathname: p }));
     assert.equal(res.blocked, true, `Expected probe "${p}" to be blocked`);
     assert.equal(res.status, 404);
     assert.equal(res.action, "recon_probe_blocked");
+  }
+
+  for (const trap of [
+    "/api/internal/affiliate-config",
+    "/api/internal/export-commissions",
+    "/api/private/secret",
+    "/api/v1/commissions",
+  ]) {
+    const res = guard.evaluateRequestSecurity(
+      makeCtx({ pathname: trap, origin: "https://probe-bot.xyz" })
+    );
+    assert.equal(res.blocked, true, `Expected tripwire "${trap}" to be blocked`);
+    assert.equal(res.status, 403);
+    assert.equal(res.action, "tripwire_triggered");
+    assert.equal(res.level, "error");
+    assert.equal(res.foreignHost, "probe-bot.xyz");
   }
 });
 

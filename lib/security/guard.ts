@@ -12,6 +12,7 @@ export type SecurityEventAction =
   | "scraper_blocked"
   | "rate_limit_exceeded"
   | "recon_probe_blocked"
+  | "tripwire_triggered"
   | "clone_domain_detected"
   | "iframe_embed_detected"
   | "devtools_detected"
@@ -96,6 +97,10 @@ const TRUSTED_REFERER_HOST_SUFFIXES = [
 const RECON_PROBE_RE =
   /(\.map$|^\/\.env|^\/\.git|^\/\.svn|^\/\.hg|^\/\.DS_Store|^\/wp-admin|^\/wp-login|^\/wp-content|^\/wp-includes|^\/xmlrpc\.php|^\/phpinfo|^\/phpmyadmin|^\/adminer|^\/server-status|^\/actuator|^\/graphql$|^\/swagger|^\/api-docs|^\/config\.json$|^\/package\.json$|^\/next\.config)/i;
 
+/** Decoy tripwire endpoints that real DealHoàn UI never calls; any hit indicates RE/probing. */
+const TRIPWIRE_PATH_RE =
+  /^\/api\/(internal\/|private\/|v1\/(export|commissions|affiliate-config)|debug\/)/i;
+
 /** API paths exempt from strict browser origin checks (server-to-server webhooks, cron, security beacon). */
 const SERVER_TO_SERVER_API_PREFIXES = [
   "/api/cron/",
@@ -135,6 +140,10 @@ export function isTrustedPageReferer(hostname: string | null | undefined, reques
 
 export function isReconProbePath(pathname: string): boolean {
   return RECON_PROBE_RE.test(pathname);
+}
+
+export function isTripwirePath(pathname: string): boolean {
+  return TRIPWIRE_PATH_RE.test(pathname);
 }
 
 export function isServerToServerApi(pathname: string): boolean {
@@ -242,6 +251,18 @@ export function resetRateLimitStoreForTest() {
  */
 export function evaluateRequestSecurity(ctx: RequestSecurityContext): SecurityDecision {
   const { pathname, host, origin, referer, userAgent, secFetchSite, secChUa, ip } = ctx;
+
+  // 0. Tripwire decoy endpoints — real UI never calls these; high-confidence RE/probing alert
+  if (isTripwirePath(pathname)) {
+    return {
+      blocked: true,
+      status: 403,
+      action: "tripwire_triggered",
+      reason: `Kích hoạt bẫy Tripwire (${pathname}) — nghi ngờ dò API / reverse engineer`,
+      level: "error",
+      foreignHost: normalizeHostname(origin) || normalizeHostname(referer),
+    };
+  }
 
   // 1. Source-map & sensitive recon probes (always 404 + log)
   if (isReconProbePath(pathname)) {

@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     await recordSecurityEvent({
       action: eventType,
       level,
-      blocked: eventType !== "devtools_shortcut",
+      blocked: eventType !== "devtools_shortcut" && eventType !== "devtools_detected",
       summary,
       ip,
       country,

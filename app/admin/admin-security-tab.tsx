@@ -69,6 +69,7 @@ const ACTION_META: Record<string, { label: string; tone: "red" | "amber" | "blue
   foreign_referer_visit: { label: "Nguồn domain lạ", tone: "blue" },
   scraper_blocked: { label: "Bot / Cào dữ liệu", tone: "amber" },
   recon_probe_blocked: { label: "Dò source-map / lỗi", tone: "amber" },
+  tripwire_triggered: { label: "Bẫy Tripwire!", tone: "red" },
   automation_detected: { label: "Trình duyệt tự động", tone: "red" },
   rate_limit_exceeded: { label: "Vượt giới hạn tốc độ", tone: "amber" },
   devtools_detected: { label: "Mở DevTools / CDP", tone: "red" },
@@ -339,7 +340,7 @@ export function AdminSecurityTab({
             {[
               { id: "all", label: "Tất cả" },
               { id: "foreign", label: "Domain lạ / Clone" },
-              { id: "scraper", label: "Bot cào & Dò lỗi" },
+              { id: "scraper", label: "Bot cào & Bẫy" },
               { id: "devtools", label: "DevTools / CDP" },
               { id: "rate_limit", label: "Rate limit" },
             ].map((pill) => (

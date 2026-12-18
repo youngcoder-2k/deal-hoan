@@ -14,6 +14,7 @@ const FOREIGN_ACTIONS = new Set([
 const SCRAPER_ACTIONS = new Set([
   "scraper_blocked",
   "recon_probe_blocked",
+  "tripwire_triggered",
   "automation_detected",
 ]);
 
