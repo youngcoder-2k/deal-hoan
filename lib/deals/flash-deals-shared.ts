@@ -24,6 +24,7 @@ export type FlashDealItem = {
   title: string;
   imageUrl: string;
   productUrl: string;
+  goUrl?: string;
   shopName: string | null;
   price: number;
   originalPrice: number;

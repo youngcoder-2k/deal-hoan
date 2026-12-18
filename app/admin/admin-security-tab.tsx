@@ -74,6 +74,9 @@ const ACTION_META: Record<string, { label: string; tone: "red" | "amber" | "blue
   rate_limit_exceeded: { label: "Vượt giới hạn tốc độ", tone: "amber" },
   devtools_detected: { label: "Mở DevTools / CDP", tone: "red" },
   devtools_shortcut: { label: "Bấm phím DevTools", tone: "amber" },
+  invalid_go_token: { label: "Token /go giả mạo", tone: "red" },
+  shared_bank_account_detected: { label: "Trùng STK nhiều TK", tone: "red" },
+  withdraw_limit_exceeded: { label: "Bất thường rút tiền", tone: "amber" },
 };
 
 function formatVnTime(iso: string): string {

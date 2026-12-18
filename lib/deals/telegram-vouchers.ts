@@ -13,6 +13,7 @@ export type LiveVoucherCategory = "back" | "voucher" | "deal";
 export type LiveVoucherLink = {
   label: string;
   cleanShopeeUrl: string;
+  goUrl?: string;
   isProduct: boolean;
 };
 

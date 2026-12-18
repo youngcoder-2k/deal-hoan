@@ -16,6 +16,13 @@ const SCRAPER_ACTIONS = new Set([
   "recon_probe_blocked",
   "tripwire_triggered",
   "automation_detected",
+  "invalid_go_token",
+  "shared_bank_account_detected",
+]);
+
+const RATE_LIMIT_ACTIONS = new Set([
+  "rate_limit_exceeded",
+  "withdraw_limit_exceeded",
 ]);
 
 const DEVTOOLS_ACTIONS = new Set([
@@ -131,7 +138,7 @@ export async function GET(request: NextRequest) {
       if (FOREIGN_ACTIONS.has(row.action) || foreignHost) foreignDomainEvents += 1;
       if (SCRAPER_ACTIONS.has(row.action)) scraperEvents += 1;
       if (DEVTOOLS_ACTIONS.has(row.action)) devtoolsEvents += 1;
-      if (row.action === "rate_limit_exceeded") rateLimitEvents += 1;
+      if (RATE_LIMIT_ACTIONS.has(row.action)) rateLimitEvents += 1;
 
       if (foreignHost) {
         const cur = foreignDomainMap.get(foreignHost);
@@ -198,7 +205,7 @@ export async function GET(request: NextRequest) {
     } else if (type === "devtools") {
       filtered = filtered.filter((e) => DEVTOOLS_ACTIONS.has(e.action));
     } else if (type === "rate_limit") {
-      filtered = filtered.filter((e) => e.action === "rate_limit_exceeded");
+      filtered = filtered.filter((e) => RATE_LIMIT_ACTIONS.has(e.action));
     }
 
     if (q) {

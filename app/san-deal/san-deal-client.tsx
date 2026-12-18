@@ -31,10 +31,7 @@ import {
   type FlashDealsQueryResult,
 } from "@/lib/deals/flash-deals-shared";
 import {
-  buildShopeeAffiliateUrl,
-  DEFAULT_SHOPEE_AFFILIATE_ID,
   extractUrlFromText,
-  formatSubIdForUser,
   isLazadaUrl,
   isShopeeFoodUrl,
   isShopeeUrl,
@@ -447,16 +444,13 @@ export default function SanDealClient({
     setDebouncedQuery(searchInput.trim());
   };
 
-  const buildTrackedUrl = useCallback(
-    (deal: FlashDealItem) => {
-      const subId = userId ? formatSubIdForUser(userId) : "dealhoan";
-      return buildShopeeAffiliateUrl(deal.productUrl, {
-        affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
-        subId,
-      });
-    },
-    [userId]
-  );
+  const buildTrackedUrl = useCallback((deal: FlashDealItem) => {
+    if (deal.goUrl) return deal.goUrl;
+    if (deal.shopId && deal.itemId) {
+      return `/go?s=${encodeURIComponent(`${deal.shopId}.${deal.itemId}`)}`;
+    }
+    return `/go?url=${encodeURIComponent(deal.productUrl)}`;
+  }, []);
 
   const openAffiliateDestination = (url: string) => {
     const isMobile =
@@ -482,7 +476,19 @@ export default function SanDealClient({
       setAuthModalDeal({ deal, intent: "copy" });
       return;
     }
-    const tracked = buildTrackedUrl(deal);
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://dealhoan.com";
+    let tracked = `${origin}${buildTrackedUrl(deal)}`;
+    try {
+      const res = await fetch("/api/affiliate/convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: deal.productUrl, title: deal.title }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.shortUrl) tracked = data.shortUrl;
+      }
+    } catch {}
     const ok = await copyTextWithFallback(tracked);
     if (ok) {
       setCopiedId(deal.id);

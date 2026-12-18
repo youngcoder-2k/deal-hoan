@@ -6,6 +6,7 @@ import {
   isShopeeFoodUrl,
   unshortenShopeeFoodUrl,
   extractShopeeFoodRestaurantId,
+  formatSubIdForUser,
   parseUserIdFromSubId,
   DEFAULT_SHOPEE_AFFILIATE_ID,
   cleanShopeeUrl,
@@ -22,6 +23,10 @@ import { lookupAddLiveTagShopeeFoodStore } from "@/lib/deals/providers/addliveta
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { parseClientEnvironment } from "@/lib/deals/click-tracking";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { verifyGoToken } from "@/lib/security/go-token";
+import { extractClientIp } from "@/lib/security/guard";
+import { recordSecurityEvent } from "@/lib/security/telemetry";
 
 export const dynamic = "force-dynamic";
 
@@ -153,20 +158,65 @@ function renderZaloRedirectHtml(targetUrl: string, platformLabel = "Shopee"): st
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  const signedToken = searchParams.get("t");
   const s = searchParams.get("s");
-  const subId = searchParams.get("sub") || searchParams.get("sub_id") || "dealhoan";
+  let subId = searchParams.get("sub") || searchParams.get("sub_id") || "dealhoan";
   let targetUrl = searchParams.get("url") || searchParams.get("p");
+  let tokenProductName: string | undefined;
   const userAgent = (request.headers.get("user-agent") || "").toLowerCase();
   const isZalo = /zalo/i.test(userAgent);
 
-  // Support short Shopee format: ?s=shopId.itemId or ?s=itemId
-  if (s) {
+  // Ưu tiên token ký HMAC ngắn hạn phía server (/go?t=...)
+  if (signedToken) {
+    const payload = verifyGoToken(signedToken);
+    if (!payload) {
+      const ip = extractClientIp(request.headers);
+      try {
+        after(async () => {
+          await recordSecurityEvent({
+            action: "invalid_go_token",
+            level: "warn",
+            blocked: true,
+            summary: "Token chuyển tiếp /go không hợp lệ hoặc đã hết hạn",
+            ip,
+            country: request.headers.get("x-vercel-ip-country"),
+            city: request.headers.get("x-vercel-ip-city"),
+            path: "/go",
+            method: "GET",
+            userAgent: request.headers.get("user-agent") || "",
+            referer: request.headers.get("referer"),
+            source: "proxy",
+          });
+        });
+      } catch {}
+      return NextResponse.redirect(new URL("/", request.url));
+    }
+    targetUrl = payload.u;
+    tokenProductName = payload.n;
+    if (payload.sub) {
+      subId = payload.sub;
+    }
+  } else if (s) {
+    // Support legacy short Shopee format: ?s=shopId.itemId or ?s=itemId
     if (s.includes(".")) {
       const [shopId, itemId] = s.split(".");
       targetUrl = `https://shopee.vn/product/${shopId}/${itemId}`;
     } else {
       targetUrl = `https://shopee.vn/product/0/${s}`;
     }
+  }
+
+  // Nếu link không gắn sẵn user sub_id (ví dụ link deal/mã chung), tự đọc user từ session HttpOnly cookie phía server
+  if (!parseUserIdFromSubId(subId)) {
+    try {
+      const supabase = await createSupabaseServerClient();
+      if (supabase) {
+        const { data } = await supabase.auth.getUser();
+        if (data.user?.id) {
+          subId = formatSubIdForUser(data.user.id);
+        }
+      }
+    } catch {}
   }
 
   if (!targetUrl) {
@@ -236,6 +286,7 @@ export async function GET(request: NextRequest) {
       subId,
       rawUrl: targetUrl,
       trackedLink: affiliateUrl,
+      productName: tokenProductName,
       userAgent: request.headers.get("user-agent") || "",
     });
     if (isZalo) {
@@ -266,6 +317,7 @@ export async function GET(request: NextRequest) {
       subId,
       rawUrl: targetUrl,
       trackedLink: redirectUrl,
+      productName: tokenProductName,
       userAgent: request.headers.get("user-agent") || "",
     });
     if (isZalo) {
@@ -277,13 +329,6 @@ export async function GET(request: NextRequest) {
         },
       });
     }
-    scheduleGoAudit({
-      platform: "TikTok Shop",
-      subId,
-      rawUrl: targetUrl,
-      trackedLink: redirectUrl,
-      userAgent: request.headers.get("user-agent") || "",
-    });
     return NextResponse.redirect(redirectUrl, {
       status: 307,
       headers: {

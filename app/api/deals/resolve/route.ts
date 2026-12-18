@@ -2,7 +2,6 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
 import { after, NextRequest, NextResponse } from "next/server";
 import {
-  buildShopeeAffiliateUrl,
   buildShopeeFoodAffiliateUrl,
   cleanShopeeUrl,
   isShopeeUrl,
@@ -15,12 +14,18 @@ import {
   isTikTokUrl,
   cleanTikTokUrl,
   generateAccessTradeTikTokLink,
-  buildCustomShortUrl,
   extractUrlFromText,
   extractShopeeFoodRestaurantId,
   formatSubIdForUser,
   DEFAULT_SHOPEE_AFFILIATE_ID,
 } from "@/lib/deals/affiliate";
+import { buildSignedGoUrl } from "@/lib/security/go-token";
+import {
+  extractResolveCacheKey,
+  getCachedResolvedProduct,
+  setCachedResolvedProduct,
+  type CachedResolvedProductCore,
+} from "@/lib/deals/resolve-cache";
 import { resolveLazadaProduct } from "@/lib/deals/lazada-affiliate";
 import {
   resolveRioHubTikTokProduct,
@@ -40,6 +45,17 @@ import { getUserReferralSharePercent } from "@/lib/referral/service";
 import { parseClientEnvironment } from "@/lib/deals/click-tracking";
 
 export const dynamic = "force-dynamic";
+
+function resolveSiteBase(request: NextRequest): string {
+  const requestHost =
+    request.headers?.get("x-forwarded-host") || request.headers?.get("host");
+  const proto =
+    request.headers?.get("x-forwarded-proto") ||
+    (requestHost?.includes("localhost") ? "http" : "https");
+  return requestHost
+    ? `${proto}://${requestHost}`
+    : request.nextUrl?.origin || process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com";
+}
 
 function scheduleAudit(input: AuditLogInput): void {
   try {
@@ -154,13 +170,183 @@ export async function POST(request: NextRequest) {
     const session = auth ? await auth.auth.getUser() : null;
     const currentUserId = session?.data.user?.id || null;
     const subId = formatSubIdForUser(currentUserId || undefined);
-    const clientEnv = parseClientEnvironment(request.headers.get("user-agent"));
+    const clientEnv = parseClientEnvironment(request.headers?.get?.("user-agent") || null);
     const refSharePctPromise = currentUserId
       ? getUserReferralSharePercent(currentUserId).catch(() => 0)
       : Promise.resolve(0);
 
     if (!rawUrl) {
       return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
+    }
+
+    const siteBase = resolveSiteBase(request);
+    const rawCacheKey = extractResolveCacheKey(rawUrl);
+
+    // Normalized product-ID lookup cache (20m TTL): protects Shopee/Lazada/TikTok upstream quotas from scrapers
+    // while computing live booster, referral share, voucher matching, and per-user HMAC /go link fresh.
+    const cachedCore = getCachedResolvedProduct([rawCacheKey]);
+    if (cachedCore) {
+      const [boosterSettings, refSharePct] = await Promise.all([
+        getBoosterSettings(),
+        refSharePctPromise,
+      ]);
+
+      let finalCashback = 0;
+      let cashbackRate = 0;
+      if (cachedCore.isShopeeFood) {
+        const userShare = Math.max(
+          0.5,
+          Math.min(0.98, (boosterSettings.userCashbackPercent ?? 88.0) / 100)
+        );
+        cashbackRate = Number((9.0 * 0.89 * userShare).toFixed(1));
+        finalCashback =
+          cachedCore.price > 0 ? Math.round(cachedCore.price * (cashbackRate / 100)) : 0;
+      } else if (cachedCore.platform === "Lazada" || cachedCore.platform === "TikTok Shop") {
+        if ((cachedCore.rawCommission ?? 0) > 0 || (cachedCore.rawCashbackRate ?? 0) > 0) {
+          const boosted = boostCashbackRate(
+            cachedCore.rawCashbackRate ?? 0,
+            cachedCore.price,
+            (cachedCore.rawCommission ?? 0) > 0 ? cachedCore.rawCommission : undefined,
+            boosterSettings
+          );
+          finalCashback = boosted.cashbackAmount;
+          cashbackRate = boosted.finalRate;
+        }
+      } else if (
+        cachedCore.hasRealCommission &&
+        (cachedCore.rawCashbackRate ?? 0) === 0 &&
+        (cachedCore.rawCommission ?? 0) === 0
+      ) {
+        finalCashback = 0;
+        cashbackRate = 0;
+      } else if ((cachedCore.rawCommission ?? 0) > 0 && cachedCore.price > 0) {
+        const rawRate = Number(
+          (((cachedCore.rawCommission as number) / cachedCore.price) * 100).toFixed(2)
+        );
+        const boosted = boostCashbackRate(
+          rawRate,
+          cachedCore.price,
+          cachedCore.rawCommission,
+          boosterSettings,
+          cachedCore.cap
+        );
+        finalCashback = boosted.cashbackAmount;
+        cashbackRate = boosted.finalRate;
+      } else if ((cachedCore.rawCashbackRate ?? 0) > 0) {
+        const boosted = boostCashbackRate(
+          cachedCore.rawCashbackRate as number,
+          cachedCore.price,
+          cachedCore.rawCommission,
+          boosterSettings,
+          cachedCore.cap
+        );
+        finalCashback = boosted.cashbackAmount;
+        cashbackRate = boosted.finalRate;
+      }
+
+      if (refSharePct > 0 && (finalCashback > 0 || cashbackRate > 0)) {
+        const adjusted = applyRefereeCommissionShare(
+          finalCashback,
+          cashbackRate,
+          cachedCore.price,
+          refSharePct
+        );
+        finalCashback = adjusted.cashback;
+        cashbackRate = adjusted.rate;
+      }
+
+      const discountPercent =
+        cachedCore.originalPrice > cachedCore.price && cachedCore.price > 0
+          ? Math.round(
+              ((cachedCore.originalPrice - cachedCore.price) / cachedCore.originalPrice) * 100
+            )
+          : 0;
+
+      const trackedLink = cachedCore.isShopeeFood
+        ? buildShopeeFoodAffiliateUrl(cachedCore.canonicalUrl, {
+            affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
+            subId,
+            brandId: cachedCore.brandId || undefined,
+          })
+        : buildSignedGoUrl(siteBase, {
+            url: cachedCore.cleanShopeeLink || cachedCore.canonicalUrl,
+            subId,
+            productName: cachedCore.name,
+          });
+
+      let matchedVouchers: MatchedCoupon[] = [];
+      let bestVoucherDiscount = 0;
+      if (cachedCore.platform !== "TikTok Shop") {
+        try {
+          const allCoupons = await getVouchers();
+          const matchResult = matchVouchersForProduct(
+            cachedCore.price,
+            cachedCore.platform,
+            allCoupons
+          );
+          matchedVouchers = matchResult.matched;
+          bestVoucherDiscount = matchResult.bestDiscount;
+        } catch {}
+      }
+
+      const resolvedProduct: CalculatedProduct = {
+        name: cachedCore.name,
+        imageUrl: cachedCore.imageUrl,
+        price: cachedCore.price,
+        originalPrice: cachedCore.originalPrice,
+        cashback: finalCashback,
+        platform: cachedCore.platform,
+        seller: cachedCore.seller,
+        trackedLink,
+        discountPercent,
+        savingsPercent: cashbackRate,
+        isVerifiedPrice: cachedCore.isVerifiedPrice,
+        priceType: cachedCore.priceType,
+        cap: cachedCore.cap,
+        isExactCashback: cachedCore.isExactCashback,
+        cashbackRate,
+        matchedVouchers,
+        bestVoucherDiscount,
+        canonicalUrl: cachedCore.canonicalUrl,
+        ...(cachedCore.isShopeeFood
+          ? {
+              restaurantId: cachedCore.restaurantId || undefined,
+              brandId: cachedCore.brandId || undefined,
+              hasContract: cachedCore.hasContract ?? null,
+            }
+          : {}),
+      };
+
+      scheduleAudit({
+        category: "link_resolve",
+        action: cachedCore.isShopeeFood ? "resolve_shopeefood_link" : "resolve_deal_link",
+        level: clientEnv.isInAppBrowser ? "warn" : "info",
+        status: "success",
+        actorType: currentUserId ? "user" : "system",
+        actorId: currentUserId || "guest",
+        targetType: "link",
+        targetId: cachedCore.platform,
+        summary: `Kiểm tra link ${cachedCore.platform} (cache): ${cachedCore.name.slice(0, 120)}`,
+        metadata: {
+          platform: cachedCore.platform,
+          productName: cachedCore.name,
+          price: cachedCore.price,
+          cashback: finalCashback,
+          cashbackRate,
+          subId,
+          rawUrl,
+          canonicalUrl: cachedCore.canonicalUrl,
+          trackedLink,
+          cached: true,
+          ...clientEnv,
+        },
+      });
+
+      return NextResponse.json({
+        success: true,
+        product: resolvedProduct,
+        trackedLink,
+      });
     }
 
     // Direct Official Lazada Open Platform Affiliate flow (no AccessTrade)
@@ -276,6 +462,29 @@ export async function POST(request: NextRequest) {
         console.error("[VoucherMatching] Lỗi so khớp mã giảm giá Lazada:", e);
       }
 
+      const lazadaCore: CachedResolvedProductCore = {
+        name: finalName,
+        imageUrl: finalImage || "/brand/lazada-icon.png",
+        price: finalPrice,
+        originalPrice: finalPrice,
+        rawCommission: grossCommission,
+        rawCashbackRate: lp.commissionRatePercent,
+        hasRealCommission: true,
+        platform: "Lazada",
+        seller: lp.seller || "Lazada",
+        isVerifiedPrice,
+        priceType: isVerifiedPrice ? "exact" : "estimated",
+        isExactCashback: true,
+        canonicalUrl: lp.canonicalUrl,
+        isShopeeFood: false,
+        isShopee: false,
+        isTikTok: false,
+      };
+      setCachedResolvedProduct(
+        [rawCacheKey, extractResolveCacheKey(lp.canonicalUrl)],
+        lazadaCore
+      );
+
       const resolvedProduct: CalculatedProduct = {
         name: finalName,
         imageUrl: finalImage || "/brand/lazada-icon.png",
@@ -378,6 +587,29 @@ export async function POST(request: NextRequest) {
         finalOriginalPrice > finalPrice && finalPrice > 0
           ? Math.round(((finalOriginalPrice - finalPrice) / finalOriginalPrice) * 100)
           : 0;
+
+      const tiktokCore: CachedResolvedProductCore = {
+        name: rp.name || "Sản phẩm TikTok Shop",
+        imageUrl: rp.imageUrl || "/brand/tiktok.svg",
+        price: finalPrice,
+        originalPrice: finalOriginalPrice,
+        rawCommission: grossCommission,
+        rawCashbackRate: rp.commissionRatePercent,
+        hasRealCommission: true,
+        platform: "TikTok Shop",
+        seller: rp.seller || "TikTok Shop",
+        isVerifiedPrice: rp.isVerifiedPrice,
+        priceType: rp.isVerifiedPrice ? "exact" : "estimated",
+        isExactCashback: true,
+        canonicalUrl: rawUrl,
+        isShopeeFood: false,
+        isShopee: false,
+        isTikTok: true,
+      };
+      setCachedResolvedProduct(
+        [rawCacheKey, rp.productId ? `tiktok:${rp.productId}` : null],
+        tiktokCore
+      );
 
       const resolvedProduct: CalculatedProduct = {
         name: rp.name || "Sản phẩm TikTok Shop",
@@ -920,16 +1152,17 @@ export async function POST(request: NextRequest) {
 
     const savingsPercent = cashbackRate;
 
-    // NOTE ON COMMISSION ATTRIBUTION:
-    // We intentionally route outbound clicks through our DIRECT Shopee Affiliate link:
-    // https://s.shopee.vn/an_redir?affiliate_id=17333200656
-    // AccessTrade is used SOLELY as a read-only data source for product prices and images.
-    // 100% of all affiliate commissions go directly to DealHoàn without any intermediary.
-    const requestHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
-    const proto = request.headers.get("x-forwarded-proto") || (requestHost?.includes("localhost") ? "http" : "https");
-    const siteBase = requestHost
-      ? `${proto}://${requestHost}`
-      : request.nextUrl.origin || process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com";
+    // NOTE ON COMMISSION ATTRIBUTION & ANTI-CLONE PROTECTION:
+    // Shopee outbound links are routed via server-signed HMAC `/go?t=...` tokens so raw affiliate_id
+    // parameters are never exposed in client JSON responses, while `/go` still resolves directly
+    // to our Shopee Affiliate link with 0 intermediary deduction.
+    // ShopeeFood keeps canonical `shopeefood.vn` Universal Links so mobile opens App ShopeeFood cleanly.
+    const cleanShopeeLink = isShopee && !isCurrentShopeeFood
+      ? hoanNgayProduct?.shopId && hoanNgayProduct?.itemId
+        ? `https://shopee.vn/product/${hoanNgayProduct.shopId}/${hoanNgayProduct.itemId}`
+        : cleanShopeeUrl(canonicalUrl)
+      : undefined;
+
     let trackedLink: string;
     if (isCurrentShopeeFood) {
       trackedLink = buildShopeeFoodAffiliateUrl(canonicalUrl, {
@@ -938,28 +1171,65 @@ export async function POST(request: NextRequest) {
         brandId: foodStore?.brandId || undefined,
       });
     } else if (isShopee) {
-      const cleanShopeeLink =
-        hoanNgayProduct?.shopId && hoanNgayProduct?.itemId
-          ? `https://shopee.vn/product/${hoanNgayProduct.shopId}/${hoanNgayProduct.itemId}`
-          : cleanShopeeUrl(canonicalUrl);
-      trackedLink = buildShopeeAffiliateUrl(cleanShopeeLink, {
-        affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
+      trackedLink = buildSignedGoUrl(siteBase, {
+        url: cleanShopeeLink || cleanShopeeUrl(canonicalUrl),
         subId,
+        productName: finalName,
       });
     } else if (isCurrentTikTok) {
       const atToken = getAccessTradeToken();
       const atResult = await generateAccessTradeTikTokLink(cleanTikTokUrl(canonicalUrl), { subId, authToken: atToken });
       trackedLink = atResult.success && atResult.affiliateUrl
         ? atResult.affiliateUrl
-        : buildCustomShortUrl(canonicalUrl, { baseUrl: siteBase, subId });
+        : buildSignedGoUrl(siteBase, { url: canonicalUrl, subId, productName: finalName });
     } else {
-      trackedLink = buildCustomShortUrl(canonicalUrl, {
-        baseUrl: siteBase,
+      trackedLink = buildSignedGoUrl(siteBase, {
+        url: canonicalUrl,
         subId,
-        shopId: hoanNgayProduct?.shopId,
-        itemId: hoanNgayProduct?.itemId,
+        productName: finalName,
       });
     }
+
+    const sellerName = isCurrentShopeeFood
+      ? "ShopeeFood"
+      : atProduct?.seller || hoanNgayProduct?.seller || baseProduct.seller;
+
+    const shopeeCore: CachedResolvedProductCore = {
+      name: finalName,
+      imageUrl: finalImage,
+      price: finalPrice,
+      originalPrice: finalOriginalPrice,
+      rawCommission: hoanNgayProduct?.commission,
+      rawCashbackRate: hoanNgayProduct?.cashbackRate,
+      hasRealCommission,
+      platform: finalPlatform,
+      seller: sellerName,
+      isVerifiedPrice,
+      priceType,
+      cap: isCurrentShopeeFood ? 25000 : hoanNgayProduct?.cap,
+      isExactCashback: isCurrentShopeeFood ? false : hasRealCommission,
+      canonicalUrl,
+      isShopeeFood: isCurrentShopeeFood,
+      isShopee,
+      isTikTok: isCurrentTikTok,
+      shopId: hoanNgayProduct?.shopId,
+      itemId: hoanNgayProduct?.itemId,
+      restaurantId: resolvedFoodRestaurantId || null,
+      brandId: foodStore?.brandId ?? null,
+      hasContract: foodStore ? foodStore.hasContract : null,
+      cleanShopeeLink,
+    };
+    setCachedResolvedProduct(
+      [
+        rawCacheKey,
+        extractResolveCacheKey(canonicalUrl),
+        hoanNgayProduct?.shopId && hoanNgayProduct?.itemId
+          ? `shopee:${hoanNgayProduct.shopId}:${hoanNgayProduct.itemId}`
+          : null,
+        resolvedFoodRestaurantId ? `shopeefood:r:${resolvedFoodRestaurantId}` : null,
+      ],
+      shopeeCore
+    );
 
     // So khớp mã giảm giá Shopee tối ưu cho sản phẩm này
     let matchedVouchers: MatchedCoupon[] = [];

@@ -24,10 +24,7 @@ import {
 import { buildVoucherSlotTimeline } from "@/lib/deals/voucher-slots";
 import type { LiveVouchersQueryResult } from "@/lib/deals/live-vouchers-store";
 import {
-  buildShopeeAffiliateUrl,
-  DEFAULT_SHOPEE_AFFILIATE_ID,
   extractUrlFromText,
-  formatSubIdForUser,
   isLazadaUrl,
   isShopeeFoodUrl,
   isShopeeUrl,
@@ -325,12 +322,11 @@ export default function MaGiamGiaClient({
     setDebouncedQuery(searchInput.trim());
   };
 
-  const openShopeeLink = (cleanUrl: string) => {
-    const subId = userId ? formatSubIdForUser(userId) : "dealhoan";
-    const tracked = buildShopeeAffiliateUrl(cleanUrl, {
-      affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
-      subId,
-    });
+  const openShopeeLink = (link: LiveVoucherLink | string) => {
+    const tracked =
+      typeof link === "string"
+        ? `/go?url=${encodeURIComponent(link)}`
+        : link.goUrl || `/go?url=${encodeURIComponent(link.cleanShopeeUrl)}`;
     const isMobile =
       typeof navigator !== "undefined" &&
       /android|iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -346,7 +342,7 @@ export default function MaGiamGiaClient({
       setAuthModalLink({ postTitle: post.title, link });
       return;
     }
-    openShopeeLink(link.cleanShopeeUrl);
+    openShopeeLink(link);
   };
 
   const handleCopyCode = async (postId: string, code: string) => {
@@ -475,7 +471,7 @@ export default function MaGiamGiaClient({
               type="button"
               className={s.modalSecondaryLink}
               onClick={() => {
-                const target = authModalLink.link.cleanShopeeUrl;
+                const target = authModalLink.link;
                 setAuthModalLink(null);
                 openShopeeLink(target);
               }}

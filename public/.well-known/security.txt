@@ -1,0 +1,6 @@
+# DealHoàn Security Policy (RFC 9116)
+Contact: https://www.dealhoan.com/#contact
+Canonical: https://www.dealhoan.com/.well-known/security.txt
+Policy: https://www.dealhoan.com/tro-giup/dieu-khoan
+Preferred-Languages: vi, en
+Expires: 2027-12-31T23:59:59.000Z

@@ -2,7 +2,6 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
 import {
-  buildShopeeAffiliateUrl,
   buildShopeeFoodAffiliateUrl,
   cleanShopeeUrl,
   isShopeeUrl,
@@ -15,7 +14,6 @@ import {
   isTikTokUrl,
   cleanTikTokUrl,
   generateAccessTradeTikTokLink,
-  buildCustomShortUrl,
   formatSubIdForUser,
   DEFAULT_SHOPEE_AFFILIATE_ID,
 } from "@/lib/deals/affiliate";
@@ -27,6 +25,7 @@ import {
   TIKTOK_SHOP_NOT_SUPPORTED_MESSAGE,
 } from "@/lib/deals/riohub-affiliate";
 import { getAccessTradeToken } from "@/lib/deals/shopee-sync-config";
+import { buildSignedGoUrl } from "@/lib/security/go-token";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +33,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await parseJsonBody<Record<string, unknown>>(request)) || {};
     const rawUrl = body.url ? String(body.url).trim() : "";
+    const productName = typeof body.title === "string" ? body.title.trim() : undefined;
     const auth = await createSupabaseServerClient();
     const session = auth ? await auth.auth.getUser() : null;
     const subId = formatSubIdForUser(session?.data.user?.id);
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
     const proto = request.headers.get("x-forwarded-proto") || (host?.includes("localhost") ? "http" : "https");
     const origin = host ? `${proto}://${host}` : request.nextUrl.origin || "https://dealhoan.com";
 
-    // 1. SHOPEEFOOD
+    // 1. SHOPEEFOOD (giữ Universal Link shopeefood.vn trực tiếp để mở đúng App ShopeeFood)
     if (isShopeeFoodUrl(rawUrl)) {
       const expanded = await unshortenShopeeFoodUrl(rawUrl).catch(() => rawUrl);
       const restaurantId = extractShopeeFoodRestaurantId(expanded);
@@ -60,9 +60,10 @@ export async function POST(request: NextRequest) {
         subId,
         brandId: foodStore?.brandId || undefined,
       });
-      const customShortLink = buildCustomShortUrl(cleanUrl, {
-        baseUrl: origin,
+      const customShortLink = buildSignedGoUrl(origin, {
+        url: cleanUrl,
         subId,
+        productName: foodStore?.name || productName,
       });
 
       return NextResponse.json({
@@ -77,16 +78,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 2. SHOPEE
+    // 2. SHOPEE (trả về /go?t=... đã ký HMAC phía server — giấu affiliate_id & tham số ghép link)
     if (isShopeeUrl(rawUrl)) {
       const cleanUrl = cleanShopeeUrl(rawUrl);
-      const affiliateUrl = buildShopeeAffiliateUrl(cleanUrl, {
-        affiliateId: DEFAULT_SHOPEE_AFFILIATE_ID,
+      const customShortLink = buildSignedGoUrl(origin, {
+        url: cleanUrl,
         subId,
-      });
-      const customShortLink = buildCustomShortUrl(cleanUrl, {
-        baseUrl: origin,
-        subId,
+        productName,
       });
 
       return NextResponse.json({
@@ -94,9 +92,9 @@ export async function POST(request: NextRequest) {
         platform: "shopee",
         isShopee: true,
         cleanUrl,
-        affiliateUrl,
+        affiliateUrl: customShortLink,
         shortUrl: customShortLink,
-        trackedLink: affiliateUrl,
+        trackedLink: customShortLink,
         hasCommission: true,
       });
     }
@@ -105,9 +103,10 @@ export async function POST(request: NextRequest) {
     if (isLazadaUrl(rawUrl)) {
       const cleanUrl = cleanLazadaUrl(rawUrl);
       const lazadaRes = await generateLazadaAffiliateLink(cleanUrl, { subId });
-      const customShortLink = buildCustomShortUrl(cleanUrl, {
-        baseUrl: origin,
+      const customShortLink = buildSignedGoUrl(origin, {
+        url: cleanUrl,
         subId,
+        productName,
       });
 
       return NextResponse.json({
@@ -117,7 +116,7 @@ export async function POST(request: NextRequest) {
         cleanUrl,
         affiliateUrl: lazadaRes.affiliateUrl,
         shortUrl: lazadaRes.success ? lazadaRes.affiliateUrl : customShortLink,
-        trackedLink: lazadaRes.affiliateUrl,
+        trackedLink: lazadaRes.success ? lazadaRes.affiliateUrl : customShortLink,
         hasCommission: lazadaRes.success && lazadaRes.commissionRatePercent > 0,
         commissionRatePercent: lazadaRes.commissionRatePercent,
         message: lazadaRes.success
@@ -129,9 +128,10 @@ export async function POST(request: NextRequest) {
     // 4. TIKTOK SHOP (Prioritize RioHub Official API, fallback to AccessTrade)
     if (isTikTokUrl(rawUrl)) {
       const cleanUrl = cleanTikTokUrl(rawUrl);
-      const customShortLink = buildCustomShortUrl(cleanUrl, {
-        baseUrl: origin,
+      const customShortLink = buildSignedGoUrl(origin, {
+        url: cleanUrl,
         subId,
+        productName,
       });
 
       if (isRioHubConfigured()) {
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
           cleanUrl,
           affiliateUrl: rioRes.affiliateUrl,
           shortUrl: rioRes.success ? rioRes.affiliateUrl : customShortLink,
-          trackedLink: rioRes.affiliateUrl,
+          trackedLink: rioRes.success ? rioRes.affiliateUrl : customShortLink,
           hasCommission: rioRes.success,
           message: rioRes.success
             ? "Đã gắn mã hoàn tiền TikTok Shop qua RioHub"
@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
         cleanUrl,
         affiliateUrl: atResult.affiliateUrl,
         shortUrl: atResult.shortUrl || customShortLink,
-        trackedLink: atResult.affiliateUrl,
+        trackedLink: atResult.affiliateUrl || customShortLink,
         hasCommission: atResult.success,
         message: atResult.success
           ? "Đã gắn mã hoàn tiền TikTok Shop qua AccessTrade"
@@ -169,10 +169,11 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 3. OTHER PLATFORMS
-    const customShortLink = buildCustomShortUrl(rawUrl, {
-      baseUrl: origin,
+    // 5. OTHER PLATFORMS
+    const customShortLink = buildSignedGoUrl(origin, {
+      url: rawUrl,
       subId,
+      productName,
     });
 
     return NextResponse.json({

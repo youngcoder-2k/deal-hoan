@@ -28,13 +28,10 @@ import type { PublicWithdrawalTickerItem } from "@/lib/deals/public-withdrawals"
 import { getDailyShopeeCoupons } from "@/lib/deals/coupons-static";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
-  buildShopeeAffiliateUrl,
-  buildShopeeFoodAffiliateUrl,
   isShopeeUrl,
   isShopeeFoodUrl,
   isLazadaUrl,
   isTikTokUrl,
-  buildCustomShortUrl,
   extractUrlFromText,
   formatSubIdForUser,
 } from "@/lib/deals/affiliate";
@@ -573,11 +570,7 @@ export default function HomeClient({
   const getAffiliateUrl = (url?: string | null) => {
     if (!url) return "https://shopee.vn";
     const baseUrl = typeof window !== "undefined" ? window.location.origin : (process.env.NEXT_PUBLIC_SITE_URL || "https://dealhoan.com");
-    const subId = user ? formatSubIdForUser(user.id) : "dealhoan";
-    if (isShopeeUrl(url)) {
-      return buildShopeeAffiliateUrl(url, { affiliateId: "17333200656", subId });
-    }
-    return buildCustomShortUrl(url, { baseUrl, subId });
+    return `${baseUrl}/go?url=${encodeURIComponent(url)}`;
   };
 
   const recordDealClick = (_deal: Deal) => {
@@ -733,58 +726,28 @@ export default function HomeClient({
 
   useEffect(() => {
     if (!user || !trackedLink) return;
-    const userSubId = formatSubIdForUser(user.id);
-    if (trackedLink.includes("s.shopee.vn/an_redir") || trackedLink.includes("spf.shopee.vn/an_redir")) {
-      try {
-        const u = new URL(trackedLink);
-        if (u.searchParams.get("sub_id") !== userSubId) {
-          u.searchParams.set("sub_id", userSubId);
-          const updated = u.toString();
-          setTrackedLink(updated);
-          setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: updated } : null));
-        }
-      } catch {}
-    } else if (isShopeeFoodUrl(trackedLink)) {
-      try {
-        const updated = buildShopeeFoodAffiliateUrl(trackedLink, { subId: userSubId });
-        if (updated !== trackedLink) {
-          setTrackedLink(updated);
-          setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: updated } : null));
-        }
-      } catch {}
-    } else if (trackedLink.includes("s.lazada.vn/") || trackedLink.includes("c.lazada.vn/")) {
-      try {
-        const u = new URL(trackedLink);
-        if (u.searchParams.get("sub_aff_id") !== userSubId || u.searchParams.get("sub_id1") !== userSubId) {
-          u.searchParams.set("sub_aff_id", userSubId);
-          u.searchParams.set("sub_id1", userSubId);
-          const updated = u.toString();
-          setTrackedLink(updated);
-          setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: updated } : null));
-        }
-      } catch {}
-    } else if (calculatedProduct?.platform === "TikTok Shop" && isTikTokUrl(trackedLink)) {
-      // TikTok Shop shortlinks bind sub_id server-side in RioHub; refresh once after login so the link belongs to this user
-      const refreshKey = `${user.id}:${trackedLink}`;
-      if (typeof window !== "undefined" && sessionStorage.getItem("dealhoan_tiktok_refreshed") !== refreshKey) {
-        sessionStorage.setItem("dealhoan_tiktok_refreshed", refreshKey);
-        fetch("/api/affiliate/convert", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: link || trackedLink }),
+    const sourceUrl = calculatedProduct?.canonicalUrl || link;
+    if (!sourceUrl) return;
+    // Khi người dùng dán link lúc chưa đăng nhập rồi mới đăng nhập Google -> gọi server ký lại link gắn đúng user.id
+    const refreshKey = `${user.id}:${sourceUrl}`;
+    if (typeof window !== "undefined" && sessionStorage.getItem("dealhoan_tracked_refreshed") !== refreshKey) {
+      sessionStorage.setItem("dealhoan_tracked_refreshed", refreshKey);
+      fetch("/api/affiliate/convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: sourceUrl, title: calculatedProduct?.name }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const nextLink = data?.trackedLink || data?.shortUrl || data?.affiliateUrl;
+          if (nextLink && nextLink !== trackedLink) {
+            setTrackedLink(nextLink);
+            setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: nextLink } : null));
+          }
         })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((data) => {
-            if (data?.affiliateUrl && data.affiliateUrl !== trackedLink) {
-              sessionStorage.setItem("dealhoan_tiktok_refreshed", `${user.id}:${data.affiliateUrl}`);
-              setTrackedLink(data.affiliateUrl);
-              setCalculatedProduct((prev) => (prev ? { ...prev, trackedLink: data.affiliateUrl } : null));
-            }
-          })
-          .catch(() => {});
-      }
+        .catch(() => {});
     }
-  }, [user, trackedLink, calculatedProduct?.platform, link]);
+  }, [user, trackedLink, calculatedProduct?.canonicalUrl, calculatedProduct?.name, link]);
 
   const [readingClipboard, setReadingClipboard] = useState(false);
   const pasteCopiedLink = async () => {
@@ -845,15 +808,7 @@ export default function HomeClient({
       (showManualInput ? linkInputRef.current : pasteActionRef.current)?.focus({ preventScroll: true });
     }
   };
-  // A calculation made before login must not keep an anonymous sub_id after login.
-  const currentTrackedLink = useMemo(() => {
-    if (!trackedLink) return trackedLink;
-    if (isShopeeFoodUrl(trackedLink)) {
-      return buildShopeeFoodAffiliateUrl(trackedLink, { subId: formatSubIdForUser(user?.id) });
-    }
-    if (!isShopeeUrl(trackedLink)) return trackedLink;
-    return buildShopeeAffiliateUrl(trackedLink, { subId: formatSubIdForUser(user?.id) });
-  }, [trackedLink, user?.id]);
+  const currentTrackedLink = trackedLink;
 
   const trackOutboundAction = (actionType: "buy_click" | "link_click" | "copy_link") => {
     if (!user || !calculatedProduct) return;

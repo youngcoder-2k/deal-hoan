@@ -653,6 +653,14 @@ export const helpArticles: HelpArticle[] = [
       },
       {
         "id": "phan-4",
+        "title": "Chống sao chép, cào dữ liệu và lạm dụng hệ thống",
+        "paragraphs": [
+          "Nghiêm cấm mọi hành vi sử dụng công cụ tự động (bot, scraper, trình duyệt không đầu, CDP/DevTools tự động hóa) để cào dữ liệu, gọi API hàng loạt vượt hạn mức, hoặc sao chép (clone), nhúng iframe và dịch ngược (reverse engineer) mã nguồn, giao diện, quy trình nghiệp vụ của DealHoàn.",
+          "Nghiêm cấm hành vi tạo nhiều tài khoản, dùng chung tài khoản ngân hàng bất thường, tự giới thiệu chéo hoặc thao túng đơn hàng để trục lợi hoàn tiền. DealHoàn có quyền từ chối thanh toán, tạm khóa tài khoản và áp dụng các biện pháp pháp lý hoặc báo cáo vi phạm bản quyền tới đơn vị lưu trữ/tên miền khi phát hiện vi phạm."
+        ]
+      },
+      {
+        "id": "phan-5",
         "title": "Thay đổi dịch vụ",
         "paragraphs": [
           "DealHoàn có thể cập nhật tính năng hoặc điều khoản theo hoạt động của nền tảng và yêu cầu đối tác. Phiên bản mới được công bố tại trang điều khoản."

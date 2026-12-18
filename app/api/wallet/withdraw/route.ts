@@ -8,11 +8,19 @@ import {
 } from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
 import type { WithdrawalRecord } from "@/lib/deals/withdrawals-store";
+import { extractClientIp } from "@/lib/security/guard";
+import { recordSecurityEvent } from "@/lib/security/telemetry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 export type { WithdrawalRecord };
+
+const DAILY_MAX_WITHDRAW_COUNT = 3;
+const DAILY_MAX_WITHDRAW_AMOUNT = 50_000_000;
+const DUPLICATE_WITHDRAW_WINDOW_MS = 15_000;
+const MAX_SHARED_BANK_OTHER_USERS_BEFORE_BLOCK = 2;
+const inFlightWithdrawUsers = new Set<string>();
 
 export async function GET() {
   try {
@@ -120,6 +128,20 @@ export async function POST(request: NextRequest) {
 
     const adminClient = getSupabaseAdminClient();
     const dbClient = adminClient || supabase;
+    const clientIp = extractClientIp(request.headers);
+
+    // Rule 5: Chống double-submit / race condition song song từ cùng một tài khoản
+    if (inFlightWithdrawUsers.has(user.id)) {
+      return NextResponse.json(
+        {
+          error:
+            "Yêu cầu rút tiền trước đó đang được xử lý. Vui lòng đợi vài giây rồi kiểm tra lại.",
+        },
+        { status: 409 }
+      );
+    }
+    inFlightWithdrawUsers.add(user.id);
+    try {
 
     // Lấy thông tin ví & ngân hàng của user (ưu tiên user_wallets, fallback user_metadata)
     const { data: wallet } = await dbClient
@@ -132,27 +154,24 @@ export async function POST(request: NextRequest) {
     const metaAccountNo = String(user.user_metadata?.bank_account_no || "");
     const metaAccountName = String(user.user_metadata?.bank_account_name || "");
 
-    const bank_name = String(
-      body.bank_name || wallet?.bank_name || metaBankName
-    ).trim();
-    const rawAccountNo = String(
-      body.bank_account_no || wallet?.bank_account_no || metaAccountNo
+    // Rule 6 (Bank Destination Lock): Luôn lấy tài khoản ngân hàng đã lưu phía server
+    // Không cho phép client tự ghi đè số tài khoản nhận tiền khác với tài khoản đã lưu trong ví
+    const bank_name = String(wallet?.bank_name || metaBankName).trim();
+    const rawSavedAccountNo = String(
+      wallet?.bank_account_no || metaAccountNo
     ).trim();
     const bank_account_name = String(
-      body.bank_account_name ||
-        wallet?.bank_account_name ||
-        metaAccountName
+      wallet?.bank_account_name || metaAccountName
     )
       .trim()
       .toUpperCase();
-    const bank_account_no = rawAccountNo.replace(/\D/g, "");
+    const bank_account_no = rawSavedAccountNo.replace(/\D/g, "");
 
-    // Rule 6: Phải có thông tin ngân hàng hợp lệ
     if (!bank_name || !bank_account_no || !bank_account_name) {
       return NextResponse.json(
         {
           error:
-            "Vui lòng lưu thông tin tài khoản ngân hàng nhận tiền trước khi rút.",
+            "Vui lòng lưu thông tin tài khoản ngân hàng nhận tiền trong Ví trước khi rút.",
         },
         { status: 400 }
       );
@@ -166,6 +185,172 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    const requestedAccountNo =
+      typeof body.bank_account_no === "string"
+        ? body.bank_account_no.replace(/\D/g, "")
+        : "";
+    if (requestedAccountNo && requestedAccountNo !== bank_account_no) {
+      void recordSecurityEvent({
+        action: "withdraw_limit_exceeded",
+        level: "warn",
+        blocked: true,
+        summary: `Cố tình gửi số tài khoản rút tiền khác với STK đã lưu (user ${user.id.slice(0, 8)})`,
+        ip: clientIp,
+        country: request.headers.get("x-vercel-ip-country"),
+        city: request.headers.get("x-vercel-ip-city"),
+        path: "/api/wallet/withdraw",
+        method: "POST",
+        userAgent: request.headers.get("user-agent") || "",
+        source: "proxy",
+        details: {
+          signal: "bank_account_override_attempt",
+          userId: user.id,
+        },
+      });
+      return NextResponse.json(
+        {
+          error:
+            "Số tài khoản nhận tiền không khớp với tài khoản đã lưu. Vui lòng cập nhật và lưu ngân hàng trong Ví trước khi rút.",
+        },
+        { status: 400 }
+      );
+    }
+
+    // Rule 6b: Chống tạo lệnh trùng lặp trong 15 giây & giới hạn hạn mức rút tiền trong 24h
+    const since24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const { data: recentWithdrawals } = await dbClient
+      .from("withdrawal_requests")
+      .select("id, amount, status, created_at")
+      .eq("user_id", user.id)
+      .gte("created_at", since24hIso)
+      .order("created_at", { ascending: false });
+
+    const activeRecent = (Array.isArray(recentWithdrawals) ? recentWithdrawals : []).filter(
+      (r) => r.status !== "rejected"
+    );
+
+    const nowMs = Date.now();
+    const duplicateRecent = activeRecent.find(
+      (r) =>
+        r.status === "pending" &&
+        Number(r.amount) === amount &&
+        nowMs - new Date(String(r.created_at)).getTime() <= DUPLICATE_WITHDRAW_WINDOW_MS
+    );
+    if (duplicateRecent) {
+      return NextResponse.json(
+        {
+          error:
+            "Yêu cầu rút tiền này vừa được gửi. Vui lòng đợi hệ thống xử lý và không bấm nhiều lần.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const dailyTotalAmount = activeRecent.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+    if (
+      activeRecent.length >= DAILY_MAX_WITHDRAW_COUNT ||
+      dailyTotalAmount + amount > DAILY_MAX_WITHDRAW_AMOUNT
+    ) {
+      void recordSecurityEvent({
+        action: "withdraw_limit_exceeded",
+        level: "warn",
+        blocked: true,
+        summary: `Vượt hạn mức rút tiền 24h (${activeRecent.length} lệnh, ${(dailyTotalAmount + amount).toLocaleString("vi-VN")}đ)`,
+        ip: clientIp,
+        country: request.headers.get("x-vercel-ip-country"),
+        city: request.headers.get("x-vercel-ip-city"),
+        path: "/api/wallet/withdraw",
+        method: "POST",
+        userAgent: request.headers.get("user-agent") || "",
+        source: "proxy",
+        details: {
+          signal: "daily_withdraw_limit",
+          userId: user.id,
+          recentCount: activeRecent.length,
+          dailyTotalAmount,
+          requestedAmount: amount,
+        },
+      });
+      return NextResponse.json(
+        {
+          error:
+            activeRecent.length >= DAILY_MAX_WITHDRAW_COUNT
+              ? `Bạn đã đạt tối đa ${DAILY_MAX_WITHDRAW_COUNT} lệnh rút tiền trong 24 giờ qua. Vui lòng thử lại sau.`
+              : `Tổng số tiền rút trong 24 giờ không được vượt quá ${DAILY_MAX_WITHDRAW_AMOUNT.toLocaleString("vi-VN")}đ.`,
+        },
+        { status: 429 }
+      );
+    }
+
+    // Rule 6c: Phát hiện dùng chung 1 số tài khoản ngân hàng cho nhiều tài khoản DealHoàn khác nhau
+    if (adminClient) {
+      try {
+        const [{ data: walletMatches }, { data: withdrawalMatches }] = await Promise.all([
+          adminClient
+            .from("user_wallets")
+            .select("user_id")
+            .eq("bank_account_no", bank_account_no)
+            .neq("user_id", user.id)
+            .limit(10),
+          adminClient
+            .from("withdrawal_requests")
+            .select("user_id")
+            .eq("bank_account_no", bank_account_no)
+            .neq("user_id", user.id)
+            .neq("status", "rejected")
+            .limit(10),
+        ]);
+
+        const otherUserIds = new Set<string>();
+        for (const row of Array.isArray(walletMatches) ? walletMatches : []) {
+          if (row?.user_id) otherUserIds.add(String(row.user_id));
+        }
+        for (const row of Array.isArray(withdrawalMatches) ? withdrawalMatches : []) {
+          if (row?.user_id) otherUserIds.add(String(row.user_id));
+        }
+
+        if (otherUserIds.size >= 1) {
+          const shouldBlockShared = otherUserIds.size >= MAX_SHARED_BANK_OTHER_USERS_BEFORE_BLOCK;
+          const maskedAccount =
+            bank_account_no.length > 4
+              ? `${"*".repeat(Math.max(2, bank_account_no.length - 4))}${bank_account_no.slice(-4)}`
+              : "****";
+          void recordSecurityEvent({
+            action: "shared_bank_account_detected",
+            level: shouldBlockShared ? "error" : "warn",
+            blocked: shouldBlockShared,
+            summary: `Phát hiện ${otherUserIds.size + 1} tài khoản dùng chung STK ${bank_name} (${maskedAccount})`,
+            ip: clientIp,
+            country: request.headers.get("x-vercel-ip-country"),
+            city: request.headers.get("x-vercel-ip-city"),
+            path: "/api/wallet/withdraw",
+            method: "POST",
+            userAgent: request.headers.get("user-agent") || "",
+            source: "proxy",
+            details: {
+              signal: "shared_bank_account",
+              userId: user.id,
+              otherAccountCount: otherUserIds.size,
+              bankName: bank_name,
+              maskedAccount,
+            },
+          });
+
+          if (shouldBlockShared) {
+            return NextResponse.json(
+              {
+                error:
+                  "Số tài khoản ngân hàng này đã được liên kết với nhiều tài khoản khác. Vui lòng liên hệ hỗ trợ để xác minh trước khi rút.",
+              },
+              { status: 403 }
+            );
+          }
+        }
+      } catch {
+        // Không chặn người dùng thật nếu truy vấn kiểm tra chéo tạm lỗi
+      }
     }
 
     // Rule 7: Thử gọi Stored Procedure nguyên tử create_withdrawal_request (Chống Race Condition)
@@ -416,6 +601,9 @@ export async function POST(request: NextRequest) {
       request: finalRecord,
       newBalance,
     });
+    } finally {
+      inFlightWithdrawUsers.delete(user.id);
+    }
   } catch (err: unknown) {
     return handleApiError(err, "Không thể xử lý yêu cầu rút tiền lúc này.");
   }

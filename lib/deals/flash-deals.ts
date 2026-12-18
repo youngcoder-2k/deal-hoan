@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { runInBackground } from "@/lib/cache/next-runtime";
+import { buildSignedGoPath } from "@/lib/security/go-token";
 import {
   FLASH_SALE_SLOTS,
   getFlashSlotSchedule,
@@ -460,7 +461,13 @@ export function filterAndPaginateFlashDeals(
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const page = Math.min(totalPages, Math.max(1, Math.floor(Number(params.page) || 1)));
   const start = (page - 1) * limit;
-  const pageItems = filtered.slice(start, start + limit).map(stripIndex);
+  const pageItems = filtered.slice(start, start + limit).map((item) => {
+    const clean = stripIndex(item);
+    return {
+      ...clean,
+      goUrl: buildSignedGoPath({ url: clean.productUrl, productName: clean.title }),
+    };
+  });
 
   return {
     items: pageItems,

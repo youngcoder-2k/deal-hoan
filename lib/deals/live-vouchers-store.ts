@@ -8,6 +8,7 @@ import { unstable_cache } from "next/cache";
 import { runInBackground } from "@/lib/cache/next-runtime";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { normalizeVietnameseSearch } from "@/lib/deals/flash-deals-shared";
+import { buildSignedGoPath } from "@/lib/security/go-token";
 import {
   fetchTelegramChannelVouchers,
   getConfiguredTelegramChannels,
@@ -419,8 +420,15 @@ export async function queryLiveVouchers(params?: {
   }
 
   const limit = Math.min(80, Math.max(1, Number(params?.limit) || 40));
+  const signedItems = filtered.slice(0, limit).map((post) => ({
+    ...post,
+    links: post.links.map((link) => ({
+      ...link,
+      goUrl: buildSignedGoPath({ url: link.cleanShopeeUrl, productName: post.title }),
+    })),
+  }));
   return {
-    items: filtered.slice(0, limit),
+    items: signedItems,
     total: filtered.length,
     counts,
     isPeakWindow,
