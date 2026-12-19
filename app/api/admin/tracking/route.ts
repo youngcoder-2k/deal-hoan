@@ -158,23 +158,23 @@ export async function GET(request: NextRequest) {
     const [auditRes, sessionsRes, ordersRes] = await Promise.all([
       db
         .from("system_audit_logs")
-        .select("*")
+        .select("id, action, actor_id, target_id, summary, error_message, metadata, created_at")
         .eq("category", "link_resolve")
         .gte("created_at", sinceIso)
         .order("created_at", { ascending: false })
-        .limit(400),
+        .limit(200),
       db
         .from("shopping_sessions")
-        .select("*")
+        .select("id, user_id, platform, sub_id, product_name, order_value, cashback_amount, note, created_at")
         .gte("created_at", sinceIso)
         .order("created_at", { ascending: false })
-        .limit(200),
+        .limit(120),
       db
         .from("cashback_orders")
         .select("order_id,platform,user_id,sub_id,product_name,order_value,commission_amount,cashback_amount,status,ordered_at,note")
         .gte("ordered_at", orderSinceIso)
         .order("ordered_at", { ascending: false })
-        .limit(1000),
+        .limit(400),
     ]);
 
     const auditRows = Array.isArray(auditRes.data) ? auditRes.data : [];

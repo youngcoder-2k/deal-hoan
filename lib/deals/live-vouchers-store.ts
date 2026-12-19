@@ -110,6 +110,7 @@ let memoryFetchedAt = 0;
 let memoryUpdatedAtMs = 0;
 let memorySource: "supabase" | "live" = "live";
 let inFlightSync: Promise<SyncPassResult> | null = null;
+let lastBackgroundSyncAt = 0;
 const lastUpsertedSignatures = new Map<string, string>();
 
 function postContentSignature(post: LiveVoucherPost): string {
@@ -322,8 +323,9 @@ export async function queryLiveVouchers(params?: {
 }): Promise<LiveVouchersQueryResult> {
   const now = Date.now();
   const isPeakWindow = isPeakVoucherBurstWindow(now);
-  const freshnessTtlMs = isPeakWindow ? 20_000 : 15 * 60 * 1000;
+  const freshnessTtlMs = isPeakWindow ? 60_000 : 30 * 60 * 1000;
   const memoryReadTtlMs = isPeakWindow ? 15_000 : 120_000;
+  const minBgSyncIntervalMs = isPeakWindow ? 60_000 : 15 * 60 * 1000;
 
   let posts: LiveVoucherPost[] = [];
   let source: "supabase" | "live" = memorySource;
@@ -376,7 +378,10 @@ export async function queryLiveVouchers(params?: {
 
   if (isStale) {
     if (posts.length > 0 && !params?.forceRefresh) {
-      runInBackground(() => startDeduplicatedVoucherSync());
+      if (now - lastBackgroundSyncAt >= minBgSyncIntervalMs) {
+        lastBackgroundSyncAt = now;
+        runInBackground(() => startDeduplicatedVoucherSync());
+      }
     } else {
       const memoryFresh =
         !params?.forceRefresh &&

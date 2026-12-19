@@ -1,40 +1,52 @@
 -- ============================================================================
 -- BƯỚC 1: EXPORT TOÀN BỘ DỮ LIỆU TỪ SUPABASE CŨ (CHẠY TRONG SQL EDITOR CŨ)
--- Hướng dẫn:
---   1. Dán toàn bộ file này vào SQL Editor của project CŨ -> bấm Run.
---   2. Ở góc phải khung Results, bấm "Export" -> "Download JSON" (lưu tên: dealhoan-backup.json).
---   3. Kiểm tra cột "counts" để chắc chắn đủ 100% users, ví, đơn hàng, lệnh rút, sổ cái.
+-- Dùng dynamic SQL để tự bỏ qua mọi bảng không tồn tại, không bao giờ lỗi 42P01.
+-- Sau khi bấm Run -> ở góc phải khung Results bấm "Export" -> "Download JSON".
 -- ============================================================================
+
+create or replace function pg_temp.dump_table_json(
+  p_schema text,
+  p_table text,
+  p_order_by text default null
+) returns jsonb
+language plpgsql
+as $$
+declare
+  v_res jsonb;
+  v_sql text;
+begin
+  if to_regclass(format('%I.%I', p_schema, p_table)) is null then
+    return '[]'::jsonb;
+  end if;
+
+  if p_order_by is not null and p_order_by <> '' then
+    v_sql := format('select coalesce(jsonb_agg(to_jsonb(t) order by %s), ''[]''::jsonb) from %I.%I t', p_order_by, p_schema, p_table);
+  else
+    v_sql := format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from %I.%I t', p_schema, p_table);
+  end if;
+
+  execute v_sql into v_res;
+  return coalesce(v_res, '[]'::jsonb);
+end;
+$$;
 
 with exported as (
   select jsonb_build_object(
     'exported_at', now(),
-    'auth_users', coalesce((select jsonb_agg(to_jsonb(t)) from auth.users t), '[]'::jsonb),
-    'auth_identities', coalesce((select jsonb_agg(to_jsonb(t)) from auth.identities t), '[]'::jsonb),
-    'app_settings', case when to_regclass('public.app_settings') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.app_settings t), '[]'::jsonb) else '[]'::jsonb end,
-    'shopee_sync_settings', case when to_regclass('public.shopee_sync_settings') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.shopee_sync_settings t), '[]'::jsonb) else '[]'::jsonb end,
-    'user_wallets', case when to_regclass('public.user_wallets') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.user_wallets t), '[]'::jsonb) else '[]'::jsonb end,
-    'cashback_orders', case when to_regclass('public.cashback_orders') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.cashback_orders t), '[]'::jsonb) else '[]'::jsonb end,
-    'cashback_order_claims', case when to_regclass('public.cashback_order_claims') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.cashback_order_claims t), '[]'::jsonb) else '[]'::jsonb end,
-    'withdrawal_requests', case when to_regclass('public.withdrawal_requests') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.withdrawal_requests t), '[]'::jsonb) else '[]'::jsonb end,
-    'user_referrals', case when to_regclass('public.user_referrals') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.user_referrals t), '[]'::jsonb) else '[]'::jsonb end,
-    'referral_order_commissions', case when to_regclass('public.referral_order_commissions') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.referral_order_commissions t), '[]'::jsonb) else '[]'::jsonb end,
-    'wallet_ledger', case when to_regclass('public.wallet_ledger') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t) order by t.seq asc) from public.wallet_ledger t), '[]'::jsonb) else '[]'::jsonb end,
-    'shopping_sessions', case when to_regclass('public.shopping_sessions') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.shopping_sessions t), '[]'::jsonb) else '[]'::jsonb end,
-    'user_device_signals', case when to_regclass('public.user_device_signals') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.user_device_signals t), '[]'::jsonb) else '[]'::jsonb end,
-    'weekly_balance_notifications', case when to_regclass('public.weekly_balance_notifications') is not null
-      then coalesce((select jsonb_agg(to_jsonb(t)) from public.weekly_balance_notifications t), '[]'::jsonb) else '[]'::jsonb end
+    'auth_users', pg_temp.dump_table_json('auth', 'users'),
+    'auth_identities', pg_temp.dump_table_json('auth', 'identities'),
+    'app_settings', pg_temp.dump_table_json('public', 'app_settings'),
+    'shopee_sync_settings', pg_temp.dump_table_json('public', 'shopee_sync_settings'),
+    'user_wallets', pg_temp.dump_table_json('public', 'user_wallets'),
+    'cashback_orders', pg_temp.dump_table_json('public', 'cashback_orders'),
+    'cashback_order_claims', pg_temp.dump_table_json('public', 'cashback_order_claims'),
+    'withdrawal_requests', pg_temp.dump_table_json('public', 'withdrawal_requests'),
+    'user_referrals', pg_temp.dump_table_json('public', 'user_referrals'),
+    'referral_order_commissions', pg_temp.dump_table_json('public', 'referral_order_commissions'),
+    'wallet_ledger', pg_temp.dump_table_json('public', 'wallet_ledger', 't.seq asc'),
+    'shopping_sessions', pg_temp.dump_table_json('public', 'shopping_sessions'),
+    'user_device_signals', pg_temp.dump_table_json('public', 'user_device_signals'),
+    'weekly_balance_notifications', pg_temp.dump_table_json('public', 'weekly_balance_notifications')
   ) as backup_json
 )
 select

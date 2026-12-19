@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { unstable_cache } from "next/cache";
 import { cashbackFor, dealScore } from "../score";
 import type { Deal, DealProvider } from "../types";
 import { hasSupabaseConfig, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
+import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@supabase/supabase-js";
 
 /**
@@ -102,16 +104,31 @@ type FlashSaleCacheDoc = {
 const SUPABASE_FLASH_MEMORY_TTL_MS = 15 * 60 * 1000;
 let memoryFlashData: { data: FlashSaleCacheDoc; fetchedAt: number } | null = null;
 
-async function readFromSupabase(): Promise<FlashSaleCacheDoc | null> {
-  if (memoryFlashData && Date.now() - memoryFlashData.fetchedAt < SUPABASE_FLASH_MEMORY_TTL_MS) {
-    return memoryFlashData.data;
-  }
+async function fetchFlashFromSupabaseRaw(): Promise<FlashSaleCacheDoc | null> {
   if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return null;
   try {
     const sb = createClient(supabaseUrl, supabasePublishableKey);
     const { data, error } = await sb.from("flash_sale_cache").select("data").eq("id", "latest").single();
     if (error || !data) return null;
-    const payload = data.data as FlashSaleCacheDoc;
+    return data.data as FlashSaleCacheDoc;
+  } catch {
+    return null;
+  }
+}
+
+const readCachedFlashFromSupabase = unstable_cache(
+  fetchFlashFromSupabaseRaw,
+  ["shopee-scrape-flash-cache-v1"],
+  { revalidate: 900 }
+);
+
+async function readFromSupabase(): Promise<FlashSaleCacheDoc | null> {
+  if (memoryFlashData && Date.now() - memoryFlashData.fetchedAt < SUPABASE_FLASH_MEMORY_TTL_MS) {
+    return memoryFlashData.data;
+  }
+  try {
+    const payload = await readCachedFlashFromSupabase().catch(() => fetchFlashFromSupabaseRaw());
+    if (!payload) return null;
     memoryFlashData = { data: payload, fetchedAt: Date.now() };
     return payload;
   } catch {
@@ -132,9 +149,9 @@ async function loadFlashData() {
   const cacheAge = flashData?.scrapedAt ? Date.now() - new Date(flashData.scrapedAt).getTime() : Infinity;
   const sessions = flashData?.sessions || [];
   const lastSessionEnd = sessions.length ? sessions[sessions.length - 1]?.endTime || 0 : 0;
-  const isStale = cacheAge > 2 * 60 * 60 * 1000 || (lastSessionEnd > 0 && nowSec > lastSessionEnd);
+  const isStale = cacheAge > 3 * 60 * 60 * 1000 || (lastSessionEnd > 0 && nowSec > lastSessionEnd);
 
-  // Tự động kéo dữ liệu mới khi cache rỗng hoặc đã cũ (> 2 giờ hoặc các phiên trước đã kết thúc)
+  // Tự động kéo dữ liệu mới khi cache rỗng hoặc đã cũ (> 3 giờ hoặc các phiên trước đã kết thúc)
   if (!flashData || isStale) {
     try {
       const { fetchShopeeFlashSale } = await import("@/scripts/shopee-scrape-flashsale.mjs");
@@ -145,11 +162,12 @@ async function loadFlashData() {
           totalSessions: freshSessions.length,
           sessions: freshSessions,
         };
-        // Đồng bộ lên Supabase Cloud ngầm
-        if (hasSupabaseConfig && supabaseUrl && supabasePublishableKey) {
-          const sb = createClient(supabaseUrl, supabasePublishableKey);
+        memoryFlashData = { data: flashData, fetchedAt: Date.now() };
+        // Đồng bộ lên Supabase Cloud ngầm bằng service_role
+        const sbAdmin = getSupabaseServiceClient();
+        if (sbAdmin) {
           Promise.resolve(
-            sb
+            sbAdmin
               .from("flash_sale_cache")
               .upsert({ id: "latest", data: flashData, updated_at: new Date().toISOString() })
           ).catch(() => {});

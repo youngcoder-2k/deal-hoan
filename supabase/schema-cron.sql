@@ -53,9 +53,9 @@ begin
     token := 'dealhoan_cron_secret_auto_sync_32chars_key';
   end if;
 
-  -- Thực hiện HTTP POST sang Vercel handler
+  -- Thực hiện HTTP POST sang Vercel handler (canonical domain)
   return net.http_post(
-    url := 'https://deal-hoan.vercel.app/api/cron/' || endpoint,
+    url := 'https://www.dealhoan.com/api/cron/' || endpoint,
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || trim(token)
@@ -74,7 +74,8 @@ begin
   for j in select jobid from cron.job where jobname in (
     'sync-shopee-orders-every-15-mins',
     'dealhoan-sync-deals',
-    'dealhoan-sync-orders'
+    'dealhoan-sync-orders',
+    'dealhoan-prune-audit-logs'
   ) loop
     perform cron.unschedule(j.jobid);
   end loop;
@@ -83,6 +84,7 @@ end $$;
 -- 5. Lập lịch tự động chạy ngầm (tối ưu băng thông Supabase):
 -- • dealhoan-sync-orders: Mỗi 30 phút chạy 1 lần
 -- • dealhoan-sync-deals: Mỗi 6 tiếng chạy 1 lần
+-- • dealhoan-prune-audit-logs: Mỗi ngày dọn log cũ > 14 ngày & lịch sử cron/pg_net cũ
 select cron.schedule(
   'dealhoan-sync-orders',
   '*/30 * * * *',
@@ -93,6 +95,22 @@ select cron.schedule(
   'dealhoan-sync-deals',
   '0 */6 * * *',
   $job$select dealhoan_private.invoke_sync('sync-deals');$job$
+);
+
+select cron.schedule(
+  'dealhoan-prune-audit-logs',
+  '30 20 * * *',
+  $job$
+    delete from public.system_audit_logs where created_at < now() - interval '14 days';
+    delete from cron.job_run_details where end_time < now() - interval '7 days';
+    do $prune$
+    begin
+      if to_regclass('net._http_response') is not null then
+        execute 'delete from net._http_response where created < now() - interval ''3 days''';
+      end if;
+    exception when others then null;
+    end $prune$;
+  $job$
 );
 
 commit;

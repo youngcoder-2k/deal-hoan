@@ -23,6 +23,8 @@ const CLAIM_COLUMNS =
   "id, user_id, order_id, platform, product_name, order_value, created_at";
 const WITHDRAWAL_COLUMNS =
   "id, amount, bank_name, bank_account_no, bank_account_name, status, note, created_at";
+const REFERRAL_COLUMNS =
+  "id, referrer_id, referee_id, ref_code, status, referrer_reward, referee_reward, referrer_min_qualifying, referee_min_qualifying, fraud_status, fraud_reasons, referee_email_normalized, expires_at, unlocked_at, expired_at, revoked_at, created_at, updated_at";
 
 export interface WalletData {
   balance: number;
@@ -115,25 +117,26 @@ export async function GET(request: NextRequest) {
           .select(ORDER_COLUMNS)
           .or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`)
           .order("ordered_at", { ascending: false })
-          .limit(200),
+          .limit(100),
         readClient
           .from("cashback_order_claims")
           .select(CLAIM_COLUMNS)
           .eq("user_id", user.id)
           .order("created_at", { ascending: false })
-          .limit(100),
+          .limit(50),
         readClient
           .from("withdrawal_requests")
           .select(WITHDRAWAL_COLUMNS)
           .eq("user_id", user.id)
           .order("created_at", { ascending: false })
-          .limit(100),
+          .limit(50),
         includeReferral
           ? readClient
               .from("user_referrals")
-              .select("*")
+              .select(REFERRAL_COLUMNS)
               .or(`referrer_id.eq.${user.id},referee_id.eq.${user.id}`)
               .order("created_at", { ascending: false })
+              .limit(100)
           : readClient
               .from("user_referrals")
               .select("id, referee_id, status")
@@ -145,7 +148,7 @@ export async function GET(request: NextRequest) {
               .select("referral_id, referee_id, commission_amount, status")
               .eq("referrer_id", user.id)
               .neq("status", "rejected")
-              .limit(1000)
+              .limit(300)
           : Promise.resolve({ data: null, error: null }),
       ]);
       let refRows = !refsRes.error && Array.isArray(refsRes.data) ? refsRes.data : [];
@@ -171,9 +174,10 @@ export async function GET(request: NextRequest) {
             includeReferral
               ? readClient
                   .from("user_referrals")
-                  .select("*")
+                  .select(REFERRAL_COLUMNS)
                   .or(`referrer_id.eq.${user.id},referee_id.eq.${user.id}`)
                   .order("created_at", { ascending: false })
+                  .limit(100)
               : Promise.resolve({ data: null, error: null }),
           ]);
           if (freshWalletRes.data) wallet = freshWalletRes.data;

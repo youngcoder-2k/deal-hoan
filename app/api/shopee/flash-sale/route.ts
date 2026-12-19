@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unstable_cache } from "next/cache";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { hasSupabaseConfig, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
@@ -9,7 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 const CACHE_DIR = path.join(process.cwd(), "lib/deals/cache");
 const CACHE_PATH = path.join(CACHE_DIR, "shopee-flash-sale.json");
 const SCRAPED_CACHE_PATH = path.join(CACHE_DIR, "shopee-scraped.json");
-const MAX_CACHE_AGE_MS = 30 * 60 * 1000; // 30 phút
+const MAX_CACHE_AGE_MS = 3 * 60 * 60 * 1000; // 3 giờ (khớp lịch GitHub Actions để tránh cào/upsert lặp)
 
 // Biến khóa để chống cào trùng lặp khi nhiều user vào cùng lúc
 let isScraping = false;
@@ -115,6 +116,24 @@ async function runBackgroundScrape(): Promise<CachePayload | null> {
   }
 }
 
+async function fetchFlashFromSupabaseRaw(): Promise<CachePayload | null> {
+  if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return null;
+  try {
+    const sb = createClient(supabaseUrl, supabasePublishableKey);
+    const { data, error } = await sb.from("flash_sale_cache").select("data").eq("id", "latest").single();
+    if (error || !data) return null;
+    return data.data as CachePayload;
+  } catch {
+    return null;
+  }
+}
+
+const readCachedFlashFromSupabase = unstable_cache(
+  fetchFlashFromSupabaseRaw,
+  ["shopee-flash-sale-db-v1"],
+  { revalidate: 900 }
+);
+
 async function readFromSupabase(bypassMemory = false): Promise<CachePayload | null> {
   if (
     !bypassMemory &&
@@ -123,12 +142,11 @@ async function readFromSupabase(bypassMemory = false): Promise<CachePayload | nu
   ) {
     return memoryFlashPayload.data;
   }
-  if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return null;
   try {
-    const sb = createClient(supabaseUrl, supabasePublishableKey);
-    const { data, error } = await sb.from("flash_sale_cache").select("data").eq("id", "latest").single();
-    if (error || !data) return null;
-    const payload = data.data as CachePayload;
+    const payload = bypassMemory
+      ? await fetchFlashFromSupabaseRaw()
+      : await readCachedFlashFromSupabase().catch(() => fetchFlashFromSupabaseRaw());
+    if (!payload) return null;
     memoryFlashPayload = { data: payload, fetchedAt: Date.now() };
     return payload;
   } catch {

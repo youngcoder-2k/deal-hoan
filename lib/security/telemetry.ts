@@ -21,9 +21,17 @@ export interface SecurityEventPayload {
 }
 
 const DEDUP_WINDOW_MS = 60_000;
+const NOISY_BOT_DEDUP_MS = 10 * 60_000;
 const FOREIGN_REFERER_DEDUP_MS = 10 * 60_000;
 const DEDUP_MAX_KEYS = 2000;
 const recentEvents = new Map<string, number>();
+
+const NOISY_BOT_ACTIONS = new Set<SecurityEventAction>([
+  "scraper_blocked",
+  "recon_probe_blocked",
+  "rate_limit_exceeded",
+  "tripwire_triggered",
+]);
 
 function shouldRecordEvent(key: string, windowMs: number): boolean {
   const now = Date.now();
@@ -46,9 +54,17 @@ function shouldRecordEvent(key: string, windowMs: number): boolean {
  * with `category = "security"` so Admin can inspect threats and foreign domains in real time.
  */
 export async function recordSecurityEvent(payload: SecurityEventPayload): Promise<boolean> {
+  const isNoisyBot = NOISY_BOT_ACTIONS.has(payload.action);
   const windowMs =
-    payload.action === "foreign_referer_visit" ? FOREIGN_REFERER_DEDUP_MS : DEDUP_WINDOW_MS;
-  const dedupKey = `${payload.action}:${payload.ip}:${payload.foreignHost || payload.path}`;
+    payload.action === "foreign_referer_visit"
+      ? FOREIGN_REFERER_DEDUP_MS
+      : isNoisyBot
+        ? NOISY_BOT_DEDUP_MS
+        : DEDUP_WINDOW_MS;
+  // Collapse multi-path vulnerability scans from the same IP into 1 log per 10 minutes
+  const dedupKey = isNoisyBot
+    ? `${payload.action}:${payload.ip}`
+    : `${payload.action}:${payload.ip}:${payload.foreignHost || payload.path}`;
   if (!shouldRecordEvent(dedupKey, windowMs)) {
     return false;
   }

@@ -44,13 +44,20 @@ select cron.schedule(
   $job$select dealhoan_private.invoke_sync('sync-deals');$job$
 );
 
--- 4. Tự động dọn log audit cũ quá 14 ngày & lịch sử cron cũ để tránh phình DB/egress
+-- 4. Tự động dọn log audit cũ quá 14 ngày & lịch sử cron/pg_net cũ để tránh phình DB/egress
 select cron.schedule(
   'dealhoan-prune-audit-logs',
   '30 20 * * *',
   $job$
     delete from public.system_audit_logs where created_at < now() - interval '14 days';
     delete from cron.job_run_details where end_time < now() - interval '7 days';
+    do $prune$
+    begin
+      if to_regclass('net._http_response') is not null then
+        execute 'delete from net._http_response where created < now() - interval ''3 days''';
+      end if;
+    exception when others then null;
+    end $prune$;
   $job$
 );
 

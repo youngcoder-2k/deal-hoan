@@ -4,6 +4,11 @@ import { getSupabaseAdminClient } from "@/lib/auth/admin";
 
 export const dynamic = "force-dynamic";
 
+const ORDER_COLUMNS =
+  "id, user_id, order_id, platform, product_name, product_image, order_value, commission_amount, cashback_amount, status, note, ordered_at";
+const CLAIM_COLUMNS =
+  "id, user_id, order_id, platform, product_name, order_value, created_at";
+
 export async function GET() {
   const db = await createSupabaseServerClient();
   if (!db) {
@@ -25,8 +30,8 @@ export async function GET() {
   const adminClient = getSupabaseAdminClient();
 
   const [confirmed, claims] = await Promise.all([
-    db.from("cashback_orders").select("*").or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`).order("ordered_at", { ascending: false }),
-    db.from("cashback_order_claims").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+    db.from("cashback_orders").select(ORDER_COLUMNS).or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`).order("ordered_at", { ascending: false }).limit(100),
+    db.from("cashback_order_claims").select(CLAIM_COLUMNS).eq("user_id", user.id).order("created_at", { ascending: false }).limit(50),
   ]);
   if (confirmed.error && claims.error && !adminClient) {
     return NextResponse.json({
@@ -40,9 +45,10 @@ export async function GET() {
     try {
       const { data: aOrders } = await adminClient
         .from("cashback_orders")
-        .select("*")
+        .select(ORDER_COLUMNS)
         .or(`user_id.eq.${user.id},sub_id.ilike.%${cleanHex}%`)
-        .order("ordered_at", { ascending: false });
+        .order("ordered_at", { ascending: false })
+        .limit(100);
       if (aOrders && aOrders.length > 0) verified = aOrders;
     } catch {}
   }
