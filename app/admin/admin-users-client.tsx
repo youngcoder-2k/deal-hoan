@@ -54,8 +54,10 @@ import {
 import { AdminTrackingTab } from "./admin-tracking-tab";
 import { AdminSecurityTab } from "./admin-security-tab";
 import AdminThemeSettingsCard from "./admin-theme-settings-card";
+import AdminMusicSettingsCard from "./admin-music-settings-card";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
+  type SiteMusicSettings,
   type SiteThemeId,
   type SiteThemeSettings,
 } from "@/lib/theme/site-theme-types";
@@ -267,6 +269,7 @@ export default function AdminUsersClient({
   const [referralSettings, setReferralSettings] = useState<ReferralSettings>(DEFAULT_REFERRAL_SETTINGS);
   const [siteTheme, setSiteTheme] = useState<SiteThemeSettings>(DEFAULT_SITE_THEME_SETTINGS);
   const [savingTheme, setSavingTheme] = useState(false);
+  const [savingMusic, setSavingMusic] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -1220,12 +1223,15 @@ export default function AdminUsersClient({
         if (data.siteTheme) {
           setSiteTheme(data.siteTheme);
         } else {
-          setSiteTheme({ activeTheme: nextTheme, updatedAt: new Date().toISOString() });
+          setSiteTheme((prev) => ({ ...prev, activeTheme: nextTheme, updatedAt: new Date().toISOString() }));
         }
         try {
           window.dispatchEvent(
             new CustomEvent("dealhoan:theme-updated", {
-              detail: { activeTheme: nextTheme },
+              detail: {
+                activeTheme: nextTheme,
+                music: data.siteTheme?.music ?? siteTheme.music,
+              },
             })
           );
         } catch {}
@@ -1247,6 +1253,56 @@ export default function AdminUsersClient({
     }
   };
 
+  const handleSaveSiteMusic = async (nextMusic: SiteMusicSettings) => {
+    setSavingMusic(true);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAdminFetchHeaders() },
+        body: JSON.stringify({ siteMusic: nextMusic }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.siteTheme) {
+          setSiteTheme(data.siteTheme);
+        } else {
+          setSiteTheme((prev) => ({
+            ...prev,
+            music: nextMusic,
+            updatedAt: new Date().toISOString(),
+          }));
+        }
+        try {
+          window.dispatchEvent(
+            new CustomEvent("dealhoan:theme-updated", {
+              detail: {
+                activeTheme: data.siteTheme?.activeTheme ?? siteTheme.activeTheme,
+                music: data.siteTheme?.music ?? nextMusic,
+              },
+            })
+          );
+        } catch {}
+        const activeCount = nextMusic.tracks.filter((t) => t.enabled).length;
+        setToastMsg(
+          nextMusic.enabled
+            ? `🎵 Đã lưu cài đặt nhạc nền (${activeCount} bài đang bật, chế độ ${
+                nextMusic.playMode === "sequential" ? "theo thứ tự" : "ngẫu nhiên"
+              })!`
+            : "✓ Đã tắt nhạc nền trên trang người dùng!"
+        );
+        setTimeout(() => setToastMsg(null), 3500);
+      } else {
+        setToastMsg("⚠️ " + (data.error || "Không thể lưu cài đặt nhạc nền."));
+        setTimeout(() => setToastMsg(null), 3500);
+      }
+    } catch {
+      setToastMsg("⚠️ Lỗi kết nối khi lưu cài đặt nhạc nền.");
+      setTimeout(() => setToastMsg(null), 3500);
+    } finally {
+      setSavingMusic(false);
+    }
+  };
+
   // Lưu cấu hình tỷ lệ hoàn tiền & chương trình giới thiệu
   const handleSaveSettings = async () => {
     setSavingSettings(true);
@@ -1258,14 +1314,27 @@ export default function AdminUsersClient({
           ...boosterSettings,
           referralSettings,
           siteTheme: siteTheme.activeTheme,
+          siteMusic: siteTheme.music,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
         if (data.settings) setBoosterSettings(data.settings);
         if (data.referralSettings) setReferralSettings(data.referralSettings);
-        if (data.siteTheme) setSiteTheme(data.siteTheme);
-        setToastMsg("✓ Đã lưu cấu hình hệ thống & giới thiệu thành công!");
+        if (data.siteTheme) {
+          setSiteTheme(data.siteTheme);
+          try {
+            window.dispatchEvent(
+              new CustomEvent("dealhoan:theme-updated", {
+                detail: {
+                  activeTheme: data.siteTheme.activeTheme,
+                  music: data.siteTheme.music,
+                },
+              })
+            );
+          } catch {}
+        }
+        setToastMsg("✓ Đã lưu cấu hình hệ thống, nhạc nền & giới thiệu thành công!");
         setTimeout(() => setToastMsg(null), 3500);
       } else {
         setToastMsg("⚠️ " + (data.error || "Không thể lưu cấu hình."));
@@ -3055,6 +3124,23 @@ export default function AdminUsersClient({
               siteTheme={siteTheme}
               saving={savingTheme}
               onSelectTheme={handleSelectSiteTheme}
+            />
+
+            <AdminMusicSettingsCard
+              music={siteTheme.music}
+              saving={savingMusic}
+              onChange={(nextMusic) =>
+                setSiteTheme((prev) => ({
+                  ...prev,
+                  music: nextMusic,
+                }))
+              }
+              onSave={handleSaveSiteMusic}
+              getHeaders={getAdminFetchHeaders}
+              onToast={(msg) => {
+                setToastMsg(msg);
+                setTimeout(() => setToastMsg(null), 4000);
+              }}
             />
 
             <AdminReferralSettingsCard

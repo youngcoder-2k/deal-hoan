@@ -9,7 +9,7 @@ import ReferralTracker from "@/app/components/referral-tracker";
 import { SiteChrome } from "@/app/components/site-chrome";
 import { SiteThemeProvider } from "@/app/components/site-theme-provider";
 import { SITE_CONTACT } from "@/lib/content/contact";
-import { activeSiteTheme, themedMetadata } from "@/lib/seo/themed-metadata";
+import { activeSiteThemeSettings, themedMetadata } from "@/lib/seo/themed-metadata";
 import {
   DEFAULT_OG_IMAGE,
   DEFAULT_SEO_KEYWORDS,
@@ -169,7 +169,8 @@ const scrollResetScript = `try{if("scrollRestoration"in history){history.scrollR
 const themeInitScript = `try{var p=location.pathname||"";if(p==="/admin"||p.indexOf("/admin/")===0){document.documentElement.dataset.siteTheme="default";}else{var q=new URLSearchParams(location.search).get("theme");if(q){var v=q.trim().toLowerCase();if(v==="default"||v==="normal"||v==="standard"){document.documentElement.dataset.siteTheme="default";}else if(v==="christmas"||v==="xmas"||v==="noel"||v==="giang-sinh"){document.documentElement.dataset.siteTheme="christmas";}}}}catch(e){}`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const activeTheme = await activeSiteTheme();
+  const siteThemeSettings = await activeSiteThemeSettings();
+  const activeTheme = siteThemeSettings.activeTheme;
 
   return (
     <html
@@ -185,7 +186,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(siteGraphJsonLd) }}
         />
-        <SiteThemeProvider initialTheme={activeTheme}>
+        <SiteThemeProvider
+          initialTheme={activeTheme}
+          initialMusic={siteThemeSettings.music}
+        >
           <ReferralTracker />
           <InAppBrowserGuard />
           <SiteChrome>{children}</SiteChrome>

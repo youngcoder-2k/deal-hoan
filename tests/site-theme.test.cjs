@@ -136,7 +136,12 @@ test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidd
 });
 
 test("ChristmasMusicPlayer playlist includes both MP3 assets and randomizes without immediate repeat", () => {
-  const { CHRISTMAS_AUDIO_TRACKS, pickRandomTrackIndex, pickNextRandomTrackIndex } = musicPlayerMod;
+  const {
+    CHRISTMAS_AUDIO_TRACKS,
+    pickRandomTrackIndex,
+    pickNextRandomTrackIndex,
+    pickNextTrackIndex,
+  } = musicPlayerMod;
 
   assert.deepEqual(Array.from(CHRISTMAS_AUDIO_TRACKS), [
     "/audio/christmas-bg.mp3",
@@ -156,7 +161,12 @@ test("ChristmasMusicPlayer playlist includes both MP3 assets and randomizes with
   assert.equal(pickNextRandomTrackIndex(0, 2, () => 0.2), 1);
   assert.equal(pickNextRandomTrackIndex(1, 2, () => 0.9), 0);
 
-  // With 3 tracks, next track is always different from current
+  // Sequential mode rotates in order (0 -> 1 -> 2 -> 0)
+  assert.equal(pickNextTrackIndex(0, 3, "sequential"), 1);
+  assert.equal(pickNextTrackIndex(1, 3, "sequential"), 2);
+  assert.equal(pickNextTrackIndex(2, 3, "sequential"), 0);
+
+  // With 3 tracks in random mode, next track is always different from current
   for (let cur = 0; cur < 3; cur++) {
     for (const r of [0, 0.49, 0.5, 0.99]) {
       const next = pickNextRandomTrackIndex(cur, 3, () => r);
@@ -164,4 +174,60 @@ test("ChristmasMusicPlayer playlist includes both MP3 assets and randomizes with
       assert.ok(next >= 0 && next < 3);
     }
   }
+});
+
+test("SiteMusicSettings validates audio URLs, normalizes volume/modes, and controls ChristmasMusicPlayer rendering", () => {
+  assert.equal(themeTypes.isSafeAudioUrl("/audio/christmas-bg.mp3"), true);
+  assert.equal(
+    themeTypes.isSafeAudioUrl("https://abc.supabase.co/storage/v1/object/public/site-audio/song.mp3"),
+    true
+  );
+  assert.equal(themeTypes.isSafeAudioUrl("javascript:alert(1)"), false);
+  assert.equal(themeTypes.isSafeAudioUrl("http://insecure.example.com/song.mp3"), false);
+  assert.equal(themeTypes.isSafeAudioUrl("https://127.0.0.1/song.mp3"), false);
+  assert.equal(themeTypes.isSafeAudioUrl("/audio/../secret.mp3"), false);
+
+  const normalized = themeTypes.normalizeSiteMusicSettings({
+    enabled: true,
+    scope: "all",
+    playMode: "sequential",
+    volume: 1.8,
+    tracks: [
+      { id: "ok1", title: "Bài custom", url: "https://cdn.example.com/a.mp3", enabled: true },
+      { id: "dup", title: "Trùng URL", url: "https://cdn.example.com/a.mp3", enabled: true },
+      { id: "bad", title: "XSS", url: "javascript:alert(1)", enabled: true },
+    ],
+  });
+  assert.equal(normalized.volume, 1);
+  assert.equal(normalized.scope, "all");
+  assert.equal(normalized.playMode, "sequential");
+  assert.equal(normalized.tracks.length, 1);
+  assert.equal(normalized.tracks[0].url, "https://cdn.example.com/a.mp3");
+
+  // Disabled music renders nothing even on christmas theme
+  const disabledHtml = renderToStaticMarkup(
+    React.createElement(
+      SiteThemeProvider,
+      {
+        initialTheme: "christmas",
+        initialMusic: { ...normalized, enabled: false },
+      },
+      React.createElement(ChristmasMusicPlayer)
+    )
+  );
+  assert.equal(disabledHtml, "");
+
+  // scope="all" with 1 custom track renders on default theme with loop enabled
+  const customSingleHtml = renderToStaticMarkup(
+    React.createElement(
+      SiteThemeProvider,
+      {
+        initialTheme: "default",
+        initialMusic: normalized,
+      },
+      React.createElement(ChristmasMusicPlayer)
+    )
+  );
+  assert.match(customSingleHtml, /<audio[^>]+src="https:\/\/cdn\.example\.com\/a\.mp3"/);
+  assert.match(customSingleHtml, /<audio[^>]*\bloop(?:=""|\s|>)/);
 });

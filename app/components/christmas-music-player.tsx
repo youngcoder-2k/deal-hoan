@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSiteTheme } from "./site-theme-provider";
+import {
+  DEFAULT_SITE_MUSIC_TRACKS,
+  isSafeAudioUrl,
+  type SiteMusicPlayMode,
+} from "@/lib/theme/site-theme-types";
 import s from "./christmas-music-player.module.css";
 
-export const CHRISTMAS_AUDIO_TRACKS = [
-  "/audio/christmas-bg.mp3",
-  "/audio/christmas-last-christmas.mp3",
-] as const;
-
-const DEFAULT_VOLUME = 0.35;
+export const CHRISTMAS_AUDIO_TRACKS = DEFAULT_SITE_MUSIC_TRACKS.map((t) => t.url);
 
 /**
  * Chọn ngẫu nhiên 1 chỉ số bài hát trong danh sách [0, trackCount - 1].
@@ -21,19 +21,35 @@ export function pickRandomTrackIndex(trackCount: number, rng: () => number = Mat
 }
 
 /**
- * Chọn ngẫu nhiên bài tiếp theo KHÁC bài hiện tại (khi danh sách có >= 2 bài)
- * để tránh lặp lại cùng 1 bài ngay sau khi vừa phát xong.
+ * Chọn bài hát tiếp theo theo chế độ phát:
+ * - "sequential": chạy nối tiếp vòng tròn (0 -> 1 -> 2 -> 0)
+ * - "random": chọn ngẫu nhiên bài KHÁC bài hiện tại (khi danh sách có >= 2 bài)
+ */
+export function pickNextTrackIndex(
+  currentIndex: number,
+  trackCount: number,
+  playMode: SiteMusicPlayMode = "random",
+  rng: () => number = Math.random
+): number {
+  if (trackCount <= 1) return 0;
+  const safeCurrent = ((currentIndex % trackCount) + trackCount) % trackCount;
+  if (playMode === "sequential") {
+    return (safeCurrent + 1) % trackCount;
+  }
+  const offset = 1 + Math.floor(rng() * (trackCount - 1));
+  const safeOffset = Math.max(1, Math.min(trackCount - 1, offset));
+  return (safeCurrent + safeOffset) % trackCount;
+}
+
+/**
+ * Alias tương thích ngược cho chế độ random không lặp liền kề.
  */
 export function pickNextRandomTrackIndex(
   currentIndex: number,
   trackCount: number,
   rng: () => number = Math.random
 ): number {
-  if (trackCount <= 1) return 0;
-  const offset = 1 + Math.floor(rng() * (trackCount - 1));
-  const safeOffset = Math.max(1, Math.min(trackCount - 1, offset));
-  const safeCurrent = ((currentIndex % trackCount) + trackCount) % trackCount;
-  return (safeCurrent + safeOffset) % trackCount;
+  return pickNextTrackIndex(currentIndex, trackCount, "random", rng);
 }
 
 function SpeakerOnIcon() {
@@ -79,25 +95,64 @@ function SpeakerOffIcon() {
 }
 
 /**
- * Phát nhạc nền Giáng Sinh trực tiếp bằng thẻ <audio> (.mp3 nội bộ)
- * chọn ngẫu nhiên từ danh sách bài hát Giáng Sinh và tự chuyển sang bài khác khi phát xong.
- * Chỉ kích hoạt khi theme Giáng Sinh đang bật (tự tắt trên /admin hoặc khi đổi về theme Mặc định).
+ * Phát nhạc nền trực tiếp bằng thẻ <audio> theo cấu hình danh sách bài hát từ Admin
+ * (hỗ trợ phát ngẫu nhiên hoặc theo thứ tự, tùy chỉnh âm lượng, bật/tắt & upload MP3).
+ * Luôn tự tắt trên /admin; mặc định chỉ kích hoạt khi giao diện Giáng Sinh đang bật (hoặc mọi giao diện nếu Admin chọn).
  */
 export default function ChristmasMusicPlayer() {
-  const { isChristmas } = useSiteTheme();
+  const { isChristmas, isAdminRoute, music } = useSiteTheme();
+
+  const activeTracks = useMemo(
+    () => (music?.tracks || []).filter((t) => t.enabled && isSafeAudioUrl(t.url)),
+    [music?.tracks]
+  );
+  const tracksSignature = useMemo(
+    () => activeTracks.map((t) => t.url).join("\n"),
+    [activeTracks]
+  );
+
+  const shouldRenderPlayer =
+    !isAdminRoute &&
+    Boolean(music?.enabled) &&
+    activeTracks.length > 0 &&
+    (music.scope === "all" || isChristmas);
+
   const audioRef = useRef<HTMLAudioElement>(null);
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
   const isEnabledRef = useRef(true);
   const isAudibleRef = useRef(false);
   const trackIndexRef = useRef(0);
+  const activeTracksRef = useRef(activeTracks);
+  const playModeRef = useRef<SiteMusicPlayMode>(music?.playMode || "random");
+  const volumeRef = useRef<number>(
+    Math.max(0.05, Math.min(1, Number(music?.volume ?? 0.35) || 0.35))
+  );
+
   const [isEnabled, setIsEnabled] = useState(true);
   const [isAudible, setIsAudible] = useState(false);
+  const [currentTrackTitle, setCurrentTrackTitle] = useState<string>("");
+
+  useEffect(() => {
+    activeTracksRef.current = activeTracks;
+  }, [activeTracks]);
+
+  useEffect(() => {
+    playModeRef.current = music?.playMode === "sequential" ? "sequential" : "random";
+  }, [music?.playMode]);
+
+  useEffect(() => {
+    const nextVol = Math.max(0.05, Math.min(1, Number(music?.volume ?? 0.35) || 0.35));
+    volumeRef.current = nextVol;
+    if (audioRef.current) {
+      audioRef.current.volume = nextVol;
+    }
+  }, [music?.volume]);
 
   const attemptPlay = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !isEnabledRef.current) return;
     audio.muted = false;
-    audio.volume = DEFAULT_VOLUME;
+    audio.volume = volumeRef.current;
     try {
       const promise = audio.play();
       if (promise && typeof promise.then === "function") {
@@ -123,7 +178,7 @@ export default function ChristmasMusicPlayer() {
   }, []);
 
   useEffect(() => {
-    if (!isChristmas) {
+    if (!shouldRenderPlayer) {
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
@@ -134,18 +189,22 @@ export default function ChristmasMusicPlayer() {
     }
 
     const audio = audioRef.current;
-    if (!audio) return;
+    const tracks = activeTracksRef.current;
+    if (!audio || tracks.length === 0) return;
 
     isEnabledRef.current = true;
     audio.muted = false;
-    audio.volume = DEFAULT_VOLUME;
+    audio.volume = volumeRef.current;
 
-    // Chọn ngẫu nhiên bài mở đầu trên client (SSR luôn render bài 0 để không lệch hydration)
-    const startIndex = pickRandomTrackIndex(CHRISTMAS_AUDIO_TRACKS.length);
+    // Chọn bài mở đầu trên client (SSR luôn render bài 0 để không lệch hydration)
+    const startIndex =
+      playModeRef.current === "sequential" ? 0 : pickRandomTrackIndex(tracks.length);
     trackIndexRef.current = startIndex;
-    const startSrc = CHRISTMAS_AUDIO_TRACKS[startIndex];
-    if (audio.getAttribute("src") !== startSrc) {
-      audio.src = startSrc;
+    const startTrack = tracks[startIndex];
+    queueMicrotask(() => setCurrentTrackTitle(startTrack.title));
+
+    if (audio.getAttribute("src") !== startTrack.url) {
+      audio.src = startTrack.url;
       audio.load();
     }
 
@@ -166,12 +225,17 @@ export default function ChristmasMusicPlayer() {
     };
 
     const switchToNextTrack = () => {
-      const nextIndex = pickNextRandomTrackIndex(
+      const currentList = activeTracksRef.current;
+      if (currentList.length === 0) return;
+      const nextIndex = pickNextTrackIndex(
         trackIndexRef.current,
-        CHRISTMAS_AUDIO_TRACKS.length
+        currentList.length,
+        playModeRef.current
       );
       trackIndexRef.current = nextIndex;
-      audio.src = CHRISTMAS_AUDIO_TRACKS[nextIndex];
+      const nextTrack = currentList[nextIndex];
+      setCurrentTrackTitle(nextTrack.title);
+      audio.src = nextTrack.url;
       audio.currentTime = 0;
       audio.load();
       if (isEnabledRef.current) {
@@ -199,12 +263,13 @@ export default function ChristmasMusicPlayer() {
 
     const handleEnded = () => {
       if (disposed || !isEnabledRef.current) return;
+      if (activeTracksRef.current.length <= 1) return;
       switchToNextTrack();
     };
 
     const handleError = () => {
       if (disposed || !isEnabledRef.current) return;
-      if (errorRetries >= CHRISTMAS_AUDIO_TRACKS.length - 1) return;
+      if (errorRetries >= activeTracksRef.current.length - 1) return;
       errorRetries += 1;
       switchToNextTrack();
     };
@@ -257,7 +322,7 @@ export default function ChristmasMusicPlayer() {
     document.addEventListener("WeixinJSBridgeReady", onBridgeReady);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    // Thử tự phát ngay khi vào trang (thành công ngay trên Zalo/FB Android WebView & trình duyệt cho phép)
+    // Thử tự phát ngay khi vào trang
     attemptPlay();
 
     return () => {
@@ -271,7 +336,7 @@ export default function ChristmasMusicPlayer() {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       audio.pause();
     };
-  }, [isChristmas, attemptPlay]);
+  }, [shouldRenderPlayer, tracksSignature, attemptPlay]);
 
   const handleToggle = () => {
     const audio = audioRef.current;
@@ -297,21 +362,22 @@ export default function ChristmasMusicPlayer() {
     attemptPlay();
   };
 
-  if (!isChristmas) return null;
+  if (!shouldRenderPlayer) return null;
 
   const isWaitingUnlock = isEnabled && !isAudible;
   const btnClassName = [
     s.toggleBtn,
     !isEnabled ? s.muted : isAudible ? s.playing : s.attention,
   ].join(" ");
+  const activeTitle = currentTrackTitle || activeTracks[0]?.title || "Nhạc nền Giáng Sinh";
 
   return (
     <div className={`christmas-music-root ${s.root}`}>
       <audio
         ref={audioRef}
-        src={CHRISTMAS_AUDIO_TRACKS[0]}
+        src={activeTracks[0].url}
         autoPlay
-        loop={CHRISTMAS_AUDIO_TRACKS.length <= 1}
+        loop={activeTracks.length <= 1}
         preload="auto"
         playsInline
         aria-hidden="true"
@@ -323,7 +389,11 @@ export default function ChristmasMusicPlayer() {
         className={btnClassName}
         aria-label={isEnabled ? "Tắt nhạc nền Giáng Sinh" : "Bật nhạc nền Giáng Sinh"}
         aria-pressed={isEnabled}
-        title={isEnabled ? "Đang bật nhạc Giáng Sinh — Bấm để tắt" : "Đang tắt nhạc Giáng Sinh — Bấm để bật"}
+        title={
+          isEnabled
+            ? `Đang bật: ${activeTitle} — Bấm để tắt`
+            : `Đang tắt nhạc nền (${activeTitle}) — Bấm để bật`
+        }
       >
         {isEnabled && (
           <span className={s.orbClip} aria-hidden="true">

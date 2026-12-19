@@ -12,6 +12,7 @@ import {
   getSiteThemeSettings,
   normalizeSiteTheme,
   updateSiteThemeSettings,
+  type SiteMusicSettings,
 } from "@/lib/theme/site-theme";
 import { logAuditEvent } from "@/lib/audit/logger";
 
@@ -82,6 +83,13 @@ export async function POST(request: NextRequest) {
             ? body.activeTheme
             : undefined;
 
+    const rawMusicInput: Partial<SiteMusicSettings> | undefined =
+      body.siteMusic && typeof body.siteMusic === "object"
+        ? (body.siteMusic as Partial<SiteMusicSettings>)
+        : body.siteTheme && typeof body.siteTheme === "object" && body.siteTheme.music && typeof body.siteTheme.music === "object"
+          ? (body.siteTheme.music as Partial<SiteMusicSettings>)
+          : undefined;
+
     const updatedBooster =
       userCashbackPercent !== undefined
         ? await updateBoosterSettings(
@@ -99,11 +107,17 @@ export async function POST(request: NextRequest) {
         : await getReferralSettings();
 
     const updatedTheme =
-      rawThemeInput !== undefined
-        ? await updateSiteThemeSettings(normalizeSiteTheme(rawThemeInput), userEmail)
+      rawThemeInput !== undefined || rawMusicInput !== undefined
+        ? await updateSiteThemeSettings(
+            {
+              ...(rawThemeInput !== undefined ? { activeTheme: normalizeSiteTheme(rawThemeInput) } : {}),
+              ...(rawMusicInput !== undefined ? { music: rawMusicInput } : {}),
+            },
+            userEmail
+          )
         : await getSiteThemeSettings();
 
-    if (rawThemeInput !== undefined) {
+    if (rawThemeInput !== undefined || rawMusicInput !== undefined) {
       try {
         revalidatePath("/", "layout");
         revalidatePath("/");
@@ -124,6 +138,11 @@ export async function POST(request: NextRequest) {
     if (rawThemeInput !== undefined) {
       summaryParts.push(`giao diện ${updatedTheme.activeTheme}`);
     }
+    if (rawMusicInput !== undefined) {
+      summaryParts.push(
+        `nhạc nền (${updatedTheme.music.enabled ? "bật" : "tắt"}, ${updatedTheme.music.tracks.filter((t) => t.enabled).length}/${updatedTheme.music.tracks.length} bài)`
+      );
+    }
 
     void logAuditEvent({
       category: "settings",
@@ -142,6 +161,9 @@ export async function POST(request: NextRequest) {
         safetyMarginPercent: updatedBooster.safetyMarginPercent,
         referralUpdated: Boolean(body.referralSettings && typeof body.referralSettings === "object"),
         siteTheme: updatedTheme.activeTheme,
+        musicUpdated: rawMusicInput !== undefined,
+        musicTrackCount: updatedTheme.music.tracks.length,
+        musicPlayMode: updatedTheme.music.playMode,
       },
     });
 

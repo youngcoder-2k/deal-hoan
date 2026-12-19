@@ -4,20 +4,31 @@ import { revalidateTag, unstable_cache } from "next/cache";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
+  normalizeSiteMusicSettings,
   normalizeSiteTheme,
   normalizeSiteThemeSettings,
+  type SiteMusicSettings,
   type SiteThemeId,
   type SiteThemeSettings,
 } from "./site-theme-types";
 
 export {
   DEFAULT_ACTIVE_THEME,
+  DEFAULT_SITE_MUSIC_SETTINGS,
+  DEFAULT_SITE_MUSIC_TRACKS,
   DEFAULT_SITE_THEME_SETTINGS,
   SITE_THEME_OPTIONS,
   VALID_SITE_THEMES,
   isAdminRoutePath,
+  isSafeAudioUrl,
+  normalizeSiteMusicSettings,
+  normalizeSiteMusicTracks,
   normalizeSiteTheme,
   normalizeSiteThemeSettings,
+  type SiteMusicPlayMode,
+  type SiteMusicScope,
+  type SiteMusicSettings,
+  type SiteMusicTrack,
   type SiteThemeId,
   type SiteThemeOption,
   type SiteThemeSettings,
@@ -27,7 +38,7 @@ const SETTINGS_ROW_ID = "site_theme";
 const SETTINGS_FILE_PATH = path.join(process.cwd(), "data", "site-theme.json");
 const DB_CACHE_TTL_MS = 10 * 60_000; // 10 minutes (revalidated immediately on admin change)
 
-let cachedThemeSettings: SiteThemeSettings = { ...DEFAULT_SITE_THEME_SETTINGS };
+let cachedThemeSettings: SiteThemeSettings = normalizeSiteThemeSettings(DEFAULT_SITE_THEME_SETTINGS);
 let isInitialized = false;
 let lastDbLoadedAt = 0;
 
@@ -57,7 +68,7 @@ async function fetchThemeRowFromSupabase(): Promise<SiteThemeSettings | null> {
 
 const readCachedThemeFromSupabase = unstable_cache(
   fetchThemeRowFromSupabase,
-  ["site-theme-settings-v1"],
+  ["site-theme-settings-v2"],
   { revalidate: 600, tags: ["site-theme"] }
 );
 
@@ -71,7 +82,7 @@ function loadThemeFromFile(): SiteThemeSettings {
   } catch (err) {
     console.warn("Failed to read data/site-theme.json, using default theme:", err);
   }
-  return { ...DEFAULT_SITE_THEME_SETTINGS };
+  return normalizeSiteThemeSettings(DEFAULT_SITE_THEME_SETTINGS);
 }
 
 function saveThemeToFile(settings: SiteThemeSettings): void {
@@ -130,12 +141,40 @@ export async function getSiteThemeSettings(
   return local;
 }
 
+export type SiteThemeUpdatePatch =
+  | SiteThemeId
+  | {
+      activeTheme?: SiteThemeId;
+      music?: Partial<SiteMusicSettings>;
+    };
+
 export async function updateSiteThemeSettings(
-  activeTheme: SiteThemeId,
+  patch: SiteThemeUpdatePatch,
   updatedBy = "admin"
 ): Promise<SiteThemeSettings> {
+  const current = await getSiteThemeSettings({ forceRefresh: true }).catch(() =>
+    getSiteThemeSettingsSync()
+  );
+
+  const nextTheme: SiteThemeId =
+    typeof patch === "string"
+      ? normalizeSiteTheme(patch, current.activeTheme)
+      : patch.activeTheme !== undefined
+        ? normalizeSiteTheme(patch.activeTheme, current.activeTheme)
+        : current.activeTheme;
+
+  const nextMusic: SiteMusicSettings =
+    typeof patch === "object" && patch.music !== undefined
+      ? normalizeSiteMusicSettings({
+          ...current.music,
+          ...patch.music,
+          tracks: patch.music.tracks !== undefined ? patch.music.tracks : current.music.tracks,
+        })
+      : normalizeSiteMusicSettings(current.music);
+
   const next: SiteThemeSettings = {
-    activeTheme: normalizeSiteTheme(activeTheme),
+    activeTheme: nextTheme,
+    music: nextMusic,
     updatedAt: new Date().toISOString(),
     updatedBy,
   };

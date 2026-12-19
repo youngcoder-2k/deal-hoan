@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { getSiteThemeSettings } from "@/lib/theme/site-theme";
+import {
+  DEFAULT_SITE_MUSIC_SETTINGS,
+  getSiteThemeSettings,
+} from "@/lib/theme/site-theme";
 
 export const dynamic = "force-dynamic";
 
 /**
  * GET /api/theme
- * Trả về theme giao diện đang kích hoạt cho các màn hình người dùng (public, cached 15s trong bộ nhớ server).
+ * Trả về theme giao diện & cấu hình nhạc nền đang kích hoạt cho các màn hình người dùng.
  */
 export async function GET() {
   try {
@@ -13,6 +16,7 @@ export async function GET() {
     return NextResponse.json(
       {
         activeTheme: siteTheme.activeTheme,
+        music: siteTheme.music,
         updatedAt: siteTheme.updatedAt ?? null,
       },
       {
@@ -23,7 +27,11 @@ export async function GET() {
     );
   } catch {
     return NextResponse.json(
-      { activeTheme: "default", updatedAt: null },
+      {
+        activeTheme: "default",
+        music: DEFAULT_SITE_MUSIC_SETTINGS,
+        updatedAt: null,
+      },
       { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } }
     );
   }
