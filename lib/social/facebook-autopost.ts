@@ -658,7 +658,7 @@ export async function generateFacebookPostWithAi(
 
   const fetcher = options?.fetcher ?? fetch;
   const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
-  const { targetDateLabel, upcomingSlot, slotLine } = computeSlotTimingContext(
+  const { isNightPreview, targetDateLabel, upcomingSlot, slotLine } = computeSlotTimingContext(
     vnHour,
     dateLabel,
     nowMs
@@ -696,20 +696,26 @@ export async function generateFacebookPostWithAi(
   const systemPrompt = [
     "Bạn là admin Fanpage săn mã Shopee & hoàn tiền 'Deal Hoàn' tại Việt Nam.",
     "Nhiệm vụ: viết nội dung Facebook ngắn gọn, tự nhiên như người thật, dễ đọc trên điện thoại, KHÔNG sáo rỗng quảng cáo.",
+    "Sự thật thương hiệu BẮT BUỘC đúng: DealHoàn là WEBSITE (tuyệt đối không gọi là 'app'), hoàn TIỀN MẶT về ví ngân hàng (không gọi là 'hoàn xu').",
+    "Giữ CHÍNH XÁC con số giảm giá & trần giảm (ví dụ '50% tối đa 500K' KHÔNG được viết nhầm thành '50k').",
     "Bắt buộc trả về DUY NHẤT JSON hợp lệ có đúng 2 key: `caption` (string) và `commentIntro` (string).",
     linkPlacementRule,
     "Không bịa ra mức giảm giá, phần trăm hoàn tiền, hay mã nhập tay ngoài dữ liệu được cung cấp.",
   ].join(" ");
 
+  const timingNote = isNightPreview
+    ? `Hiện đang là buổi tối ngày ${dateLabel}, bài này nhắc trước khung 0H đêm nay (rạng sáng ${targetDateLabel}). KHÔNG viết là 'Tối ${targetDateLabel}'.`
+    : `Hiện đang là ngày ${dateLabel}, bài này nhắc trước khung ${upcomingSlot} hôm nay. KHÔNG viết kiểu 'sắp đến ngày ${targetDateLabel}'.`;
+
   const userPrompt = [
-    `Ngày mục tiêu: ${targetDateLabel}. Khung sale sắp mở: ${upcomingSlot}.`,
+    timingNote,
     `Lịch khung giờ tham khảo: ${slotLine}`,
     `Phong cách viết lần này: ${styleAngle}.`,
     `Các mã nổi bật đang có:\n${highlightContext}`,
     avoidBlock,
     "\nYêu cầu JSON:",
-    "- `caption`: 3-6 dòng ngắn gọn (khoảng 180-480 ký tự), tự nhiên, kêu gọi lưu mã trước giờ mở lượt & nhắc nhẹ mẹo dán link qua DealHoàn để được hoàn thêm tiền (nếu tự nhiên, không nhồi URL).",
-    "- `commentIntro`: 1 câu ngắn dẫn vào danh sách link lưu mã bên dưới (ví dụ nhắc khách lưu mã trước khi thanh toán), KHÔNG kèm URL.",
+    "- `caption`: 3-6 dòng ngắn gọn (khoảng 180-480 ký tự), xuống dòng thoáng mắt dễ đọc trên điện thoại, kêu gọi lưu mã trước giờ mở lượt & nhắc nhẹ mẹo dán link qua web DealHoàn để được hoàn thêm tiền mặt về ví (không nhồi URL).",
+    "- `commentIntro`: 1 câu ngắn dẫn vào danh sách link lưu mã bên dưới, khớp đúng buổi/khung giờ, KHÔNG kèm URL.",
   ].join("\n");
 
   const linksBlock = buildLinksBlock(settings);
