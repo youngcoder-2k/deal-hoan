@@ -111,6 +111,25 @@ test("resolveVoucherShortlink unwraps dealgiare.com -> clean Shopee URL preservi
   assert.equal(originInside.searchParams.get("signature"), "2a8e8efc");
 });
 
+test("resolveVoucherShortlink drops unresolved third-party s.shopee.vn shortlinks instead of leaking Last-Click commission", async () => {
+  const load = loadTs({});
+  const { resolveVoucherShortlink } = load("lib/deals/telegram-vouchers.ts");
+
+  // Simulate Shopee blocking/timing out when unwrapping a third-party s.shopee.vn affiliate shortlink
+  const failingFetcher = async () => {
+    throw new Error("timeout");
+  };
+
+  const leaked = await resolveVoucherShortlink("https://s.shopee.vn/ThirdPartyAffSlug", {
+    fetcher: failingFetcher,
+  });
+  assert.equal(
+    leaked,
+    null,
+    "Must return null when a third-party s.shopee.vn shortlink cannot be unwrapped to a canonical shopee.vn URL"
+  );
+});
+
 test("isPeakVoucherBurstWindow matches first 5 minutes of VN sale slots only", () => {
   const load = loadTs({});
   const { isPeakVoucherBurstWindow } = load("lib/deals/telegram-vouchers.ts");

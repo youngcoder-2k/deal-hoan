@@ -207,10 +207,12 @@ export async function resolveVoucherShortlink(
         }
         if (host === "s.shopee.vn" || host === "vn.shp.ee" || host === "shp.ee" || host === "shope.ee") {
           const expanded = await resolveShopeeShortlink(current, { fetcher });
-          if (expanded && isShopeeUrl(expanded)) {
+          if (expanded && isShopeeUrl(expanded) && !isWrapperShortlink(expanded)) {
             const cleaned = cleanShopeeUrl(expanded);
-            resolvedUrlCache.set(trimmed, { url: cleaned, expiresAt: now + SHORTLINK_CACHE_TTL_MS });
-            return cleaned;
+            if (cleaned && isShopeeUrl(cleaned) && !isWrapperShortlink(cleaned)) {
+              resolvedUrlCache.set(trimmed, { url: cleaned, expiresAt: now + SHORTLINK_CACHE_TTL_MS });
+              return cleaned;
+            }
           }
           break;
         }
