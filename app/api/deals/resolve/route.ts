@@ -152,7 +152,7 @@ export async function POST(request: NextRequest) {
     ];
     const allowedHost = allowedDomains.some((domain) => host === domain || host.endsWith(`.${domain}`));
     if (!allowedHost) {
-      return NextResponse.json({ error: "unsupported_platform", message: "Hãy dán link sản phẩm Shopee, Lazada hoặc TikTok Shop." }, { status: 400 });
+      return NextResponse.json({ error: "unsupported_platform", message: "Hãy dán link sản phẩm Shopee, ShopeeFood, Lazada hoặc TikTok Shop." }, { status: 400 });
     }
     if (inputUrl?.hostname === "sv.shopee.vn" && inputUrl.pathname.startsWith("/share-video/")) {
       return NextResponse.json({
@@ -669,7 +669,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: "unsupported_platform",
-          message: "DealHoàn hiện hỗ trợ nhận hoàn tiền cho link Shopee, Lazada và TikTok Shop.",
+          message: "DealHoàn hiện hỗ trợ nhận hoàn tiền cho link Shopee, ShopeeFood, Lazada và TikTok Shop.",
         },
         { status: 400 }
       );

@@ -37,9 +37,9 @@ export const viewport: Viewport = {
 };
 
 const DEFAULT_TITLE =
-  "DealHoàn — Hoàn tiền Shopee, Lazada, TikTok Shop & Săn Deal 1K";
+  "DealHoàn — Hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop & Săn Deal 1K";
 const DEFAULT_DESCRIPTION =
-  "Dán link kiểm tra tiền hoàn trước khi mua trên Shopee, Lazada và TikTok Shop. Săn deal Flash Sale 1K/9K, mã giảm giá cập nhật liên tục, rút tiền miễn phí từ 10.000đ.";
+  "Dán link kiểm tra tiền hoàn trước khi mua trên Shopee, ShopeeFood, Lazada và TikTok Shop. Săn deal Flash Sale 1K/9K, mã giảm giá cập nhật liên tục, rút tiền miễn phí từ 10.000đ.";
 
 export function generateMetadata() {
   return themedMetadata(baseMetadata);

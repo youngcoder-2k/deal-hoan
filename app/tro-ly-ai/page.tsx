@@ -11,7 +11,7 @@ export function generateMetadata() {
 const baseMetadata: Metadata = buildPageMetadata({
   title: "Trợ lý AI DealHoàn — Giải đáp hoàn tiền 24/7",
   description:
-    "Hỏi đáp nhanh cùng Trợ lý AI DealHoàn về cách mua nhận hoàn tiền Shopee, Lazada, TikTok Shop, theo dõi đơn hàng, rút tiền miễn phí từ 10.000đ và giới thiệu bạn bè.",
+    "Hỏi đáp nhanh cùng Trợ lý AI DealHoàn về cách mua nhận hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop, theo dõi đơn hàng, rút tiền miễn phí từ 10.000đ và giới thiệu bạn bè.",
   path: "/tro-ly-ai",
 });
 
