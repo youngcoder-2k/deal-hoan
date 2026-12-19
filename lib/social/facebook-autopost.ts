@@ -556,10 +556,10 @@ export function buildFacebookPostContent(
       ];
 
   const commentCtas = [
-    "👇 Toàn bộ link lưu mã (ShopeeVIP, FB/IG 50%, Hàng Việt, Hoàn xu & Kho Voucher) mình để gọn ở bình luận đầu tiên nha!",
-    "💬 Mình gom sẵn trọn bộ link lưu mã ở bình luận đầu tiên để mọi người bấm cho nhanh nhé 👇",
-    "📌 Xem & lưu nhanh các mã khung này ngay dưới bình luận đầu tiên nha cả nhà!",
-    "⬇️ Ai sắp chốt đơn nhớ ghé bình luận đầu tiên lấy link lưu mã trước khi thanh toán nhé!",
+    "👇 Link lưu mã ở bình luận đầu tiên nha!",
+    "⬇️ Lưu mã nhanh ở bình luận đầu tiên nhé!",
+    "💬 Link săn mã mình để ở bình luận đầu!",
+    "📌 Bấm lưu mã ngay dưới bình luận đầu tiên!",
   ];
 
   const commentIntros = [
@@ -731,10 +731,10 @@ export async function generateFacebookPostWithAi(
     "⏰ Khung giờ mở / back mã hôm nay: 9H · 12H · 15H · 18H · 20H",
     "✨ [tùy chọn 1 dòng ngắn nếu có mã nổi bật chính xác]",
     "",
-    "👇 Toàn bộ link lưu mã (ShopeeVIP, FB/IG 50%, Hàng Việt, Hoàn xu & Kho Voucher) mình để gọn ở bình luận đầu tiên nha!",
+    "👇 Link lưu mã ở bình luận đầu tiên nha!",
     "```",
     "\nYêu cầu JSON:",
-    "- `caption`: Đúng bố cục trên — dòng 1 IN HOA ngắn gọn kèm icon đầu dòng (đổi icon linh hoạt như 🔥/⚡/🎯/🌙/🎁/🛍️); dòng 2 bắt đầu bằng ⏰ + khung giờ; tối đa 1-2 dòng ✨ nếu có mã hot cụ thể; để trống 1 dòng rồi dòng cuối bắt đầu bằng 👇/⬇️/💬 mời xem link ở bình luận đầu tiên (có thể nhắc ngắn ghé web DealHoàn hoàn tiền mặt).",
+    "- `caption`: Đúng bố cục trên — dòng 1 IN HOA ngắn gọn kèm icon đầu dòng (đổi icon linh hoạt như 🔥/⚡/🎯/🌙/🎁/🛍️); dòng 2 bắt đầu bằng ⏰ + khung giờ; tối đa 1-2 dòng ✨ nếu có mã hot cụ thể; để trống 1 dòng rồi dòng cuối là MỘT CÂU CỰC NGẮN (5–9 chữ) bắt đầu bằng 👇/⬇️/💬/📌 mời xem link ở bình luận đầu tiên (ví dụ: `👇 Link lưu mã ở bình luận đầu tiên nha!`, `⬇️ Lưu mã nhanh ở bình luận đầu nhé!`). KHÔNG liệt kê tên các nhóm mã, KHÔNG nhắc web DealHoàn hay hoàn tiền mặt dài dòng ở dòng cuối.",
     "- `commentIntro`: 1 dòng tiêu đề ngắn IN HOA có icon đầu dòng (đổi linh hoạt 📌/⚡/🎁/🔖), ví dụ `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE 20/12:` — KHÔNG kèm URL.",
   ].join("\n");
 
