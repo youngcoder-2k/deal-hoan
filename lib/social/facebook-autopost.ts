@@ -707,7 +707,7 @@ export async function generateFacebookPostWithAi(
 
   const systemPrompt = [
     "Bạn là admin Fanpage săn mã Shopee & hoàn tiền 'Deal Hoàn' tại Việt Nam.",
-    "Nhiệm vụ: viết nội dung Facebook RẤT NGẮN GỌN, tự nhiên, xưng hô trung tính ('cả nhà' / 'mọi người', KHÔNG dùng 'mấy bà', 'tui').",
+    "Nhiệm vụ: viết nội dung Facebook trình bày RÕ TỪNG DÒNG, MỖI DÒNG CÓ EMOJI NỔI BẬT Ở ĐẦU, ngắn gọn, dễ lướt trên điện thoại, xưng hô trung tính ('cả nhà' / 'mọi người', KHÔNG dùng 'mấy bà', 'tui').",
     "Sự thật thương hiệu BẮT BUỘC đúng: DealHoàn là WEBSITE (tuyệt đối không gọi là 'app'), hoàn TIỀN MẶT về ví ngân hàng (không gọi là 'hoàn xu').",
     "Giữ CHÍNH XÁC con số giảm giá & trần giảm (ví dụ '50% tối đa 500K' KHÔNG được viết nhầm thành '50k').",
     "Bắt buộc trả về DUY NHẤT JSON hợp lệ có đúng 2 key: `caption` (string) và `commentIntro` (string).",
@@ -722,12 +722,20 @@ export async function generateFacebookPostWithAi(
   const userPrompt = [
     timingNote,
     `Lịch khung giờ: ${slotLine}`,
-    `Phong cách lần này: ${styleAngle}.`,
+    `Biến tấu giọng điệu lần này: ${styleAngle}.`,
     `Mã nổi bật:\n${highlightContext}`,
     avoidBlock,
-    "\nYêu cầu JSON (CỰC NGẮN GỌN, ĐỌC 3 GIÂY LÀ HIỂU):",
-    "- `caption`: CHỈ 2-3 dòng ngắn (khoảng 110-230 ký tự). Dòng 1: khung giờ + mã nổi bật chính xác. Dòng 2: nhắc ngắn dán link qua web DealHoàn hoàn tiền mặt + xem link ở bình luận đầu tiên. Không rườm rà, không lặp ý.",
-    "- `commentIntro`: 1 câu cực ngắn (6-12 từ) dẫn vào list link bên dưới, KHÔNG kèm URL.",
+    "\nMẪU BỐ CỤC CHUẨN BẮT BUỘC (giữ form từng dòng có icon nổi bật, CHỈ thay đổi câu chữ & emoji cho mới mẻ, KHÔNG copy y nguyên):",
+    "```",
+    "🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY 20/12 — GIẢM 30% – 50%!",
+    "⏰ Khung giờ mở / back mã hôm nay: 9H · 12H · 15H · 18H · 20H",
+    "✨ [tùy chọn 1 dòng ngắn nếu có mã nổi bật chính xác]",
+    "",
+    "👇 Toàn bộ link lưu mã (ShopeeVIP, FB/IG 50%, Hàng Việt, Hoàn xu & Kho Voucher) mình để gọn ở bình luận đầu tiên nha!",
+    "```",
+    "\nYêu cầu JSON:",
+    "- `caption`: Đúng bố cục trên — dòng 1 IN HOA ngắn gọn kèm icon đầu dòng (đổi icon linh hoạt như 🔥/⚡/🎯/🌙/🎁/🛍️); dòng 2 bắt đầu bằng ⏰ + khung giờ; tối đa 1-2 dòng ✨ nếu có mã hot cụ thể; để trống 1 dòng rồi dòng cuối bắt đầu bằng 👇/⬇️/💬 mời xem link ở bình luận đầu tiên (có thể nhắc ngắn ghé web DealHoàn hoàn tiền mặt).",
+    "- `commentIntro`: 1 dòng tiêu đề ngắn IN HOA có icon đầu dòng (đổi linh hoạt 📌/⚡/🎁/🔖), ví dụ `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE 20/12:` — KHÔNG kèm URL.",
   ].join("\n");
 
   const linksBlock = buildLinksBlock(settings);
