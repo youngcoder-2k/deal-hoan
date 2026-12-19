@@ -349,6 +349,7 @@ export interface LiveVoucherHighlight {
 }
 
 const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+const PREFERRED_GEMINI_FACEBOOK_MODEL = "gemini-4-helium";
 const DEFAULT_AI_MODEL = "gemini-3.5-flash-lite";
 
 const AI_STYLE_ANGLES = [
@@ -398,11 +399,22 @@ function resolveFacebookAiTargets(): AiTarget[] {
   ).trim();
 
   if (primaryKey) {
-    targets.push({
-      endpoint: toChatCompletionsEndpoint(primaryBaseUrl),
-      apiKey: primaryKey,
-      model: primaryModel,
-    });
+    const endpoint = toChatCompletionsEndpoint(primaryBaseUrl);
+    const isGeminiEndpoint = /generativelanguage\.googleapis\.com/i.test(primaryBaseUrl);
+    const preferredModel = (
+      process.env.FACEBOOK_AI_MODEL ||
+      (isGeminiEndpoint ? PREFERRED_GEMINI_FACEBOOK_MODEL : primaryModel)
+    ).trim();
+
+    if (preferredModel) {
+      targets.push({ endpoint, apiKey: primaryKey, model: preferredModel });
+    }
+    if (primaryModel && primaryModel !== preferredModel) {
+      targets.push({ endpoint, apiKey: primaryKey, model: primaryModel });
+    }
+    if (isGeminiEndpoint && DEFAULT_AI_MODEL !== preferredModel && DEFAULT_AI_MODEL !== primaryModel) {
+      targets.push({ endpoint, apiKey: primaryKey, model: DEFAULT_AI_MODEL });
+    }
   }
 
   const fallbackModel = (process.env.AI_CHAT_FALLBACK_MODEL || "").trim();
@@ -639,7 +651,7 @@ export async function generateFacebookPostWithAi(
     fetcher?: typeof fetch;
     rng?: () => number;
   }
-): Promise<{ caption: string; firstComment: string; generatedBy: "ai" | "template" }> {
+): Promise<{ caption: string; firstComment: string; generatedBy: "ai" | "template"; modelUsed?: string }> {
   const nowMs = options?.nowMs ?? Date.now();
   const rng = options?.rng ?? Math.random;
   const fallback = buildFacebookPostContent(settings, {
@@ -762,6 +774,7 @@ export async function generateFacebookPostWithAi(
           caption: linksBlock ? `${cleanCaption}\n\n${linksBlock}` : cleanCaption,
           firstComment: "",
           generatedBy: "ai",
+          modelUsed: target.model,
         };
       }
 
@@ -769,6 +782,7 @@ export async function generateFacebookPostWithAi(
         caption: cleanCaption,
         firstComment: linksBlock ? `${cleanIntro}\n\n${linksBlock}` : "",
         generatedBy: "ai",
+        modelUsed: target.model,
       };
     } catch {
       // Thử target tiếp theo hoặc fallback template
