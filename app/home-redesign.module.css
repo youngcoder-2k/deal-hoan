@@ -836,40 +836,30 @@
   .stepSparkle { left: calc(50% + 30px); }
 }
 
-/* Align supported marketplace brands flush-left in 2 clean rows (Shopee + ShopeeFood / Lazada + TikTok Shop). */
+/* Align supported marketplace brands flush-left on a single row (Shopee, ShopeeFood, TikTok Shop, Lazada). */
 .story .marketplaces {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 14px;
+  gap: 12px;
   min-height: 40px;
   margin: 18px 0 12px;
   padding: 4px 0;
 }
-.story .marketplaces > span:first-child,
-.story .marketplacesLabel {
+.story .marketplaces > span:first-child {
   flex-basis: auto;
   flex-shrink: 0;
   white-space: nowrap;
   color: #647080;
   font-size: 13px;
-  line-height: 26px;
 }
-.story .marketplacesGrid {
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  align-items: center;
-  column-gap: 18px;
-  row-gap: 10px;
-}
-.story .marketplaceBrand { font-size: 14px; gap: 5px; }
+.story .marketplaceBrand { font-size: 14px; gap: 5px; flex-shrink: 0; }
 .story .marketplaceBrand img { width: 22px; }
 .story .shopeeFoodBrand { width: 106px; }
-.story .lazadaBrand { width: 86px; }
+.story .lazadaBrand { width: 86px; flex-shrink: 0; }
 @media (max-width: 1200px) {
-  .story .marketplaces { gap: 12px; }
-  .story .marketplacesGrid { column-gap: 14px; row-gap: 9px; }
+  .story .marketplaces { gap: 10px; }
   .story .marketplaceBrand { font-size: 13px; }
   .story .marketplaceBrand img { width: 20px; }
   .story .shopeeFoodBrand { width: 98px; }
@@ -877,34 +867,27 @@
 }
 @media (max-width: 600px) {
   .story .marketplaces {
-    align-items: flex-start;
+    align-items: center;
     justify-content: flex-start;
     flex-wrap: nowrap;
-    gap: 10px;
+    gap: 7px;
     min-height: 32px;
     margin: 12px 0;
     padding: 4px 0;
   }
-  .story .marketplaces > span:first-child,
-  .story .marketplacesLabel {
-    font-size: 10.5px;
-    line-height: 20px;
-  }
-  .story .marketplacesGrid {
-    column-gap: 12px;
-    row-gap: 8px;
-  }
-  .story .marketplaceBrand { font-size: 11px; gap: 4px; }
-  .story .marketplaceBrand img { width: 18px; }
-  .story .shopeeFoodBrand { width: 86px; }
-  .story .lazadaBrand { width: 68px; }
+  .story .marketplaces > span:first-child { font-size: 10px; }
+  .story .marketplaceBrand { font-size: 10.5px; gap: 3px; }
+  .story .marketplaceBrand img { width: 16px; }
+  .story .shopeeFoodBrand { width: 76px; }
+  .story .lazadaBrand { width: 60px; }
 }
 @media (max-width: 374px) {
-  .story .marketplaces { gap: 8px; }
-  .story .marketplacesGrid { column-gap: 9px; row-gap: 7px; }
-  .story .marketplaceBrand { font-size: 10px; }
-  .story .shopeeFoodBrand { width: 78px; }
-  .story .lazadaBrand { width: 62px; }
+  .story .marketplaces { gap: 5px; }
+  .story .marketplaces > span:first-child { font-size: 9.5px; }
+  .story .marketplaceBrand { font-size: 9.5px; gap: 3px; }
+  .story .marketplaceBrand img { width: 14px; }
+  .story .shopeeFoodBrand { width: 68px; }
+  .story .lazadaBrand { width: 54px; }
 }
 
 /* Compact ticket on phones; keep the tiny coin secondary to the amount. */
