@@ -34,7 +34,6 @@ import type { WithdrawalSharePayload } from "@/lib/share/share-card-content";
 import s from "./account-wallet.module.css";
 import type { User } from "@supabase/supabase-js";
 import type { UserReferralSummary } from "@/lib/referral/types";
-import { collectDeviceIdentity } from "@/lib/referral/device-fingerprint";
 import { buildReferralLink, formatReferralCode } from "@/lib/referral/links";
 import {
   fetchUserAccount,
@@ -343,10 +342,6 @@ export default function AccountModal({
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({});
   const [referral, setReferral] = useState<UserReferralSummary | null>(() => initialCache?.referral ?? null);
   const [referralLoading, setReferralLoading] = useState(() => !initialCache?.referral);
-  const [manualRefInput, setManualRefInput] = useState("");
-  const [claimingRef, setClaimingRef] = useState(false);
-  const [claimRefError, setClaimRefError] = useState("");
-  const [claimRefSuccess, setClaimRefSuccess] = useState("");
   const [copiedTarget, setCopiedTarget] = useState<"link" | "share" | "code" | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [nowMs] = useState(() => Date.now());
@@ -823,48 +818,6 @@ export default function AccountModal({
     }
   };
 
-  const handleClaimManualRef = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setClaimRefError("");
-    setClaimRefSuccess("");
-    const code = manualRefInput.trim();
-    if (!code) {
-      setClaimRefError("Vui lòng nhập mã giới thiệu của bạn bè.");
-      return;
-    }
-    try {
-      setClaimingRef(true);
-      const { deviceId, fingerprintHash } = await collectDeviceIdentity();
-      const res = await fetch("/api/referral/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          refCode: code,
-          deviceId,
-          fingerprintHash,
-          source: "manual_input",
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setManualRefInput("");
-        const msg = data.message || "Áp dụng mã giới thiệu thành công!";
-        setClaimRefSuccess(msg);
-        onNotify(msg);
-        try {
-          window.dispatchEvent(new CustomEvent("dealhoan:referral-updated"));
-        } catch {}
-        setRefreshKey((k) => k + 1);
-      } else {
-        setClaimRefError(data.error || "Không thể áp dụng mã giới thiệu.");
-      }
-    } catch {
-      setClaimRefError("Lỗi kết nối máy chủ. Vui lòng thử lại sau.");
-    } finally {
-      setClaimingRef(false);
-    }
-  };
-
   const daysRemaining = (iso: string) => {
     const diff = new Date(iso).getTime() - nowMs;
     if (isNaN(diff) || diff <= 0) return 0;
@@ -1253,12 +1206,6 @@ export default function AccountModal({
                   <h3 className={s.sectionTitle}>{welcomeTitle}</h3>
                   <p className={s.refSub}>{welcomeSubtitle}</p>
 
-                  {claimRefSuccess && (
-                    <p className={s.refSuccessText} role="status">
-                      <CheckCircle size={15} weight="bold" /> {claimRefSuccess}
-                    </p>
-                  )}
-
                   <article className={s.refWelcomeCard}>
                     <div className={s.recordBody}>
                       <div className={s.recordLeft}>
@@ -1464,35 +1411,6 @@ export default function AccountModal({
                   </ol>
                 )}
                 {renderLinkBox()}
-
-                {claimRefSuccess && (
-                  <p className={s.refSuccessText} role="status">
-                    <CheckCircle size={15} weight="bold" /> {claimRefSuccess}
-                  </p>
-                )}
-
-                {referral?.canEnterManualCode && (
-                  <form className={s.refManualForm} onSubmit={handleClaimManualRef}>
-                    <div className={s.refManualRow}>
-                      <input
-                        id="manual-ref-code"
-                        type="text"
-                        aria-label="Nhập mã giới thiệu"
-                        value={manualRefInput}
-                        onChange={(e) => {
-                          setManualRefInput(e.target.value);
-                          setClaimRefError("");
-                        }}
-                        placeholder={`Có mã giới thiệu? Nhập để nhận ${formatVnd(refereeReward)}`}
-                        disabled={claimingRef}
-                      />
-                      <button type="submit" className={s.refBtnSecondary} disabled={claimingRef}>
-                        {claimingRef ? "Đang kiểm tra…" : "Áp dụng"}
-                      </button>
-                    </div>
-                    {claimRefError && <span className={s.refErrorText}>{claimRefError}</span>}
-                  </form>
-                )}
 
                 {hasOutgoingActivity && (
                   <div className={s.refSummaryStrip}>
