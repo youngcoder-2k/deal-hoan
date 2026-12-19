@@ -1,0 +1,148 @@
+import { NextRequest, NextResponse } from "next/server";
+import { checkAdminApiAuth } from "@/lib/auth/admin-server";
+import {
+  buildFacebookPostContent,
+  getFacebookAutoPostSettings,
+  normalizeFacebookSettings,
+  publishFacebookVoucherPost,
+  saveFacebookAutoPostSettings,
+  toPublicFacebookSettings,
+  verifyFacebookPageCredentials,
+  type FacebookAutoPostSettings,
+} from "@/lib/social/facebook-autopost";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  try {
+    const auth = await checkAdminApiAuth(request);
+    if (!auth.isAuthorized) {
+      return NextResponse.json({ error: "Chỉ quản trị viên mới có quyền truy cập." }, { status: 403 });
+    }
+
+    const settings = await getFacebookAutoPostSettings();
+    const preview = buildFacebookPostContent(settings);
+    return NextResponse.json({
+      success: true,
+      facebook: toPublicFacebookSettings(settings),
+      preview,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Lỗi tải cấu hình Facebook.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const auth = await checkAdminApiAuth(request);
+    if (!auth.isAuthorized) {
+      return NextResponse.json({ error: "Chỉ quản trị viên mới có quyền thao tác." }, { status: 403 });
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+      action?: "save" | "verify" | "post_now" | "preview";
+      settings?: Partial<FacebookAutoPostSettings>;
+    };
+
+    const action = body.action || "save";
+    const adminEmail = auth.user?.email || "admin";
+    const current = await getFacebookAutoPostSettings();
+    const mergedDraft = normalizeFacebookSettings(body.settings, current);
+
+    if (action === "preview") {
+      return NextResponse.json({
+        success: true,
+        preview: buildFacebookPostContent(mergedDraft),
+      });
+    }
+
+    if (action === "verify") {
+      const check = await verifyFacebookPageCredentials({
+        pageId: mergedDraft.pageId,
+        accessToken: mergedDraft.accessToken,
+      });
+      if (!check.ok) {
+        return NextResponse.json({ success: false, error: check.error }, { status: 400 });
+      }
+      const saved = await saveFacebookAutoPostSettings(
+        {
+          ...body.settings,
+          pageName: check.pageName || mergedDraft.pageName,
+        },
+        adminEmail
+      );
+      return NextResponse.json({
+        success: true,
+        pageName: check.pageName,
+        facebook: toPublicFacebookSettings(saved),
+        preview: buildFacebookPostContent(saved),
+        message: `Đã kết nối Fanpage "${check.pageName}" thành công!`,
+      });
+    }
+
+    if (action === "post_now") {
+      // Lưu nháp trước rồi đăng ngay
+      const savedBeforePost = await saveFacebookAutoPostSettings(body.settings || {}, adminEmail);
+      const res = await publishFacebookVoucherPost({
+        settings: savedBeforePost,
+        slotKey: `manual_${Date.now()}`,
+        actorType: "admin",
+        actorId: adminEmail,
+      });
+      if (!res.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: res.error || "Đăng bài Facebook thất bại.",
+            facebook: toPublicFacebookSettings(res.updatedSettings || savedBeforePost),
+          },
+          { status: 400 }
+        );
+      }
+      const finalSettings = res.updatedSettings || savedBeforePost;
+      return NextResponse.json({
+        success: true,
+        postId: res.postId,
+        commentId: res.commentId,
+        permalinkUrl: res.permalinkUrl,
+        facebook: toPublicFacebookSettings(finalSettings),
+        preview: buildFacebookPostContent(finalSettings),
+        message: res.commentId
+          ? "Đã đăng bài & tự thả bình luận link thành công!"
+          : "Đã đăng bài lên Fanpage thành công!",
+      });
+    }
+
+    // Default: action === "save"
+    let pageName = mergedDraft.pageName;
+    const incomingToken = typeof body.settings?.accessToken === "string" ? body.settings.accessToken.trim() : "";
+    if (mergedDraft.pageId && mergedDraft.accessToken && (incomingToken || !pageName)) {
+      const check = await verifyFacebookPageCredentials({
+        pageId: mergedDraft.pageId,
+        accessToken: mergedDraft.accessToken,
+      });
+      if (check.ok && check.pageName) {
+        pageName = check.pageName;
+      }
+    }
+
+    const saved = await saveFacebookAutoPostSettings(
+      {
+        ...body.settings,
+        pageName,
+      },
+      adminEmail
+    );
+
+    return NextResponse.json({
+      success: true,
+      facebook: toPublicFacebookSettings(saved),
+      preview: buildFacebookPostContent(saved),
+      message: "Đã lưu cấu hình tự động đăng Facebook!",
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Lỗi xử lý cấu hình Facebook.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

@@ -1,0 +1,35 @@
+name: Auto Post Shopee Vouchers to Facebook Page
+
+on:
+  schedule:
+    # Chạy mỗi giờ vào phút :20 UTC -> server tự kiểm tra giờ VN cấu hình trong /admin (mặc định 8h & 22h VN)
+    - cron: '20 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Bỏ qua kiểm tra khung giờ và đăng ngay (true/false)'
+        required: false
+        default: 'false'
+
+jobs:
+  facebook-auto-post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Trigger DealHoan Facebook Auto-Post Cron
+        run: |
+          FORCE_QS=""
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            FORCE_QS="?force=1"
+          fi
+          HTTP_CODE=$(curl -sS -o /tmp/fb_resp.json -w "%{http_code}" \
+            -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET || 'dealhoan_cron_secret_auto_sync_32chars_key' }}" \
+            "https://www.dealhoan.com/api/cron/facebook-auto-post${FORCE_QS}")
+          echo "HTTP $HTTP_CODE"
+          cat /tmp/fb_resp.json
+          echo ""
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            exit 1
+          fi

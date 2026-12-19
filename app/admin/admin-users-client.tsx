@@ -55,6 +55,7 @@ import { AdminTrackingTab } from "./admin-tracking-tab";
 import { AdminSecurityTab } from "./admin-security-tab";
 import AdminThemeSettingsCard from "./admin-theme-settings-card";
 import AdminMusicSettingsCard from "./admin-music-settings-card";
+import AdminFacebookAutoPostCard from "./admin-facebook-autopost-card";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
   type SiteMusicSettings,
@@ -3136,6 +3137,14 @@ export default function AdminUsersClient({
                 }))
               }
               onSave={handleSaveSiteMusic}
+              getHeaders={getAdminFetchHeaders}
+              onToast={(msg) => {
+                setToastMsg(msg);
+                setTimeout(() => setToastMsg(null), 4000);
+              }}
+            />
+
+            <AdminFacebookAutoPostCard
               getHeaders={getAdminFetchHeaders}
               onToast={(msg) => {
                 setToastMsg(msg);
