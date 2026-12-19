@@ -52,11 +52,13 @@ export function CashbackStory() {
         Mua món bạn thích, nhận lại một phần tiền.
       </p>
       <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, Lazada và TikTok Shop">
-        <span>Hỗ trợ:</span>
-        <MarketplaceBrand platform="Shopee" />
-        <MarketplaceBrand platform="ShopeeFood" />
-        <MarketplaceBrand platform="Lazada" />
-        <MarketplaceBrand platform="TikTok Shop" />
+        <span className={styles.marketplacesLabel}>Hỗ trợ:</span>
+        <div className={styles.marketplacesGrid}>
+          <MarketplaceBrand platform="Shopee" />
+          <MarketplaceBrand platform="ShopeeFood" />
+          <MarketplaceBrand platform="Lazada" />
+          <MarketplaceBrand platform="TikTok Shop" />
+        </div>
       </div>
       <div className={styles.heroIllustration} aria-hidden="true">
         <Image
