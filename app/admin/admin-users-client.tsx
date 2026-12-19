@@ -3205,7 +3205,7 @@ export default function AdminUsersClient({
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-bold text-stone-900 leading-tight truncate">ShopeeFood</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">JSON · tenant=2</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Báo cáo JSON</div>
                     </div>
                   </div>
 
@@ -3325,66 +3325,46 @@ export default function AdminUsersClient({
                 </div>
               </div>
 
-              {/* Khung nạp đơn ShopeeFood (API tenant=2) */}
+              {/* Khung nạp đơn ShopeeFood */}
               {showFoodSync && (
-                <div className="bg-white border border-rose-200 rounded-xl p-4 flex flex-col gap-2.5 shadow-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-bold text-stone-900">
-                        Nạp đơn ShopeeFood (API <code>tenant=2</code>)
-                      </div>
-                      <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
-                        File CSV xuất từ <code>affiliate.shopee.vn</code> <strong>chỉ chứa đơn Shopee thường (<code>tenant=0</code>)</strong>, không có đơn ShopeeFood. Bấm nút bên dưới trên trình duyệt đã đăng nhập Shopee Affiliate → <code>Ctrl+A</code> → <code>Ctrl+C</code> dán vào ô dưới để đồng bộ đơn.
-                      </p>
+                <div className="bg-white border border-rose-200 rounded-xl p-3.5 flex flex-col gap-2.5 shadow-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <span className="text-xs font-bold text-stone-900">Nạp đơn ShopeeFood</span>
+                      <button
+                        type="button"
+                        onClick={openShopeeFoodReportTab}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold cursor-pointer"
+                      >
+                        <ArrowSquareOut size={13} />
+                        <span>Mở JSON ShopeeFood</span>
+                      </button>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowFoodSync(false)}
                       className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer shrink-0"
-                      aria-label="Đóng khung nạp ShopeeFood"
+                      aria-label="Đóng"
                     >
                       <X size={14} />
                     </button>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={openShopeeFoodReportTab}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold cursor-pointer"
-                    >
-                      <ArrowSquareOut size={14} />
-                      <span>1. Mở báo cáo JSON ShopeeFood (30 ngày)</span>
-                    </button>
-                    <span className="text-[11px] text-stone-400">
-                      Nếu JSON hiện <code>&quot;list&quot;:[]</code> tức là Shopee chưa ghi nhận đơn nào.
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={foodJsonText}
-                    onChange={(e) => setFoodJsonText(e.target.value)}
-                    placeholder='2. Dán toàn bộ JSON từ affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2... vào đây (ví dụ {"code":0,"data":{"list":[...]}})'
-                    className="w-full rounded-lg border border-stone-200 px-3 py-2 text-[11px] font-mono text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-rose-400"
-                  />
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-stretch gap-2">
+                    <textarea
+                      rows={2}
+                      value={foodJsonText}
+                      onChange={(e) => setFoodJsonText(e.target.value)}
+                      placeholder="Dán JSON báo cáo ShopeeFood vào đây..."
+                      className="flex-1 rounded-lg border border-stone-200 px-3 py-2 text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-rose-400 resize-none"
+                    />
                     <button
                       type="button"
                       onClick={() => void handleSyncFoodJson()}
                       disabled={isSyncingFoodJson || !foodJsonText.trim()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold shrink-0 cursor-pointer"
                     >
                       <CloudArrowUp size={15} />
-                      <span>{isSyncingFoodJson ? "Đang đồng bộ..." : "3. Đồng bộ đơn ShopeeFood"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLedgerSubTab("tracking");
-                        setActiveTab("ledger");
-                      }}
-                      className="text-[11px] text-stone-500 hover:text-stone-800 hover:underline font-medium cursor-pointer"
-                    >
-                      Xem Tracking Click &amp; Đơn →
+                      <span>{isSyncingFoodJson ? "Đang nạp..." : "Đồng bộ"}</span>
                     </button>
                   </div>
                 </div>
