@@ -43,8 +43,12 @@ if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.auth_users)) 
   process.exit(1);
 }
 
-// Pick a safe dollar-quote delimiter that never appears inside the serialized JSON payload
-const jsonPayload = JSON.stringify(parsed);
+// Pick a safe dollar-quote delimiter and escape non-ASCII chars as \uXXXX so the SQL is
+// 100% pure 7-bit ASCII (immune to macOS pbcopy / browser clipboard UTF-8 corruption).
+const jsonPayload = JSON.stringify(parsed).replace(
+  /[\u007f-\uffff]/g,
+  (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`
+);
 let tag = "DEALHOAN_BACKUP_JSON";
 let suffix = 0;
 while (jsonPayload.includes(`$${tag}$`)) {

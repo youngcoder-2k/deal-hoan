@@ -27,6 +27,8 @@ create index if not exists idx_weekly_balance_notifications_week_status
 
 -- Chỉ cho phép server (service_role) đọc/ghi; chặn mọi truy cập từ client
 alter table public.weekly_balance_notifications enable row level security;
+revoke all on public.weekly_balance_notifications from public, anon, authenticated;
+grant all on public.weekly_balance_notifications to service_role;
 
 -- 3. Schema nội bộ & hàm gọi API cron sang DealHoàn (Vercel)
 create schema if not exists dealhoan_private;

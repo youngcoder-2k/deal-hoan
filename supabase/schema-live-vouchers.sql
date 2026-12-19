@@ -34,6 +34,9 @@ create index if not exists idx_live_voucher_feed_channel_msgid
 
 -- Bật RLS: khách vãng lai chỉ được ĐỌC, chỉ service_role (API server) mới được GHI
 alter table public.live_voucher_feed enable row level security;
+revoke all on public.live_voucher_feed from anon, authenticated;
+grant select on public.live_voucher_feed to anon, authenticated;
+grant all on public.live_voucher_feed to service_role;
 
 drop policy if exists "live_voucher_feed_public_read" on public.live_voucher_feed;
 create policy "live_voucher_feed_public_read"

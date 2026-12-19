@@ -45,15 +45,21 @@ create policy "Users can update own bank details"
   using (auth.uid() = user_id);
 
 -- Bảo mật nghiêm ngặt: Thu hồi quyền update số dư, người dùng chỉ được sửa thông tin ngân hàng
-revoke update on public.user_wallets from authenticated;
+revoke all on public.user_wallets from anon, authenticated;
+grant select, insert on public.user_wallets to authenticated;
 grant update (bank_name, bank_account_no, bank_account_name, updated_at)
   on public.user_wallets to authenticated;
+grant all on public.user_wallets to service_role;
 
 create policy "Users can insert own wallet"
   on public.user_wallets for insert
   with check (auth.uid() = user_id);
 
 -- Policies cho withdrawal_requests: Người dùng chỉ có thể xem và tạo lệnh rút của chính mình
+revoke all on public.withdrawal_requests from anon, authenticated;
+grant select, insert on public.withdrawal_requests to authenticated;
+grant all on public.withdrawal_requests to service_role;
+
 create policy "Users can view own withdrawals"
   on public.withdrawal_requests for select
   using (auth.uid() = user_id);

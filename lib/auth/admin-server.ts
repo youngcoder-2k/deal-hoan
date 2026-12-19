@@ -181,6 +181,8 @@ export async function fetchRealAdminUsers(): Promise<{
           const name = String(o.product_name || "").toLowerCase();
           return !id.startsWith("SP_") && !id.startsWith("TT_") && !name.includes("test");
         });
+      } else if (oErr) {
+        console.error("[admin] cashback_orders query error:", oErr.code, oErr.message);
       }
     } catch (oCatch) {
       console.warn("cashback_orders query error:", oCatch);
@@ -210,6 +212,8 @@ export async function fetchRealAdminUsers(): Promise<{
         .select("*");
       if (!wErr && Array.isArray(wData)) {
         walletsData = wData;
+      } else if (wErr) {
+        console.error("[admin] user_wallets query error:", wErr.code, wErr.message);
       }
     } catch (wCatch) {
       console.warn("user_wallets query error:", wCatch);
@@ -224,6 +228,8 @@ export async function fetchRealAdminUsers(): Promise<{
         .order("created_at", { ascending: false });
       if (!wrErr && Array.isArray(wrData) && wrData.length > 0) {
         withdrawalsData = wrData;
+      } else if (wrErr) {
+        console.error("[admin] withdrawal_requests query error:", wrErr.code, wrErr.message);
       }
     } catch (wrCatch) {
       console.warn("withdrawal_requests query error:", wrCatch);

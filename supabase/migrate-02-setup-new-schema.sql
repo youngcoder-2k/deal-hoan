@@ -3020,7 +3020,7 @@ begin
 
   -- Thực hiện HTTP POST sang Vercel handler
   return net.http_post(
-    url := 'https://deal-hoan.vercel.app/api/cron/' || endpoint,
+    url := 'https://www.dealhoan.com/api/cron/' || endpoint,
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
       'Authorization', 'Bearer ' || trim(token)
@@ -3074,5 +3074,29 @@ drop policy if exists "flash_sale_cache_public_read" on public.flash_sale_cache;
 create policy "flash_sale_cache_public_read" on public.flash_sale_cache for select using (true);
 grant select on public.flash_sale_cache to anon, authenticated;
 grant all on public.flash_sale_cache to service_role;
+
+-- Explicit grants for service_role & authenticated on all public tables/views/sequences
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant all on all functions in schema public to service_role;
+
+revoke all on public.user_wallets from anon, authenticated;
+grant select, insert on public.user_wallets to authenticated;
+grant update (bank_name, bank_account_no, bank_account_name, updated_at)
+  on public.user_wallets to authenticated;
+grant all on public.user_wallets to service_role;
+
+revoke all on public.withdrawal_requests from anon, authenticated;
+grant select, insert on public.withdrawal_requests to authenticated;
+grant all on public.withdrawal_requests to service_role;
+
+revoke all on public.live_voucher_feed from anon, authenticated;
+grant select on public.live_voucher_feed to anon, authenticated;
+grant all on public.live_voucher_feed to service_role;
+
+revoke all on public.weekly_balance_notifications from public, anon, authenticated;
+grant all on public.weekly_balance_notifications to service_role;
+
 notify pgrst, 'reload schema';
 commit;
