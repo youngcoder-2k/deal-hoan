@@ -5,6 +5,8 @@ import { WarningCircle } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { ArrowUpRight } from "@phosphor-icons/react/dist/csr/ArrowUpRight";
 import { X } from "@phosphor-icons/react/dist/csr/X";
 import { GoogleChromeLogo } from "@phosphor-icons/react/dist/csr/GoogleChromeLogo";
+import { getPendingRefCode } from "@/lib/referral/device-fingerprint";
+import { buildUrlPreservingRef } from "@/lib/referral/diagnostics";
 
 const DISMISS_KEY = "deal_hoan_inapp_dismissed_v1";
 
@@ -15,6 +17,7 @@ export default function InAppBrowserGuard() {
     appName: string;
     isAndroid: boolean;
     isIOS: boolean;
+    hasInvite: boolean;
   } | null>(null);
   const [dismissed, setDismissed] = useState(true);
 
@@ -35,6 +38,14 @@ export default function InAppBrowserGuard() {
     const isIOS = /iphone|ipad|ipod/i.test(ua);
 
     if (isZalo || isFb || isTikTok) {
+      let hasInvite = false;
+      try {
+        const u = new URL(window.location.href);
+        hasInvite = Boolean(
+          u.searchParams.get("ref") || u.searchParams.get("invite") || getPendingRefCode()
+        );
+      } catch {}
+
       queueMicrotask(() => {
         setInAppInfo({
           isInApp: true,
@@ -42,6 +53,7 @@ export default function InAppBrowserGuard() {
           appName: isZalo ? "Zalo" : isFb ? "Messenger / Facebook" : "TikTok",
           isAndroid,
           isIOS,
+          hasInvite,
         });
         setDismissed(false);
       });
@@ -61,8 +73,9 @@ export default function InAppBrowserGuard() {
 
   const handleOpenChrome = () => {
     if (typeof window === "undefined") return;
-    const cleanUrl = window.location.href.replace(/^https?:\/\//, "");
-    // Android Intent URL to open Chrome directly
+    const urlWithRef = buildUrlPreservingRef(window.location.href, getPendingRefCode());
+    const cleanUrl = urlWithRef.replace(/^https?:\/\//, "");
+    // Android Intent URL to open Chrome directly while preserving ?ref=
     window.location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
   };
 
@@ -88,12 +101,12 @@ export default function InAppBrowserGuard() {
               </span>
             </div>
             <p className="text-stone-300 leading-snug m-0 text-[11px] sm:text-xs">
-              Trình duyệt nội bộ của {inAppInfo.appName} có thể làm rơi cookie hoa hồng Shopee.
+              Trình duyệt nội bộ của {inAppInfo.appName} không hỗ trợ đăng nhập Google và có thể làm rơi cookie.
               Vui lòng bấm <strong className="text-white bg-white/10 px-1.5 py-0.5 rounded font-mono">···</strong> ở góc trên bên phải → chọn{" "}
               <strong className="text-amber-300 underline underline-offset-2">
                 &ldquo;Mở bằng trình duyệt&rdquo; {inAppInfo.isIOS ? "(Safari)" : "(Chrome)"}
               </strong>{" "}
-              để đảm bảo 100% được nhận tiền hoàn.
+              để giữ trọn {inAppInfo.hasInvite ? "quà 20.000đ và " : ""}tiền hoàn.
             </p>
           </div>
         </div>
@@ -104,7 +117,7 @@ export default function InAppBrowserGuard() {
             <button
               type="button"
               onClick={handleOpenChrome}
-              className="hidden sm:inline-flex items-center gap-1.5 bg-[#ee4c23] hover:bg-[#d9401c] text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition-all"
+              className="inline-flex items-center gap-1.5 bg-[#ee4c23] hover:bg-[#d9401c] text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-sm transition-all"
             >
               <GoogleChromeLogo size={15} weight="bold" />
               <span>Mở Chrome</span>

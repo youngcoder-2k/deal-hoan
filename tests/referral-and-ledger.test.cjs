@@ -417,9 +417,9 @@ test("PostgreSQL Referral v2 + Immutable Ledger: 5% lifetime split from B's pool
           ref_code: "u_aaaaaaaa",
           referee_email_normalized: "userc@gmail.com",
           referrer_email_normalized: "usera@gmail.com",
-          device_id: "dev_incognito_new", // Xóa cookie / ẩn danh nhưng vẫn trùng Browser Fingerprint của A!
+          device_id: "dev_incognito_new", // Xóa cookie / ẩn danh trên cùng máy & cùng mạng với A -> chặn cứng!
           fingerprint_hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          ip_hash: "ip_hash_c",
+          ip_hash: "ip_hash_office_1",
         }),
       ])
     ).rows[0].res;
@@ -459,6 +459,28 @@ test("PostgreSQL Referral v2 + Immutable Ledger: 5% lifetime split from B's pool
     ).rows[0].res;
     assert.equal(dupEmail.success, false);
     assert.equal(dupEmail.code, "duplicate_email_already_claimed");
+
+    // 6B. Hai khách thật dùng cùng đời iPhone / Safari (trùng fingerprint_hash của B nhưng KHÁC Device ID & KHÁC IP):
+    // KHÔNG bị chặn oan -> vẫn nhận +20k Đang khóa và gắn cờ 'same_browser_fingerprint' để Admin duyệt tay khi mở khóa.
+    const sameModelIphoneC = (
+      await db.query("select public.register_user_referral($1::jsonb) as res", [
+        JSON.stringify({
+          referrer_id: USER_A,
+          referee_id: USER_C,
+          ref_code: "u_aaaaaaaa",
+          referee_email_normalized: "userc@gmail.com",
+          referrer_email_normalized: "usera@gmail.com",
+          device_id: "dev_iphone_user_c_unique",
+          fingerprint_hash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", // Trùng fingerprint iPhone với B nhưng khác Device ID & IP!
+          ip_hash: "ip_hash_c_mobile",
+        }),
+      ])
+    ).rows[0].res;
+    assert.equal(sameModelIphoneC.success, true);
+    assert.equal(sameModelIphoneC.referral.status, "locked");
+    assert.equal(sameModelIphoneC.referral.fraud_status, "flagged");
+    assert.ok(sameModelIphoneC.referral.fraud_reasons.includes("same_browser_fingerprint"));
+    assert.equal((await getWallet(db, USER_C)).locked_balance, 20000);
 
     // 7. Chống gian lận LỚP 2: Trùng IP trong 24h (khác thiết bị) -> gắn cờ flagged -> khi đạt 100k chuyển review_pending để Admin duyệt
     const regD = (

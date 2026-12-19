@@ -324,6 +324,64 @@ interface AdminReferralRow {
   commissionOrderCount?: number;
 }
 
+interface ReferralDiagnosisEntry {
+  user: {
+    id: string;
+    fullName: string;
+    email: string;
+    refCode: string;
+    createdAt: string | null;
+    lastSignInAt: string | null;
+  };
+  wallet: {
+    balance: number;
+    pending_balance: number;
+    locked_balance: number;
+    total_withdrawn: number;
+  };
+  ordersCount: number;
+  incomingReferral: {
+    id: string;
+    referrer_id: string;
+    referrerLabel: string;
+    ref_code: string;
+    status: string;
+    referee_reward: number;
+    fraud_status: string;
+    fraud_reasons: string[];
+    created_at: string;
+    expires_at: string | null;
+  } | null;
+  outgoingCount: number;
+  deviceSignalsCount: number;
+  latestBrowserLabel: string | null;
+  latestDeviceSeenAt: string | null;
+  sameDeviceIdCollisions: Array<{
+    otherUserId: string;
+    otherLabel: string;
+    source: string;
+  }>;
+  sameFingerprintCollisions: Array<{
+    otherUserId: string;
+    otherLabel: string;
+    sameIp: boolean;
+    source: string;
+  }>;
+  recentClaimLogs: Array<{
+    created_at: string;
+    action: string;
+    status: string;
+    summary: string;
+    error_message: string | null;
+  }>;
+  diagnosis: Array<{
+    severity: "ok" | "info" | "warn" | "error";
+    code: string;
+    title: string;
+    detail: string;
+  }>;
+}
+
 export function AdminReferralsTab({
   getHeaders,
   onToast,
@@ -350,6 +408,13 @@ export function AdminReferralsTab({
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  const [showDiagnose, setShowDiagnose] = useState(false);
+  const [diagQuery, setDiagQuery] = useState("");
+  const [diagLoading, setDiagLoading] = useState(false);
+  const [diagResults, setDiagResults] = useState<ReferralDiagnosisEntry[] | null>(null);
+  const [diagError, setDiagError] = useState<string | null>(null);
+  const [attachInputs, setAttachInputs] = useState<Record<string, string>>({});
+  const [attachingUserId, setAttachingUserId] = useState<string | null>(null);
   const getHeadersRef = useRef(getHeaders);
   const onToastRef = useRef(onToast);
   useEffect(() => {
@@ -448,6 +513,67 @@ export function AdminReferralsTab({
     }
   };
 
+  const runDiagnose = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? diagQuery).trim();
+    if (!q) {
+      setDiagError("Vui lòng nhập tên, email hoặc mã mời của user cần kiểm tra.");
+      return;
+    }
+    setDiagLoading(true);
+    setDiagError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/referrals/diagnose?q=${encodeURIComponent(q)}`,
+        {
+          headers: getHeadersRef.current(),
+          cache: "no-store",
+        }
+      );
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setDiagResults(Array.isArray(data.results) ? data.results : []);
+      } else {
+        setDiagError(data.error || "Không thể kiểm tra user lúc này.");
+      }
+    } catch {
+      setDiagError("Lỗi kết nối máy chủ khi kiểm tra.");
+    } finally {
+      setDiagLoading(false);
+    }
+  };
+
+  const handleManualAttach = async (refereeId: string, refereeName: string) => {
+    const referrerQuery = (attachInputs[refereeId] || "").trim();
+    if (!referrerQuery) {
+      onToast("⚠️ Nhập mã mời, link mời hoặc email của người giới thiệu trước.");
+      return;
+    }
+    setAttachingUserId(refereeId);
+    try {
+      const res = await fetch("/api/admin/referrals/diagnose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getHeadersRef.current() },
+        body: JSON.stringify({
+          refereeId,
+          referrerQuery,
+          note: `Admin gắn mã thủ công cho ${refereeName}`,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onToast("✓ " + (data.message || "Đã gắn mã mời và cộng thưởng Đang khóa."));
+        setAttachInputs((prev) => ({ ...prev, [refereeId]: "" }));
+        await Promise.all([runDiagnose(), loadData(false)]);
+      } else {
+        onToast("⚠️ " + (data.error || "Không thể gắn mã mời thủ công."));
+      }
+    } catch {
+      onToast("⚠️ Lỗi kết nối máy chủ.");
+    } finally {
+      setAttachingUserId(null);
+    }
+  };
+
   const statusBadge = (st: string) => {
     const map: Record<string, { label: string; cls: string }> = {
       locked: { label: "Đang khóa", cls: "bg-amber-50 text-amber-800 border-amber-200" },
@@ -474,6 +600,14 @@ export function AdminReferralsTab({
           <button
             type="button"
             className="admin-btn-secondary"
+            onClick={() => setShowDiagnose((v) => !v)}
+          >
+            <MagnifyingGlass size={17} weight="bold" />
+            <span>{showDiagnose ? "Ẩn kiểm tra user" : "Kiểm tra user thiếu 20k"}</span>
+          </button>
+          <button
+            type="button"
+            className="admin-btn-secondary"
             onClick={() => void loadData()}
             disabled={loading}
           >
@@ -491,6 +625,185 @@ export function AdminReferralsTab({
           </button>
         </div>
       </div>
+
+      {showDiagnose && (
+        <div className="mb-5 bg-white border border-[#fed7aa] rounded-xl p-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-sm font-bold text-[#17212f] m-0 flex items-center gap-1.5">
+                <Gift size={16} weight="bold" className="text-[#ee4c23]" />
+                Kiểm tra nguyên nhân user thiếu 20k &amp; gắn mã thủ công
+              </h2>
+              <p className="text-xs text-[#64748b] m-0 mt-0.5">
+                Tra cứu theo tên, email hoặc mã mời để xem chính xác số dư Đang khóa, tuổi tài khoản, trùng fingerprint iPhone hoặc log bị từ chối.
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runDiagnose();
+            }}
+            className="flex flex-wrap gap-2 items-center"
+          >
+            <div className="relative flex-1 min-w-[220px]">
+              <MagnifyingGlass
+                size={15}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#64748b]"
+              />
+              <input
+                type="text"
+                value={diagQuery}
+                onChange={(e) => setDiagQuery(e.target.value)}
+                placeholder="Nhập tên hoặc email user (vd: Quyết Lưu)..."
+                className="w-full h-9 pl-9 pr-3 rounded-lg border border-[#cbd5e1] text-sm outline-none focus:border-[#ee4c23]"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={diagLoading}
+              className="h-9 px-4 rounded-lg bg-[#ee4c23] hover:bg-[#d9401c] text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-60"
+            >
+              {diagLoading ? "Đang kiểm tra…" : "Kiểm tra ngay"}
+            </button>
+          </form>
+
+          {diagError && (
+            <div className="mt-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+              {diagError}
+            </div>
+          )}
+
+          {diagResults !== null && (
+            <div className="mt-3 space-y-3">
+              {diagResults.length === 0 ? (
+                <div className="text-xs text-[#64748b] py-3 text-center bg-stone-50 rounded-lg border border-stone-200">
+                  Không tìm thấy user nào khớp từ khóa &ldquo;{diagQuery}&rdquo;.
+                </div>
+              ) : (
+                diagResults.map((item) => (
+                  <div
+                    key={item.user.id}
+                    className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5 space-y-2.5 text-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-sm text-[#0f172a]">
+                          {item.user.fullName}{" "}
+                          <span className="font-mono text-[11px] font-semibold text-[#64748b]">
+                            ({item.user.refCode})
+                          </span>
+                        </div>
+                        <div className="text-[#475569]">{item.user.email}</div>
+                        <div className="text-[11px] text-[#64748b] mt-0.5">
+                          Tạo TK: <strong>{formatDateTime(item.user.createdAt)}</strong> · Đơn hàng:{" "}
+                          <strong>{item.ordersCount}</strong>
+                          {item.latestBrowserLabel ? (
+                            <>
+                              {" "}
+                              · Trình duyệt gần nhất: <strong>{item.latestBrowserLabel}</strong>
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="px-2 py-1 rounded-lg bg-white border border-stone-200 font-semibold text-stone-700 tabular-nums">
+                          Khả dụng: {formatVnd(item.wallet.balance)}
+                        </span>
+                        <span className="px-2 py-1 rounded-lg bg-white border border-stone-200 font-semibold text-stone-700 tabular-nums">
+                          Chờ duyệt: {formatVnd(item.wallet.pending_balance)}
+                        </span>
+                        <span
+                          className={`px-2 py-1 rounded-lg border font-bold tabular-nums ${
+                            item.wallet.locked_balance > 0
+                              ? "bg-amber-50 border-amber-300 text-amber-800"
+                              : "bg-white border-stone-200 text-stone-500"
+                          }`}
+                        >
+                          Đang khóa: {formatVnd(item.wallet.locked_balance)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {item.diagnosis.map((d, idx) => {
+                        const cls =
+                          d.severity === "ok"
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                            : d.severity === "error"
+                              ? "bg-red-50 border-red-200 text-red-900"
+                              : "bg-amber-50 border-amber-200 text-amber-900";
+                        return (
+                          <div key={`${d.code}-${idx}`} className={`p-2.5 rounded-lg border ${cls}`}>
+                            <div className="font-bold">{d.title}</div>
+                            <div className="mt-0.5 leading-relaxed opacity-90">{d.detail}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {item.recentClaimLogs.length > 0 && (
+                      <div className="pt-1 border-t border-stone-200/80">
+                        <div className="text-[11px] font-bold text-[#475569] mb-1">
+                          Nhật ký áp mã gần nhất:
+                        </div>
+                        <div className="space-y-1">
+                          {item.recentClaimLogs.slice(0, 3).map((log, i) => (
+                            <div
+                              key={`${log.created_at}-${i}`}
+                              className="text-[11px] text-[#475569] flex flex-wrap gap-1.5"
+                            >
+                              <span className="font-mono text-[#64748b]">
+                                {formatDateTime(log.created_at)}
+                              </span>
+                              <span>·</span>
+                              <span className="font-semibold">{log.summary}</span>
+                              {log.error_message && (
+                                <span className="text-red-700">({log.error_message})</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {!item.incomingReferral && (
+                      <div className="pt-2 border-t border-stone-200 flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={attachInputs[item.user.id] || ""}
+                          onChange={(e) =>
+                            setAttachInputs((prev) => ({
+                              ...prev,
+                              [item.user.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Mã mời, link mời hoặc email người giới thiệu (A)..."
+                          className="flex-1 min-w-[220px] h-8 px-2.5 rounded-lg border border-[#cbd5e1] bg-white text-xs outline-none focus:border-[#ee4c23]"
+                        />
+                        <button
+                          type="button"
+                          disabled={attachingUserId === item.user.id}
+                          onClick={() =>
+                            void handleManualAttach(item.user.id, item.user.fullName)
+                          }
+                          className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-50"
+                        >
+                          {attachingUserId === item.user.id
+                            ? "Đang gắn mã…"
+                            : "Gắn mã & cộng 20k (Đang khóa)"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {warning && (
         <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">

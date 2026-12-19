@@ -33,6 +33,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Vui lòng nhập mã giới thiệu." }, { status: 400 });
     }
 
+    const source =
+      body.source === "manual_input" ? "manual_input" : "client_auto";
+
     const result = await claimReferralForUser({
       refereeId: user.id,
       refereeEmail: user.email,
@@ -41,6 +44,7 @@ export async function POST(request: NextRequest) {
       fingerprintHash,
       ip,
       userAgent,
+      source,
     });
 
     if (!result.success) {

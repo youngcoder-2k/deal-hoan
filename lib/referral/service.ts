@@ -1,5 +1,7 @@
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
+import { parseClientEnvironment } from "@/lib/deals/click-tracking";
+import { logAuditEvent } from "@/lib/audit/logger";
 import { getReferralSettings } from "./config";
 import { buildReferralLink, formatReferralCode } from "./links";
 import {
@@ -129,6 +131,7 @@ export async function claimReferralForUser(params: {
   fingerprintHash?: string | null;
   ip?: string | null;
   userAgent?: string | null;
+  source?: "oauth_callback" | "client_auto" | "manual_input";
 }): Promise<{
   success: boolean;
   code?: string;
@@ -136,6 +139,55 @@ export async function claimReferralForUser(params: {
   referral?: UserReferralRecord;
 }> {
   const db = getSupabaseServiceClient();
+  const envInfo = parseClientEnvironment(params.userAgent);
+  const claimSource = params.source || "client_auto";
+  const deviceId = sanitizeDeviceId(params.deviceId);
+  const fingerprintHash = sanitizeFingerprintHash(params.fingerprintHash);
+
+  const recordClaimAudit = async (args: {
+    success: boolean;
+    code?: string;
+    error?: string;
+    refCode: string;
+    referrerId?: string | null;
+    referrerEmail?: string | null;
+    referralId?: string | null;
+    rewardAmount?: number;
+    fraudStatus?: string | null;
+    fraudReasons?: string[] | null;
+  }) => {
+    await logAuditEvent({
+      category: "referral",
+      action: args.success ? "referral_claim_success" : "referral_claim_rejected",
+      level: args.success ? "info" : args.code === "already_referred" ? "info" : "warn",
+      status: args.success ? "success" : "failed",
+      actorType: "user",
+      actorId: params.refereeId,
+      targetType: "referral",
+      targetId: args.referralId || args.referrerId || args.refCode || params.refereeId,
+      summary: args.success
+        ? `Gắn mã mời ${args.refCode} thành công (+${Math.round(args.rewardAmount || 0).toLocaleString("vi-VN")}đ Đang khóa)`
+        : `Từ chối áp mã mời ${args.refCode || "(trống)"} (${args.code || "claim_rejected"})`,
+      errorMessage: args.success ? null : args.error || args.code || null,
+      metadata: {
+        source: claimSource,
+        code: args.code || (args.success ? "ok" : "claim_rejected"),
+        refCode: args.refCode,
+        referrerId: args.referrerId || null,
+        referrerEmail: args.referrerEmail || null,
+        refereeEmail: params.refereeEmail || null,
+        deviceId: deviceId || null,
+        fingerprintHash: fingerprintHash || null,
+        browserEnv: envInfo.browserEnv,
+        browserLabel: envInfo.browserLabel,
+        deviceType: envInfo.deviceType,
+        isInAppBrowser: envInfo.isInAppBrowser,
+        fraudStatus: args.fraudStatus || null,
+        fraudReasons: args.fraudReasons || null,
+      },
+    });
+  };
+
   if (!db) {
     return { success: false, code: "db_unavailable", error: "Hệ thống chưa kết nối cơ sở dữ liệu." };
   }
@@ -147,15 +199,27 @@ export async function claimReferralForUser(params: {
 
   const referrer = await resolveReferrerByCode(refCode);
   if (!referrer) {
+    await recordClaimAudit({
+      success: false,
+      code: "referrer_not_found",
+      error: "Mã giới thiệu không tồn tại hoặc không hợp lệ.",
+      refCode,
+    });
     return { success: false, code: "referrer_not_found", error: "Mã giới thiệu không tồn tại hoặc không hợp lệ." };
   }
 
   if (referrer.id === params.refereeId) {
+    await recordClaimAudit({
+      success: false,
+      code: "self_referral_not_allowed",
+      error: "Bạn không thể tự giới thiệu chính mình.",
+      refCode,
+      referrerId: referrer.id,
+      referrerEmail: referrer.email,
+    });
     return { success: false, code: "self_referral_not_allowed", error: "Bạn không thể tự giới thiệu chính mình." };
   }
 
-  const deviceId = sanitizeDeviceId(params.deviceId);
-  const fingerprintHash = sanitizeFingerprintHash(params.fingerprintHash);
   const ipHash = params.ip ? hashSignal(params.ip, "ip") : "";
 
   // Ghi nhận tín hiệu thiết bị của B
@@ -185,6 +249,14 @@ export async function claimReferralForUser(params: {
 
   if (error) {
     console.warn("[referral] register_user_referral RPC error:", error.message);
+    await recordClaimAudit({
+      success: false,
+      code: "rpc_failed",
+      error: error.message || "register_user_referral RPC error",
+      refCode,
+      referrerId: referrer.id,
+      referrerEmail: referrer.email,
+    });
     return {
       success: false,
       code: "rpc_failed",
@@ -200,12 +272,33 @@ export async function claimReferralForUser(params: {
   };
 
   if (!res.success) {
+    const rejectCode = res.code || "claim_rejected";
+    const rejectError = res.error || "Không thể áp dụng mã giới thiệu.";
+    await recordClaimAudit({
+      success: false,
+      code: rejectCode,
+      error: rejectError,
+      refCode,
+      referrerId: referrer.id,
+      referrerEmail: referrer.email,
+    });
     return {
       success: false,
-      code: res.code || "claim_rejected",
-      error: res.error || "Không thể áp dụng mã giới thiệu.",
+      code: rejectCode,
+      error: rejectError,
     };
   }
+
+  await recordClaimAudit({
+    success: true,
+    refCode: res.referral?.ref_code || refCode,
+    referrerId: referrer.id,
+    referrerEmail: referrer.email,
+    referralId: res.referral?.id || null,
+    rewardAmount: Number(res.referral?.referee_reward ?? 0),
+    fraudStatus: res.referral?.fraud_status || null,
+    fraudReasons: Array.isArray(res.referral?.fraud_reasons) ? res.referral.fraud_reasons : null,
+  });
 
   return {
     success: true,

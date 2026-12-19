@@ -367,19 +367,37 @@ begin
     end if;
 
     if v_fp_hash <> '' then
-      if exists (
+      if v_ip_hash <> '' and exists (
         select 1 from public.user_device_signals
-        where user_id = v_referrer_id and fingerprint_hash = v_fp_hash
+        where user_id = v_referrer_id
+          and fingerprint_hash = v_fp_hash
+          and ip_hash = v_ip_hash
       ) then
         return jsonb_build_object('success', false, 'code', 'same_device_fingerprint_detected', 'error', 'Phát hiện cùng trình duyệt/thiết bị với người giới thiệu — không thể nhận thưởng tự giới thiệu.');
       end if;
 
+      if v_ip_hash <> '' and exists (
+        select 1 from public.user_referrals
+        where referee_fingerprint_hash = v_fp_hash
+          and signup_ip_hash = v_ip_hash
+          and referee_id <> v_referee_id
+      ) then
+        return jsonb_build_object('success', false, 'code', 'fingerprint_already_claimed_referral', 'error', 'Thiết bị này đã từng nhận thưởng giới thiệu trước đó.');
+      end if;
+
       if exists (
+        select 1 from public.user_device_signals
+        where user_id = v_referrer_id
+          and fingerprint_hash = v_fp_hash
+      ) or exists (
         select 1 from public.user_referrals
         where referee_fingerprint_hash = v_fp_hash
           and referee_id <> v_referee_id
       ) then
-        return jsonb_build_object('success', false, 'code', 'fingerprint_already_claimed_referral', 'error', 'Thiết bị này đã từng nhận thưởng giới thiệu trước đó.');
+        v_fraud_status := 'flagged';
+        if not (v_fraud_reasons ? 'same_browser_fingerprint') then
+          v_fraud_reasons := v_fraud_reasons || jsonb_build_array('same_browser_fingerprint');
+        end if;
       end if;
     end if;
 
@@ -389,7 +407,12 @@ begin
       join public.user_device_signals sa
         on (
           sb.device_id = sa.device_id
-          or (sb.fingerprint_hash is not null and sb.fingerprint_hash <> '' and sb.fingerprint_hash = sa.fingerprint_hash)
+          or (
+            sb.fingerprint_hash is not null and sb.fingerprint_hash <> ''
+            and sb.fingerprint_hash = sa.fingerprint_hash
+            and sb.ip_hash is not null and sb.ip_hash <> ''
+            and sb.ip_hash = sa.ip_hash
+          )
         )
       where sb.user_id = v_referee_id
         and sa.user_id = v_referrer_id
@@ -403,7 +426,12 @@ begin
       join public.user_referrals r_prev
         on (
           (r_prev.referee_device_id is not null and r_prev.referee_device_id = sb.device_id)
-          or (r_prev.referee_fingerprint_hash is not null and sb.fingerprint_hash is not null and sb.fingerprint_hash <> '' and r_prev.referee_fingerprint_hash = sb.fingerprint_hash)
+          or (
+            r_prev.referee_fingerprint_hash is not null and sb.fingerprint_hash is not null and sb.fingerprint_hash <> ''
+            and r_prev.referee_fingerprint_hash = sb.fingerprint_hash
+            and r_prev.signup_ip_hash is not null and sb.ip_hash is not null and sb.ip_hash <> ''
+            and r_prev.signup_ip_hash = sb.ip_hash
+          )
         )
       where sb.user_id = v_referee_id
         and r_prev.referee_id <> v_referee_id
@@ -418,7 +446,7 @@ begin
         and sx.user_id <> v_referrer_id
         and (
           (v_device_id <> '' and sx.device_id = v_device_id)
-          or (v_fp_hash <> '' and sx.fingerprint_hash = v_fp_hash)
+          or (v_fp_hash <> '' and v_ip_hash <> '' and sx.fingerprint_hash = v_fp_hash and sx.ip_hash = v_ip_hash)
         )
     ) then
       v_fraud_status := 'flagged';

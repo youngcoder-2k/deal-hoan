@@ -838,7 +838,12 @@ export default function AccountModal({
       const res = await fetch("/api/referral/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refCode: code, deviceId, fingerprintHash }),
+        body: JSON.stringify({
+          refCode: code,
+          deviceId,
+          fingerprintHash,
+          source: "manual_input",
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {

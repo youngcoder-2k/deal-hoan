@@ -64,6 +64,7 @@ export async function GET(request: NextRequest) {
             fingerprintHash,
             ip,
             userAgent,
+            source: "oauth_callback",
           });
           if (claimRes.success) {
             response.cookies.set("dh_ref", "", { path: "/", maxAge: 0 });
@@ -79,6 +80,13 @@ export async function GET(request: NextRequest) {
             claimRes.code !== "missing_device_signal"
           ) {
             response.cookies.set("dh_ref", "", { path: "/", maxAge: 0 });
+            const redirectUrl = new URL(next, requestUrl.origin);
+            if (claimRes.code === "already_referred") {
+              redirectUrl.searchParams.set("ref_cleared", "1");
+            } else {
+              redirectUrl.searchParams.set("ref_error", claimRes.code);
+            }
+            response.headers.set("location", redirectUrl.toString());
           }
         }
       } catch (refErr) {

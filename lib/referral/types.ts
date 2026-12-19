@@ -207,6 +207,7 @@ export const FRAUD_REASON_LABELS: Record<string, string> = {
   missing_fingerprint_signal: "Thiếu dấu vân tay trình duyệt (nghi ngờ ẩn danh / giả lập)",
   missing_device_id_signal: "Thiếu mã định danh thiết bị trình duyệt",
   device_used_by_other_account: "Thiết bị đã từng đăng nhập tài khoản DealHoàn khác",
+  same_browser_fingerprint: "Trùng dấu vân tay trình duyệt (có thể trùng dòng iPhone hoặc ẩn danh)",
 };
 
 export const LEDGER_ENTRY_LABELS: Record<WalletLedgerEntryType, string> = {

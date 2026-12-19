@@ -8,10 +8,31 @@ import {
   getPendingRefCode,
   savePendingRefCode,
 } from "@/lib/referral/device-fingerprint";
+import {
+  getReferralErrorMessage,
+  isInAppBrowserUserAgent,
+  shouldStripRefFromUrl,
+} from "@/lib/referral/diagnostics";
 
 interface ReferralBannerState {
-  tone: "invite" | "success";
+  tone: "invite" | "success" | "warn";
   text: string;
+}
+
+function cleanRefParamsFromCurrentUrl() {
+  try {
+    const url = new URL(window.location.href);
+    let changed = false;
+    for (const key of ["ref", "invite", "ref_claimed", "ref_reward", "ref_error", "ref_cleared"]) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (changed) {
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+  } catch {}
 }
 
 export default function ReferralTracker() {
@@ -20,31 +41,42 @@ export default function ReferralTracker() {
 
   useEffect(() => {
     if (!banner) return;
-    const timer = setTimeout(() => setBanner(null), 9000);
+    const durationMs = banner.tone === "warn" ? 12000 : 9000;
+    const timer = setTimeout(() => setBanner(null), durationMs);
     return () => clearTimeout(timer);
   }, [banner]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const inAppBrowser = isInAppBrowserUserAgent(window.navigator.userAgent || "");
     let landedWithInvite = false;
     let initialBanner: ReferralBannerState | null = null;
     let initTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // 1. Bắt mã giới thiệu (?ref=...) hoặc thông báo vừa nhận thưởng từ OAuth callback (?ref_claimed=1)
+    // 1. Bắt mã giới thiệu (?ref=...) hoặc kết quả áp mã từ OAuth callback (?ref_claimed=1 / ?ref_error=...)
+    // QUAN TRỌNG: KHÔNG xóa `?ref=` khỏi thanh địa chỉ khi khách chưa đăng nhập hoặc đang ở trong WebView Zalo/Messenger/Facebook,
+    // để khi khách bấm "··· -> Mở bằng Safari / Chrome", trình duyệt ngoài vẫn nhận được `?ref=CODE`.
     try {
       const url = new URL(window.location.href);
       const refParam = url.searchParams.get("ref") || url.searchParams.get("invite");
       const refClaimed = url.searchParams.get("ref_claimed");
       const refReward = Number(url.searchParams.get("ref_reward") || 0);
+      const refError = url.searchParams.get("ref_error");
+      const refCleared = url.searchParams.get("ref_cleared");
       let urlChanged = false;
 
       if (refParam && refParam.trim()) {
         savePendingRefCode(refParam.trim());
         landedWithInvite = true;
-        url.searchParams.delete("ref");
-        url.searchParams.delete("invite");
-        urlChanged = true;
+      } else if (inAppBrowser && !refClaimed && !refError && !refCleared) {
+        // Nếu khách đang duyệt trong WebView Zalo/FB với mã mời đã lưu nhưng URL hiện tại mất ?ref=,
+        // khôi phục ?ref= lên thanh địa chỉ để "Mở bằng Safari / Chrome" luôn giữ mã mời.
+        const savedRef = getPendingRefCode();
+        if (savedRef) {
+          url.searchParams.set("ref", savedRef);
+          urlChanged = true;
+        }
       }
 
       if (refClaimed === "1") {
@@ -59,6 +91,24 @@ export default function ReferralTracker() {
         };
         url.searchParams.delete("ref_claimed");
         url.searchParams.delete("ref_reward");
+        url.searchParams.delete("ref");
+        url.searchParams.delete("invite");
+        urlChanged = true;
+      } else if (refError && refError.trim()) {
+        clearPendingRefCode();
+        initialBanner = {
+          tone: "warn",
+          text: getReferralErrorMessage(refError.trim()),
+        };
+        url.searchParams.delete("ref_error");
+        url.searchParams.delete("ref");
+        url.searchParams.delete("invite");
+        urlChanged = true;
+      } else if (refCleared === "1") {
+        clearPendingRefCode();
+        url.searchParams.delete("ref_cleared");
+        url.searchParams.delete("ref");
+        url.searchParams.delete("invite");
         urlChanged = true;
       }
 
@@ -114,6 +164,7 @@ export default function ReferralTracker() {
               refCode: pendingRef,
               deviceId,
               fingerprintHash,
+              source: "client_auto",
             }),
           }).catch(() => null);
 
@@ -121,6 +172,15 @@ export default function ReferralTracker() {
             const payload = await claimRes.json().catch(() => null);
             if (claimRes.ok && payload?.success) {
               clearPendingRefCode();
+              if (
+                shouldStripRefFromUrl({
+                  isLoggedIn: true,
+                  isInAppBrowser: inAppBrowser,
+                  hasTerminalRefOutcome: true,
+                })
+              ) {
+                cleanRefParamsFromCurrentUrl();
+              }
               try {
                 window.dispatchEvent(new CustomEvent("dealhoan:referral-updated"));
               } catch {}
@@ -136,8 +196,31 @@ export default function ReferralTracker() {
               payload?.code !== "missing_device_signal"
             ) {
               clearPendingRefCode();
+              if (
+                shouldStripRefFromUrl({
+                  isLoggedIn: true,
+                  isInAppBrowser: inAppBrowser,
+                  hasTerminalRefOutcome: true,
+                })
+              ) {
+                cleanRefParamsFromCurrentUrl();
+              }
+              if (payload?.code !== "already_referred") {
+                setBanner({
+                  tone: "warn",
+                  text: getReferralErrorMessage(payload?.code, payload?.error),
+                });
+              }
             }
           }
+        } else if (
+          shouldStripRefFromUrl({
+            isLoggedIn: true,
+            isInAppBrowser: inAppBrowser,
+            hasTerminalRefOutcome: false,
+          })
+        ) {
+          cleanRefParamsFromCurrentUrl();
         }
       } finally {
         runningRef.current = false;
@@ -151,7 +234,9 @@ export default function ReferralTracker() {
           () =>
             setBanner({
               tone: "invite",
-              text: "Bạn được tặng 20.000đ quà chào mừng! Đăng nhập DealHoàn để nhận ngay vào ví Đang khóa.",
+              text: inAppBrowser
+                ? "Bạn được tặng 20.000đ quà chào mừng! Hãy mở bằng Safari / Chrome để đăng nhập và nhận ngay vào ví Đang khóa."
+                : "Bạn được tặng 20.000đ quà chào mừng! Đăng nhập DealHoàn để nhận ngay vào ví Đang khóa.",
             }),
           0
         );
@@ -169,7 +254,9 @@ export default function ReferralTracker() {
       } else if (landedWithInvite && !initialBanner) {
         setBanner({
           tone: "invite",
-          text: "Bạn được tặng 20.000đ quà chào mừng từ DealHoàn! Đăng nhập để nhận ngay vào ví Đang khóa.",
+          text: inAppBrowser
+            ? "Bạn được tặng 20.000đ quà chào mừng từ DealHoàn! Bấm ··· → Mở bằng Safari / Chrome để đăng nhập và nhận ngay vào ví Đang khóa."
+            : "Bạn được tặng 20.000đ quà chào mừng từ DealHoàn! Đăng nhập để nhận ngay vào ví Đang khóa.",
         });
       }
     });
@@ -195,9 +282,16 @@ export default function ReferralTracker() {
 
   if (!banner) return null;
 
+  const palette =
+    banner.tone === "success"
+      ? { bg: "#ecfdf5", border: "#86efac", color: "#065f46", icon: "🎉" }
+      : banner.tone === "warn"
+        ? { bg: "#fef2f2", border: "#fca5a5", color: "#991b1b", icon: "⚠️" }
+        : { bg: "#fff7ed", border: "#fdba74", color: "#9a3412", icon: "🎁" };
+
   return (
     <div
-      role="status"
+      role={banner.tone === "warn" ? "alert" : "status"}
       aria-live="polite"
       style={{
         position: "fixed",
@@ -212,9 +306,9 @@ export default function ReferralTracker() {
         gap: 10,
         padding: "11px 14px",
         borderRadius: 12,
-        background: banner.tone === "success" ? "#ecfdf5" : "#fff7ed",
-        border: `1px solid ${banner.tone === "success" ? "#86efac" : "#fdba74"}`,
-        color: banner.tone === "success" ? "#065f46" : "#9a3412",
+        background: palette.bg,
+        border: `1px solid ${palette.border}`,
+        color: palette.color,
         boxShadow: "0 10px 30px rgba(15, 23, 42, 0.14)",
         fontSize: 13,
         fontWeight: 600,
@@ -222,7 +316,7 @@ export default function ReferralTracker() {
       }}
     >
       <span aria-hidden="true" style={{ fontSize: 16, flexShrink: 0 }}>
-        {banner.tone === "success" ? "🎉" : "🎁"}
+        {palette.icon}
       </span>
       <span style={{ flex: 1 }}>{banner.text}</span>
       <button
