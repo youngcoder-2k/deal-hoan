@@ -13,6 +13,7 @@ import {
   PaperPlaneTilt,
   PlugsConnected,
   Plus,
+  Sparkle,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -65,6 +66,8 @@ export default function AdminFacebookAutoPostCard({
   const [verifying, setVerifying] = useState(false);
   const [posting, setPosting] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [generatingAi, setGeneratingAi] = useState(false);
+  const [previewSource, setPreviewSource] = useState<"ai" | "template" | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newUrl, setNewUrl] = useState("");
@@ -112,6 +115,7 @@ export default function AdminFacebookAutoPostCard({
       links: merged.links,
       imageUrls: merged.imageUrls,
       includeLiveVouchers: merged.includeLiveVouchers,
+      useAiCopy: merged.useAiCopy,
       dealhoanUrl: merged.dealhoanUrl,
     };
   };
@@ -124,8 +128,39 @@ export default function AdminFacebookAutoPostCard({
         body: JSON.stringify({ action: "preview", settings: buildDraftPayload(nextDraft) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.preview) setPreview(data.preview);
+      if (res.ok && data.preview) {
+        setPreview(data.preview);
+        setPreviewSource("template");
+      }
     } catch {}
+  };
+
+  const handleGenerateAiPreview = async () => {
+    if (!settings) return;
+    setGeneratingAi(true);
+    try {
+      const res = await fetch("/api/admin/facebook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getHeadersRef.current() },
+        body: JSON.stringify({ action: "generate_ai", settings: buildDraftPayload() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.preview) {
+        setPreview(data.preview);
+        setPreviewSource(data.generatedBy === "ai" ? "ai" : "template");
+        onToastRef.current(
+          data.generatedBy === "ai"
+            ? "✨ AI đã viết phiên bản mới!"
+            : "✓ Đã đổi mẫu mới (chưa gọi được AI key)"
+        );
+      } else {
+        onToastRef.current("⚠️ " + (data.error || "Không tạo được nội dung."));
+      }
+    } catch {
+      onToastRef.current("⚠️ Lỗi kết nối AI.");
+    } finally {
+      setGeneratingAi(false);
+    }
   };
 
   const updateLocal = (patch: Partial<PublicFacebookAutoPostSettings>, shouldPreview = false) => {
@@ -446,6 +481,19 @@ export default function AdminFacebookAutoPostCard({
             />
             <span>Kèm mã hot</span>
           </label>
+
+          <label
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] cursor-pointer"
+            title="Dùng Google AI Studio (Gemini) viết lại mỗi lần đăng để không lặp nội dung"
+          >
+            <input
+              type="checkbox"
+              checked={settings.useAiCopy}
+              onChange={(e) => updateLocal({ useAiCopy: e.target.checked })}
+              className="w-3.5 h-3.5 accent-[#ee4c23]"
+            />
+            <span>AI viết</span>
+          </label>
         </div>
       </div>
 
@@ -597,15 +645,32 @@ export default function AdminFacebookAutoPostCard({
           {/* Xem trước bài + bình luận (có nút Copy nhanh) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-bold text-[#475569]">Bài viết</span>
-                <button
-                  type="button"
-                  onClick={() => void copyText(preview.caption, "bài viết")}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] hover:text-[#17212f] bg-transparent border-0 cursor-pointer p-0"
-                >
-                  <Copy size={12} /> Copy
-                </button>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#475569]">
+                  Bài viết
+                  {previewSource === "ai" && (
+                    <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 text-[10px] font-bold">
+                      AI
+                    </span>
+                  )}
+                </span>
+                <div className="inline-flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={generatingAi}
+                    onClick={() => void handleGenerateAiPreview()}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-violet-700 hover:text-violet-900 bg-transparent border-0 cursor-pointer p-0 disabled:opacity-50"
+                  >
+                    <Sparkle size={12} weight="fill" /> {generatingAi ? "Đang viết…" : "AI viết lại"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyText(preview.caption, "bài viết")}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#64748b] hover:text-[#17212f] bg-transparent border-0 cursor-pointer p-0"
+                  >
+                    <Copy size={12} /> Copy
+                  </button>
+                </div>
               </div>
               <pre className="m-0 whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-[#334155] max-h-40 overflow-y-auto">
                 {preview.caption}

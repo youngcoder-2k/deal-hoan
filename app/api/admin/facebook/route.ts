@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import {
   buildFacebookPostContent,
+  generateFacebookPostWithAi,
   getFacebookAutoPostSettings,
   normalizeFacebookSettings,
   publishFacebookVoucherPost,
@@ -41,7 +42,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = (await request.json().catch(() => ({}))) as {
-      action?: "save" | "verify" | "post_now" | "preview";
+      action?: "save" | "verify" | "post_now" | "preview" | "generate_ai";
       settings?: Partial<FacebookAutoPostSettings>;
     };
 
@@ -54,6 +55,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         preview: buildFacebookPostContent(mergedDraft),
+      });
+    }
+
+    if (action === "generate_ai") {
+      const aiRes = await generateFacebookPostWithAi({
+        ...mergedDraft,
+        useAiCopy: true,
+      });
+      return NextResponse.json({
+        success: true,
+        preview: {
+          caption: aiRes.caption,
+          firstComment: aiRes.firstComment,
+        },
+        generatedBy: aiRes.generatedBy,
       });
     }
 
@@ -106,11 +122,15 @@ export async function POST(request: NextRequest) {
         postId: res.postId,
         commentId: res.commentId,
         permalinkUrl: res.permalinkUrl,
+        generatedBy: res.generatedBy || "template",
         facebook: toPublicFacebookSettings(finalSettings),
-        preview: buildFacebookPostContent(finalSettings),
+        preview: {
+          caption: res.caption || buildFacebookPostContent(finalSettings).caption,
+          firstComment: res.firstComment ?? buildFacebookPostContent(finalSettings).firstComment,
+        },
         message: res.commentId
-          ? "Đã đăng bài & tự thả bình luận link thành công!"
-          : "Đã đăng bài lên Fanpage thành công!",
+          ? `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) & tự thả comment 1!`
+          : `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) lên Fanpage!`,
       });
     }
 

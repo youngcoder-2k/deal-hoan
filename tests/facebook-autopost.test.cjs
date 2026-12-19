@@ -168,3 +168,92 @@ test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first
   assert.match(calls[3].url, /\/999_111222\/comments$/);
   assert.match(decodeURIComponent(calls[3].body), /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
 });
+
+test("generateFacebookPostWithAi uses Gemini OpenAI endpoint, avoids recent openings, strips leaked URLs, and keeps exact affiliate links", async () => {
+  const prevKey = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "test-gemini-key";
+  try {
+    let seenBody = null;
+    const mockAiFetcher = async (url, init) => {
+      assert.match(url, /generativelanguage\.googleapis\.com\/v1beta\/openai\/chat\/completions/);
+      seenBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    caption:
+                      "Chốt đơn sớm nha cả nhà! Sắp tới khung 18H rồi, tranh thủ lưu mã ShopeeVIP & FB/IG kẻo hết lượt. Link mình để ở bình luận đầu tiên nhé https://spam.example.com/bad",
+                    commentIntro: "Mọi người bấm lưu mã ở đây nha (đừng quên dealhoan.com):",
+                  }),
+                },
+              },
+            ],
+          };
+        },
+      };
+    };
+
+    const settings = fb.normalizeFacebookSettings({
+      useAiCopy: true,
+      linkPlacement: "first_comment",
+      history: [
+        {
+          id: "h1",
+          slotKey: "2026-12-20_08",
+          postId: "1",
+          permalinkUrl: "https://facebook.com/1",
+          captionPreview: "LỊCH SĂN MÃ SHOPEE HÔM NAY 20/12",
+          postedAt: "2026-12-20T01:20:00Z",
+          status: "success",
+        },
+      ],
+    });
+
+    const res = await fb.generateFacebookPostWithAi(settings, {
+      nowMs: Date.parse("2026-12-20T10:20:00Z"), // 17:20 VN -> 18H
+      fetcher: mockAiFetcher,
+    });
+
+    assert.equal(res.generatedBy, "ai");
+    assert.ok(seenBody.messages[1].content.includes("LỊCH SĂN MÃ SHOPEE HÔM NAY 20/12"));
+    assert.doesNotMatch(res.caption, /https?:\/\//i, "AI leaked URL must be stripped from caption");
+    assert.doesNotMatch(res.firstComment, /spam\.example\.com/i);
+    assert.match(res.firstComment, /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
+    assert.match(res.firstComment, /https:\/\/dealhoan\.com\/ma-giam-gia/);
+
+    // When AI fails with HTTP 429, falls back cleanly to a template avoiding history[0]
+    const failingAi = async () => ({ ok: false, status: 429, async json() { return {}; } });
+    const fbRes = await fb.generateFacebookPostWithAi(
+      {
+        ...settings,
+        history: [
+          {
+            id: "h2",
+            slotKey: "2026-12-20_08",
+            postId: "2",
+            permalinkUrl: "https://facebook.com/2",
+            captionPreview: "🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY 20/12 — GIẢM 30% – 50%!",
+            postedAt: "2026-12-20T01:20:00Z",
+            status: "success",
+          },
+        ],
+      },
+      {
+        nowMs: Date.parse("2026-12-20T01:20:00Z"),
+        fetcher: failingAi,
+        rng: () => 0,
+      }
+    );
+    assert.equal(fbRes.generatedBy, "template");
+    assert.ok(!fbRes.caption.startsWith("🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY 20/12"));
+    assert.match(fbRes.firstComment, /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
+  } finally {
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey;
+  }
+});

@@ -17,6 +17,7 @@ export interface FacebookPostHistoryItem {
   commentId?: string | null;
   permalinkUrl: string;
   captionPreview: string;
+  generatedBy?: "ai" | "template";
   postedAt: string;
   status: "success" | "failed";
   error?: string | null;
@@ -34,6 +35,7 @@ export interface FacebookAutoPostSettings {
   links: FacebookVoucherLink[];
   imageUrls: string[];
   includeLiveVouchers: boolean;
+  useAiCopy: boolean;
   dealhoanUrl: string;
   lastPostedSlotKey: string | null;
   lastPostedAt: string | null;
@@ -94,6 +96,7 @@ export const DEFAULT_FACEBOOK_AUTOPOST_SETTINGS: FacebookAutoPostSettings = {
   links: DEFAULT_FACEBOOK_LINKS.map((l) => ({ ...l })),
   imageUrls: [],
   includeLiveVouchers: true,
+  useAiCopy: true,
   dealhoanUrl: "https://dealhoan.com/ma-giam-gia",
   lastPostedSlotKey: null,
   lastPostedAt: null,
@@ -233,6 +236,8 @@ export function normalizeFacebookSettings(
       typeof raw.includeLiveVouchers === "boolean"
         ? raw.includeLiveVouchers
         : base.includeLiveVouchers,
+    useAiCopy:
+      typeof raw.useAiCopy === "boolean" ? raw.useAiCopy : base.useAiCopy,
     dealhoanUrl,
     lastPostedSlotKey:
       raw.lastPostedSlotKey !== undefined ? raw.lastPostedSlotKey : base.lastPostedSlotKey,
@@ -343,21 +348,121 @@ export interface LiveVoucherHighlight {
   codes: string[];
 }
 
-export function buildFacebookPostContent(
-  settings: FacebookAutoPostSettings,
-  options?: {
-    nowMs?: number;
-    liveHighlights?: LiveVoucherHighlight[];
+const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+const DEFAULT_AI_MODEL = "gemini-3.5-flash-lite";
+
+const AI_STYLE_ANGLES = [
+  "thân thiện, gần gũi kiểu admin tâm sự nhẹ nhàng với cộng đồng săn sale",
+  "ngắn gọn, súc tích, tạo cảm giác gấp rút nhẹ nhàng kẻo hết lượt mã",
+  "dạng gợi ý mẹo tiết kiệm 2 ý rõ ràng cho người chuẩn bị chốt đơn",
+  "mở đầu bằng một câu hỏi tự nhiên gợi tương tác (ví dụ hỏi mọi người đang chờ món gì)",
+  "tông hào hứng vừa phải, nhấn mạnh lợi ích vừa áp mã vừa được hoàn tiền thêm",
+  "trình bày thoáng mắt với các gạch đầu dòng ngắn, không dùng quá nhiều emoji",
+] as const;
+
+interface AiTarget {
+  endpoint: string;
+  apiKey: string;
+  model: string;
+}
+
+function toChatCompletionsEndpoint(rawBaseUrl: string): string {
+  const clean = rawBaseUrl.trim().replace(/\/+$/, "");
+  return /\/chat\/completions$/i.test(clean) ? clean : `${clean}/chat/completions`;
+}
+
+function resolveFacebookAiTargets(): AiTarget[] {
+  const targets: AiTarget[] = [];
+  const primaryKey = (
+    process.env.AI_CHAT_API_KEY ||
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_AI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    process.env.OPENROUTER_API_KEY ||
+    process.env.LLM_API_KEY ||
+    ""
+  ).trim();
+
+  const primaryBaseUrl = (
+    process.env.AI_CHAT_BASE_URL ||
+    process.env.OPENAI_BASE_URL ||
+    process.env.LLM_BASE_URL ||
+    GEMINI_OPENAI_BASE_URL
+  ).trim();
+
+  const primaryModel = (
+    process.env.AI_CHAT_MODEL ||
+    process.env.OPENAI_MODEL ||
+    process.env.LLM_MODEL ||
+    DEFAULT_AI_MODEL
+  ).trim();
+
+  if (primaryKey) {
+    targets.push({
+      endpoint: toChatCompletionsEndpoint(primaryBaseUrl),
+      apiKey: primaryKey,
+      model: primaryModel,
+    });
   }
-): { caption: string; firstComment: string } {
-  const nowMs = options?.nowMs ?? Date.now();
-  const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
+
+  const fallbackModel = (process.env.AI_CHAT_FALLBACK_MODEL || "").trim();
+  const fallbackBaseUrl = (process.env.AI_CHAT_FALLBACK_BASE_URL || "").trim();
+  const fallbackKey = (process.env.AI_CHAT_FALLBACK_API_KEY || "").trim();
+
+  if (fallbackModel || fallbackBaseUrl || fallbackKey) {
+    const resolvedKey = fallbackKey || primaryKey;
+    const resolvedBase = fallbackBaseUrl || primaryBaseUrl;
+    const resolvedModel = fallbackModel || DEFAULT_AI_MODEL;
+    if (resolvedKey && resolvedBase) {
+      targets.push({
+        endpoint: toChatCompletionsEndpoint(resolvedBase),
+        apiKey: resolvedKey,
+        model: resolvedModel,
+      });
+    }
+  }
+
+  return targets;
+}
+
+function stripUrlsFromText(input: string): string {
+  return input
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\b(?:www\.|s\.shopee\.vn\/|dealhoan\.com\/?)\S*/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildLinksBlock(settings: FacebookAutoPostSettings): string {
+  const enabledLinks = settings.links.filter((l) => l.enabled && isSafeHttpUrl(l.url));
+  const linkLines = enabledLinks.map((l, i) => `${i + 1}. ${l.label}:\n👉 ${l.url}`);
+  if (isSafeHttpUrl(settings.dealhoanUrl)) {
+    linkLines.push(
+      `🎁 Lấy mã + nhận thêm tiền hoàn về ví ngân hàng:\n👉 ${settings.dealhoanUrl}`
+    );
+  }
+  return linkLines.join("\n\n");
+}
+
+function computeSlotTimingContext(vnHour: number, dateLabel: string, nowMs: number) {
   const isNightPreview = vnHour >= 21;
   const targetDateLabel = isNightPreview
     ? getVietnamSlotKey(nowMs + 4 * 60 * 60 * 1000).dateLabel
     : dateLabel;
 
-  // Khi đăng buổi tối (21h–23h), báo lịch 0H ngày mới; ban ngày báo khung sale kế tiếp + các khung còn lại
+  const upcomingSlot = isNightPreview
+    ? "0H đêm nay"
+    : vnHour < 9
+      ? "9H sáng"
+      : vnHour < 12
+        ? "12H trưa"
+        : vnHour < 15
+          ? "15H chiều"
+          : vnHour < 18
+            ? "18H"
+            : "20H tối";
+
   const slotLine = isNightPreview
     ? "⏰ Sắp mở khung 0H đêm nay (back tiếp 9H · 12H · 15H · 18H · 20H)"
     : vnHour < 9
@@ -370,9 +475,112 @@ export function buildFacebookPostContent(
             ? "⏰ Sắp mở khung 18H (back tiếp 20H)"
             : "⏰ Khung giờ săn mã tối nay: 20H · 0H";
 
-  const heading = isNightPreview
-    ? `🔥 LỊCH SĂN MÃ SHOPEE 0H ĐÊM NAY (${targetDateLabel}) — GIẢM TỚI 50%!`
-    : `🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY ${targetDateLabel} — GIẢM 30% – 50%!`;
+  return { isNightPreview, targetDateLabel, upcomingSlot, slotLine };
+}
+
+function extractJsonObject(raw: string): { caption?: string; commentIntro?: string } | null {
+  if (!raw || typeof raw !== "string") return null;
+  const stripped = raw
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const tryParse = (candidate: string) => {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      if (parsed && typeof parsed === "object") {
+        const rec = parsed as { caption?: unknown; commentIntro?: unknown };
+        return {
+          caption: typeof rec.caption === "string" ? rec.caption.trim() : undefined,
+          commentIntro:
+            typeof rec.commentIntro === "string" ? rec.commentIntro.trim() : undefined,
+        };
+      }
+    } catch {}
+    return null;
+  };
+
+  const direct = tryParse(stripped);
+  if (direct) return direct;
+
+  const start = stripped.indexOf("{");
+  const end = stripped.lastIndexOf("}");
+  if (start >= 0 && end > start) {
+    return tryParse(stripped.slice(start, end + 1));
+  }
+  return null;
+}
+
+export function buildFacebookPostContent(
+  settings: FacebookAutoPostSettings,
+  options?: {
+    nowMs?: number;
+    liveHighlights?: LiveVoucherHighlight[];
+    variantSeed?: number;
+  }
+): { caption: string; firstComment: string } {
+  const nowMs = options?.nowMs ?? Date.now();
+  const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
+  const { isNightPreview, targetDateLabel, upcomingSlot, slotLine } = computeSlotTimingContext(
+    vnHour,
+    dateLabel,
+    nowMs
+  );
+
+  const captionHeadings = isNightPreview
+    ? [
+        `🔥 LỊCH SĂN MÃ SHOPEE 0H ĐÊM NAY (${targetDateLabel}) — GIẢM TỚI 50%!`,
+        `🌙 AI THỨC CANH 0H ${targetDateLabel} KHÔNG? MÃ SHOPEE VỀ RỒI!`,
+        `⏰ CHUẨN BỊ GIỎ HÀNG CHO KHUNG 0H (${targetDateLabel}) — SĂN MÃ 30%–50%`,
+        `🎁 ĐÊM NAY ${targetDateLabel} CÓ MÃ SHOPEE NGON — LƯU TRƯỚC KẺO LỠ`,
+        `✨ HẸN GIỜ 0H ${targetDateLabel}: LỊCH BACK MÃ SHOPEE & HOÀN XU`,
+      ]
+    : [
+        `🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY ${targetDateLabel} — GIẢM 30% – 50%!`,
+        `⏰ SẮP TỚI KHUNG ${upcomingSlot.toUpperCase()} (${targetDateLabel}) — ĐÃ LƯU MÃ CHƯA CẢ NHÀ?`,
+        `🛍️ MẸO CHỐT ĐƠN TIẾT KIỆM NGÀY ${targetDateLabel}: MÃ GIẢM + HOÀN TIỀN`,
+        `🎯 KHUNG ${upcomingSlot.toUpperCase()} HÔM NAY ${targetDateLabel} — SĂN NHANH KẺO HẾT LƯỢT!`,
+        `✨ CẬP NHẬT MÃ SHOPEE ${targetDateLabel} — GIỎ HÀNG SẴN SÀNG CHƯA?`,
+      ];
+
+  const commentCtas = [
+    "👇 Toàn bộ link lưu mã (ShopeeVIP, FB/IG 50%, Hàng Việt, Hoàn xu & Kho Voucher) mình để gọn ở bình luận đầu tiên nha!",
+    "💬 Mình gom sẵn trọn bộ link lưu mã ở bình luận đầu tiên để mọi người bấm cho nhanh nhé 👇",
+    "📌 Xem & lưu nhanh các mã khung này ngay dưới bình luận đầu tiên nha cả nhà!",
+    "⬇️ Ai sắp chốt đơn nhớ ghé bình luận đầu tiên lấy link lưu mã trước khi thanh toán nhé!",
+  ];
+
+  const commentIntros = [
+    `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE ${targetDateLabel}:`,
+    `👇 Link lưu mã nhanh khung ${upcomingSlot} (${targetDateLabel}):`,
+    `🎁 Trọn bộ link săn mã Shopee ngày ${targetDateLabel} đây nha:`,
+    `⚡ Bấm lưu mã trước giờ mở lượt (${targetDateLabel}):`,
+  ];
+
+  const recentPreviews = new Set(
+    (settings.history || [])
+      .slice(0, 6)
+      .map((h) => String(h.captionPreview || "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  // Pick a heading not used recently
+  const startIdx =
+    typeof options?.variantSeed === "number"
+      ? Math.abs(Math.floor(options.variantSeed)) % captionHeadings.length
+      : Math.floor(Math.random() * captionHeadings.length);
+
+  let heading = captionHeadings[startIdx];
+  for (let i = 0; i < captionHeadings.length; i++) {
+    const candidate = captionHeadings[(startIdx + i) % captionHeadings.length];
+    if (!recentPreviews.has(candidate.slice(0, 90).toLowerCase())) {
+      heading = candidate;
+      break;
+    }
+  }
+
+  const cta = commentCtas[startIdx % commentCtas.length];
+  const commentIntro = commentIntros[startIdx % commentIntros.length];
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
@@ -387,14 +595,7 @@ export function buildFacebookPostContent(
     }
   }
 
-  const enabledLinks = settings.links.filter((l) => l.enabled && isSafeHttpUrl(l.url));
-  const linkLines = enabledLinks.map((l, i) => `${i + 1}. ${l.label}:\n👉 ${l.url}`);
-  if (isSafeHttpUrl(settings.dealhoanUrl)) {
-    linkLines.push(
-      `🎁 Lấy mã + nhận thêm tiền hoàn về ví ngân hàng:\n👉 ${settings.dealhoanUrl}`
-    );
-  }
-  const linksBlock = linkLines.join("\n\n");
+  const linksBlock = buildLinksBlock(settings);
 
   if (settings.linkPlacement === "caption") {
     const parts = [
@@ -409,23 +610,166 @@ export function buildFacebookPostContent(
     };
   }
 
-  // Mặc định (khuyên dùng cho Page mới): bài sạch không chứa link, link thả ở bình luận đầu tiên
   const captionParts = [
     heading,
     slotLine,
     ...(highlightLines.length > 0 ? ["", highlightLines.join("\n")] : []),
     "",
-    "👇 Toàn bộ link lưu mã (ShopeeVIP, FB/IG 50%, Hàng Việt, Hoàn xu & Kho Voucher) mình để gọn ở bình luận đầu tiên nha!",
+    cta,
   ];
 
-  const firstComment = linksBlock
-    ? `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE ${targetDateLabel}:\n\n${linksBlock}`
-    : "";
+  const firstComment = linksBlock ? `${commentIntro}\n\n${linksBlock}` : "";
 
   return {
     caption: captionParts.join("\n").trim(),
     firstComment,
   };
+}
+
+/**
+ * Gọi Google AI Studio (Gemini OpenAI-compatible endpoint sẵn có trên hệ thống)
+ * để tự viết lại bài đăng & lời dẫn bình luận 1 sao cho tự nhiên và KHÔNG lặp nội dung gần đây.
+ * Các đường link affiliate `s.shopee.vn` & `dealhoan.com` luôn do code chèn cứng để không bao giờ sai/mất link.
+ */
+export async function generateFacebookPostWithAi(
+  settings: FacebookAutoPostSettings,
+  options?: {
+    nowMs?: number;
+    liveHighlights?: LiveVoucherHighlight[];
+    fetcher?: typeof fetch;
+    rng?: () => number;
+  }
+): Promise<{ caption: string; firstComment: string; generatedBy: "ai" | "template" }> {
+  const nowMs = options?.nowMs ?? Date.now();
+  const rng = options?.rng ?? Math.random;
+  const fallback = buildFacebookPostContent(settings, {
+    nowMs,
+    liveHighlights: options?.liveHighlights,
+  });
+
+  if (settings.useAiCopy === false) {
+    return { ...fallback, generatedBy: "template" };
+  }
+
+  const targets = resolveFacebookAiTargets();
+  if (targets.length === 0) {
+    return { ...fallback, generatedBy: "template" };
+  }
+
+  const fetcher = options?.fetcher ?? fetch;
+  const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
+  const { targetDateLabel, upcomingSlot, slotLine } = computeSlotTimingContext(
+    vnHour,
+    dateLabel,
+    nowMs
+  );
+
+  const styleAngle = AI_STYLE_ANGLES[Math.floor(rng() * AI_STYLE_ANGLES.length)];
+  const recentOpenings = (settings.history || [])
+    .slice(0, 6)
+    .map((h) => String(h.captionPreview || "").trim())
+    .filter(Boolean);
+
+  const highlights = (options?.liveHighlights || [])
+    .filter((h) => h.title && h.title.trim())
+    .slice(0, 3);
+  const highlightContext =
+    highlights.length > 0
+      ? highlights
+          .map(
+            (h) =>
+              `- ${h.title.slice(0, 90)}${h.codes.length > 0 ? ` (mã nhập tay: ${h.codes[0]})` : ""}`
+          )
+          .join("\n")
+      : "- Đang có mã giảm 30%-50%, ShopeeVIP, Hàng Việt, Hoàn xu & Kho Voucher.";
+
+  const linkPlacementRule =
+    settings.linkPlacement === "first_comment"
+      ? "TUYỆT ĐỐI KHÔNG chèn bất kỳ URL/đường link/tên miền nào (không https, không .vn, không .com) trong `caption`. Dòng cuối của `caption` mời người đọc xem link lưu mã ở bình luận đầu tiên."
+      : "KHÔNG cần tự viết URL trong `caption` (hệ thống sẽ tự gắn danh sách link ở cuối bài). Chỉ viết đoạn mở đầu + lịch mã thật cuốn hút.";
+
+  const avoidBlock =
+    recentOpenings.length > 0
+      ? `\nCác mở bài đã đăng gần đây (TUYỆT ĐỐI tránh lặp lại câu chữ, cấu trúc hoặc emoji mở đầu giống những câu này):\n${recentOpenings.map((line) => `- ${line}`).join("\n")}`
+      : "";
+
+  const systemPrompt = [
+    "Bạn là admin Fanpage săn mã Shopee & hoàn tiền 'Deal Hoàn' tại Việt Nam.",
+    "Nhiệm vụ: viết nội dung Facebook ngắn gọn, tự nhiên như người thật, dễ đọc trên điện thoại, KHÔNG sáo rỗng quảng cáo.",
+    "Bắt buộc trả về DUY NHẤT JSON hợp lệ có đúng 2 key: `caption` (string) và `commentIntro` (string).",
+    linkPlacementRule,
+    "Không bịa ra mức giảm giá, phần trăm hoàn tiền, hay mã nhập tay ngoài dữ liệu được cung cấp.",
+  ].join(" ");
+
+  const userPrompt = [
+    `Ngày mục tiêu: ${targetDateLabel}. Khung sale sắp mở: ${upcomingSlot}.`,
+    `Lịch khung giờ tham khảo: ${slotLine}`,
+    `Phong cách viết lần này: ${styleAngle}.`,
+    `Các mã nổi bật đang có:\n${highlightContext}`,
+    avoidBlock,
+    "\nYêu cầu JSON:",
+    "- `caption`: 3-6 dòng ngắn gọn (khoảng 180-480 ký tự), tự nhiên, kêu gọi lưu mã trước giờ mở lượt & nhắc nhẹ mẹo dán link qua DealHoàn để được hoàn thêm tiền (nếu tự nhiên, không nhồi URL).",
+    "- `commentIntro`: 1 câu ngắn dẫn vào danh sách link lưu mã bên dưới (ví dụ nhắc khách lưu mã trước khi thanh toán), KHÔNG kèm URL.",
+  ].join("\n");
+
+  const linksBlock = buildLinksBlock(settings);
+
+  for (const target of targets) {
+    try {
+      const res = await fetcher(target.endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model: target.model,
+          temperature: 0.95,
+          max_tokens: 550,
+          response_format: { type: "json_object" },
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userPrompt },
+          ],
+        }),
+        signal: AbortSignal.timeout(12000),
+      });
+
+      if (!res.ok) continue;
+
+      const payload = (await res.json().catch(() => null)) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      } | null;
+      const rawText = payload?.choices?.[0]?.message?.content || "";
+      const parsed = extractJsonObject(rawText);
+      if (!parsed?.caption) continue;
+
+      const cleanCaption = stripUrlsFromText(parsed.caption).slice(0, 1200);
+      if (cleanCaption.length < 40) continue;
+
+      const cleanIntro = stripUrlsFromText(
+        parsed.commentIntro || `📌 Link lưu mã Shopee ${targetDateLabel}:`
+      ).slice(0, 220);
+
+      if (settings.linkPlacement === "caption") {
+        return {
+          caption: linksBlock ? `${cleanCaption}\n\n${linksBlock}` : cleanCaption,
+          firstComment: "",
+          generatedBy: "ai",
+        };
+      }
+
+      return {
+        caption: cleanCaption,
+        firstComment: linksBlock ? `${cleanIntro}\n\n${linksBlock}` : "",
+        generatedBy: "ai",
+      };
+    } catch {
+      // Thử target tiếp theo hoặc fallback template
+    }
+  }
+
+  return { ...fallback, generatedBy: "template" };
 }
 
 export async function verifyFacebookPageCredentials(params: {
@@ -499,6 +843,7 @@ export async function publishFacebookVoucherPost(params: {
   actorType?: "admin" | "cron";
   actorId?: string;
   fetcher?: typeof fetch;
+  aiFetcher?: typeof fetch;
   nowMs?: number;
 }): Promise<{
   success: boolean;
@@ -507,6 +852,7 @@ export async function publishFacebookVoucherPost(params: {
   permalinkUrl?: string;
   caption?: string;
   firstComment?: string;
+  generatedBy?: "ai" | "template";
   error?: string;
   updatedSettings?: FacebookAutoPostSettings;
 }> {
@@ -523,9 +869,10 @@ export async function publishFacebookVoucherPost(params: {
   const liveHighlights = settings.includeLiveVouchers
     ? await fetchLiveHighlightsForPost()
     : [];
-  const { caption, firstComment } = buildFacebookPostContent(settings, {
+  const { caption, firstComment, generatedBy } = await generateFacebookPostWithAi(settings, {
     nowMs,
     liveHighlights,
+    fetcher: params.aiFetcher ?? params.fetcher,
   });
 
   const images = settings.imageUrls.filter((u) => isSafeHttpUrl(u)).slice(0, 4);
@@ -653,6 +1000,7 @@ export async function publishFacebookVoucherPost(params: {
       commentId,
       permalinkUrl,
       captionPreview: caption.split("\n")[0]?.slice(0, 90) || "Bài săn mã Shopee",
+      generatedBy,
       postedAt,
       status: "success",
       error: null,
@@ -682,6 +1030,7 @@ export async function publishFacebookVoucherPost(params: {
         commentId,
         imageCount: images.length,
         linkPlacement: settings.linkPlacement,
+        generatedBy,
       },
     });
 
@@ -692,6 +1041,7 @@ export async function publishFacebookVoucherPost(params: {
       permalinkUrl,
       caption,
       firstComment,
+      generatedBy,
       updatedSettings,
     };
   } catch (err) {
