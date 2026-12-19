@@ -104,7 +104,31 @@ test("buildFacebookPostContent keeps caption URL-free in first_comment mode and 
   assert.match(nightPost.firstComment, /21\/12/);
 });
 
-test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first comment via Graph API", async () => {
+test("pickNextFacebookImage rotates through uploaded images 1 per post", () => {
+  const imageUrls = [
+    "https://cdn.example.com/voucher-1.png",
+    "https://cdn.example.com/voucher-2.png",
+    "https://cdn.example.com/voucher-3.png",
+  ];
+  assert.equal(fb.pickNextFacebookImage({ imageUrls: [], history: [] }), null);
+  assert.equal(fb.pickNextFacebookImage({ imageUrls, history: [] }), imageUrls[0]);
+  assert.equal(
+    fb.pickNextFacebookImage({
+      imageUrls,
+      history: [{ id: "1", status: "success", imageUrl: imageUrls[0] }],
+    }),
+    imageUrls[1]
+  );
+  assert.equal(
+    fb.pickNextFacebookImage({
+      imageUrls,
+      history: [{ id: "2", status: "success", imageUrl: imageUrls[2] }],
+    }),
+    imageUrls[0]
+  );
+});
+
+test("publishFacebookVoucherPost publishes 1 rotating photo and auto-posts first comment via Graph API", async () => {
   const calls = [];
   const mockFetcher = async (url, init) => {
     calls.push({ url, body: init?.body || "" });
@@ -113,16 +137,7 @@ test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first
         ok: true,
         status: 200,
         async json() {
-          return { id: `photo_${calls.length}` };
-        },
-      };
-    }
-    if (url.endsWith("/feed")) {
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return { id: "999_111222" };
+          return { id: "photo_1", post_id: "999_111222" };
         },
       };
     }
@@ -148,6 +163,19 @@ test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first
     imageUrls: [
       "https://cdn.example.com/voucher-1.png",
       "https://cdn.example.com/voucher-2.png",
+      "https://cdn.example.com/voucher-3.png",
+    ],
+    history: [
+      {
+        id: "prev",
+        slotKey: "2026-12-19_22",
+        postId: "999_000111",
+        permalinkUrl: "https://facebook.com/999_000111",
+        captionPreview: "Bài trước",
+        imageUrl: "https://cdn.example.com/voucher-1.png",
+        postedAt: "2026-12-19T15:20:00Z",
+        status: "success",
+      },
     ],
   });
 
@@ -162,11 +190,13 @@ test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first
   assert.equal(res.success, true);
   assert.equal(res.postId, "999_111222");
   assert.equal(res.commentId, "comment_555");
-  assert.equal(calls.length, 4); // 2 unpublished photos + 1 feed post + 1 first comment
-  assert.match(calls[0].body, /published=false/);
-  assert.match(calls[2].body, /attached_media/);
-  assert.match(calls[3].url, /\/999_111222\/comments$/);
-  assert.match(decodeURIComponent(calls[3].body), /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
+  assert.equal(calls.length, 2); // 1 published photo + 1 first comment
+  assert.match(calls[0].url, /\/999\/photos$/);
+  assert.match(calls[0].body, /published=true/);
+  assert.match(decodeURIComponent(calls[0].body), /voucher-2\.png/);
+  assert.match(calls[1].url, /\/999_111222\/comments$/);
+  assert.match(decodeURIComponent(calls[1].body), /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
+  assert.equal(res.updatedSettings.history[0].imageUrl, "https://cdn.example.com/voucher-2.png");
 });
 
 test("generateFacebookPostWithAi uses Gemini OpenAI endpoint, avoids recent openings, strips leaked URLs, and keeps exact affiliate links", async () => {

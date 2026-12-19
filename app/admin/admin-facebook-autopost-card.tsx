@@ -535,6 +535,9 @@ export default function AdminFacebookAutoPostCard({
               <span>{uploadingImg ? "Đang tải…" : `Ảnh bài (${settings.imageUrls.length}/4)`}</span>
             </button>
           )}
+          {settings.imageUrls.length > 1 && (
+            <span className="text-[11px] text-[#64748b]">Xoay vòng 1 ảnh/bài</span>
+          )}
         </div>
 
         <button

@@ -17,6 +17,7 @@ export interface FacebookPostHistoryItem {
   commentId?: string | null;
   permalinkUrl: string;
   captionPreview: string;
+  imageUrl?: string | null;
   generatedBy?: "ai" | "template";
   postedAt: string;
   status: "success" | "failed";
@@ -865,6 +866,24 @@ async function fetchLiveHighlightsForPost(): Promise<LiveVoucherHighlight[]> {
   }
 }
 
+export function pickNextFacebookImage(
+  settings: Pick<FacebookAutoPostSettings, "imageUrls" | "history">
+): string | null {
+  const images = settings.imageUrls.filter((u) => isSafeHttpUrl(u));
+  if (images.length === 0) return null;
+  if (images.length === 1) return images[0];
+
+  const recentSuccess = (settings.history || []).filter((h) => h.status === "success");
+  const lastImageUrl = recentSuccess.find((h) => typeof h.imageUrl === "string" && h.imageUrl)?.imageUrl;
+  if (lastImageUrl) {
+    const lastIdx = images.indexOf(lastImageUrl);
+    if (lastIdx >= 0) {
+      return images[(lastIdx + 1) % images.length];
+    }
+  }
+  return images[recentSuccess.length % images.length];
+}
+
 export async function publishFacebookVoucherPost(params: {
   settings: FacebookAutoPostSettings;
   slotKey?: string;
@@ -903,12 +922,12 @@ export async function publishFacebookVoucherPost(params: {
     fetcher: params.aiFetcher ?? params.fetcher,
   });
 
-  const images = settings.imageUrls.filter((u) => isSafeHttpUrl(u)).slice(0, 4);
+  const selectedImage = pickNextFacebookImage(settings);
   let postId = "";
   let commentId: string | null = null;
 
   try {
-    if (images.length === 0) {
+    if (!selectedImage) {
       const form = new URLSearchParams();
       form.set("message", caption);
       form.set("access_token", settings.accessToken);
@@ -926,9 +945,9 @@ export async function publishFacebookVoucherPost(params: {
         throw new Error(data.error?.message || `Đăng bài thất bại (HTTP ${res.status})`);
       }
       postId = String(data.id);
-    } else if (images.length === 1) {
+    } else {
       const form = new URLSearchParams();
-      form.set("url", images[0]);
+      form.set("url", selectedImage);
       form.set("caption", caption);
       form.set("published", "true");
       form.set("access_token", settings.accessToken);
@@ -947,54 +966,6 @@ export async function publishFacebookVoucherPost(params: {
         throw new Error(data.error?.message || `Đăng ảnh thất bại (HTTP ${res.status})`);
       }
       postId = String(data.post_id || data.id);
-    } else {
-      // Multi-photo post: upload unpublished photos first, then publish feed post attaching all media_fbids
-      const mediaIds: string[] = [];
-      for (const imgUrl of images) {
-        const upForm = new URLSearchParams();
-        upForm.set("url", imgUrl);
-        upForm.set("published", "false");
-        upForm.set("access_token", settings.accessToken);
-        const upRes = await fetcher(
-          `${FB_GRAPH_BASE}/${encodeURIComponent(settings.pageId)}/photos`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: upForm.toString(),
-            signal: AbortSignal.timeout(20000),
-          }
-        );
-        const upData = (await upRes.json().catch(() => ({}))) as {
-          id?: string;
-          error?: { message?: string };
-        };
-        if (!upRes.ok || upData.error || !upData.id) {
-          throw new Error(upData.error?.message || `Tải ảnh lên Facebook thất bại (HTTP ${upRes.status})`);
-        }
-        mediaIds.push(String(upData.id));
-      }
-
-      const feedForm = new URLSearchParams();
-      feedForm.set("message", caption);
-      mediaIds.forEach((mid, i) => {
-        feedForm.set(`attached_media[${i}]`, JSON.stringify({ media_fbid: mid }));
-      });
-      feedForm.set("access_token", settings.accessToken);
-
-      const feedRes = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(settings.pageId)}/feed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: feedForm.toString(),
-        signal: AbortSignal.timeout(20000),
-      });
-      const feedData = (await feedRes.json().catch(() => ({}))) as {
-        id?: string;
-        error?: { message?: string };
-      };
-      if (!feedRes.ok || feedData.error || !feedData.id) {
-        throw new Error(feedData.error?.message || `Đăng bài nhiều ảnh thất bại (HTTP ${feedRes.status})`);
-      }
-      postId = String(feedData.id);
     }
 
     // Thả bình luận đầu tiên chứa link (nếu chọn chế độ bình luận 1)
@@ -1028,6 +999,7 @@ export async function publishFacebookVoucherPost(params: {
       commentId,
       permalinkUrl,
       captionPreview: caption.split("\n")[0]?.slice(0, 90) || "Bài săn mã Shopee",
+      imageUrl: selectedImage,
       generatedBy,
       postedAt,
       status: "success",
@@ -1056,7 +1028,8 @@ export async function publishFacebookVoucherPost(params: {
         slotKey,
         postId,
         commentId,
-        imageCount: images.length,
+        imageCount: selectedImage ? 1 : 0,
+        imageUrl: selectedImage,
         linkPlacement: settings.linkPlacement,
         generatedBy,
       },
