@@ -836,23 +836,41 @@
   .stepSparkle { left: calc(50% + 30px); }
 }
 
-/* Balance the two supported brands without changing result platform badges. */
+/* Align supported marketplace brands flush-left with the hero headline and description. */
 .story .marketplaces {
-  justify-content: center;
+  justify-content: flex-start;
   flex-wrap: wrap;
-  gap: 16px;
-  min-height: 48px;
-  margin: 16px 0;
-  padding: 8px 12px;
+  gap: 10px 12px;
+  min-height: 40px;
+  margin: 18px 0 12px;
+  padding: 4px 0;
 }
-.story .marketplaces > span:first-child { flex-basis: auto; }
+.story .marketplaces > span:first-child {
+  flex-basis: auto;
+  white-space: nowrap;
+}
+.story .marketplaceBrand { font-size: 14px; gap: 5px; }
+.story .marketplaceBrand img { width: 22px; }
+.story .shopeeFoodBrand { width: 106px; }
+.story .lazadaBrand { width: 86px; }
+@media (max-width: 1200px) {
+  .story .marketplaceBrand { font-size: 13px; }
+  .story .marketplaceBrand img { width: 20px; }
+  .story .shopeeFoodBrand { width: 98px; }
+  .story .lazadaBrand { width: 80px; }
+}
 @media (max-width: 600px) {
   .story .marketplaces {
-    gap: 12px;
-    min-height: 40px;
+    justify-content: flex-start;
+    gap: 8px 10px;
+    min-height: 32px;
     margin: 12px 0;
-    padding: 8px 0;
+    padding: 4px 0;
   }
+  .story .marketplaceBrand { font-size: 11px; gap: 4px; }
+  .story .marketplaceBrand img { width: 18px; }
+  .story .shopeeFoodBrand { width: 86px; }
+  .story .lazadaBrand { width: 68px; }
 }
 
 /* Compact ticket on phones; keep the tiny coin secondary to the amount. */
