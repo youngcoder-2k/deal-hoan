@@ -233,13 +233,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const supabaseUrl =
       process.env.SUPABASE_URL ||
       process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      "https://iodnsvveodrrvnjtwpzm.supabase.co";
+      "https://cemlvbddrryrhzalecmy.supabase.co";
     const supabaseKey =
       process.env.SUPABASE_SERVICE_ROLE_KEY ||
       process.env.SUPABASE_SERVICE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      "sb_publishable__pgUPGNNoA9_6Dn1VK1a_g_jRNYEXDc";
+      "";
 
     if (sessions.length === 0) {
       console.warn("⚠️  Cào được 0 phiên Flash Sale. Giữ nguyên cache Supabase hiện tại để không làm mất sản phẩm trên trang chủ.");
