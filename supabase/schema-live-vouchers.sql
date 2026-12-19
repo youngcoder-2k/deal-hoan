@@ -113,20 +113,19 @@ begin
   end loop;
 end $$;
 
--- 5. Lập lịch chuẩn theo giờ săn sale Việt Nam (UTC+7):
--- • Burst 5 phút đầu mỗi khung giờ (00h, 02h, 09h, 12h, 15h, 17h, 18h, 19h, 20h, 21h, 22h giờ VN):
---   Chạy ở phút 0, 1, 2, 3, 4; mỗi lần chạy kéo dài 55s lặp 1 giây/lần.
---   Giờ UTC tương ứng = 17, 19, 2, 5, 8, 10, 11, 12, 13, 14, 15
+-- 5. Lập lịch tối ưu băng thông Supabase (tiết kiệm Egress Free Plan):
+-- • Giờ săn sale cao điểm (00h, 02h, 09h, 12h, 15h, 17h, 18h, 19h, 20h, 21h, 22h giờ VN):
+--   Chạy 1 lượt gọn (burst = 0) vào phút 0 và phút 5 thay vì burst 55s liên tục.
 select cron.schedule(
   'dealhoan-sync-vouchers-burst',
-  '0-4 2,5,8,10,11,12,13,14,15,17,19 * * *',
-  $job$select dealhoan_private.invoke_voucher_sync(55);$job$
+  '0,5 2,5,8,10,11,12,13,14,15,17,19 * * *',
+  $job$select dealhoan_private.invoke_voucher_sync(0);$job$
 );
 
--- • Giờ thường còn lại: 30 phút quét 1 lần
+-- • Giờ thường còn lại: 60 phút quét 1 lần
 select cron.schedule(
   'dealhoan-sync-vouchers-idle',
-  '*/30 * * * *',
+  '15 * * * *',
   $job$select dealhoan_private.invoke_voucher_sync(0);$job$
 );
 

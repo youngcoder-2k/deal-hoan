@@ -7,7 +7,7 @@ const LOCAL_FILE_PATH = path.join(process.cwd(), "data", "referral-settings.json
 
 let cachedReferralSettings: ReferralSettings = { ...DEFAULT_REFERRAL_SETTINGS };
 let lastLoadedAt = 0;
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 5 * 60_000; // 5 minutes (reduces Supabase egress)
 
 function clampInt(val: unknown, fallback: number, min: number, max: number): number {
   const num = Number(val);

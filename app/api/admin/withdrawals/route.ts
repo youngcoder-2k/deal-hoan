@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getSupabaseAdminClient, isHqvTestWithdrawal } from "@/lib/auth/admin";
 import {
   checkAdminApiAuth,
@@ -378,6 +379,9 @@ export async function PATCH(request: NextRequest) {
 
     // 3. Nếu DUYỆT (completed): Ghi Sổ cái xác nhận chi + Gửi email thông báo rút tiền thành công cho user
     if (status === "completed") {
+      try {
+        revalidateTag("public-withdrawals", { expire: 0 });
+      } catch {}
       await appendWalletLedgerFallback({
         userId: targetUserId,
         entryType: "withdrawal_completed",

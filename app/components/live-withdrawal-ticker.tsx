@@ -20,14 +20,14 @@ export default function LiveWithdrawalTicker({
   const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
 
-  // Refresh in background so freshly approved withdrawals appear even within ISR window
+  // Chỉ tải bổ sung nếu SSR chưa có dữ liệu (tránh gọi API + Supabase thừa trên mỗi lượt mở trang chủ)
   useEffect(() => {
+    if (initialItems.length > 0) return;
     let active = true;
     const controller = new AbortController();
 
     fetch("/api/withdrawals/recent", {
       signal: controller.signal,
-      cache: "no-store",
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { items?: PublicWithdrawalTickerItem[] } | null) => {
@@ -49,7 +49,7 @@ export default function LiveWithdrawalTicker({
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [initialItems.length]);
 
   // Re-enable smooth transition right after snapping back to index 0
   useEffect(() => {

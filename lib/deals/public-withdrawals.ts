@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { isHqvTestWithdrawal } from "@/lib/auth/admin";
 
@@ -114,7 +115,10 @@ async function resolveUserProfiles(
  * social-proof ticker. Returns an empty array when Supabase is unconfigured
  * or no real completed withdrawals exist (never fabricates fake users).
  */
-export async function getPublicCompletedWithdrawals(
+const PUBLIC_WITHDRAWALS_TTL_MS = 5 * 60_000;
+let memoryWithdrawals: { items: PublicWithdrawalTickerItem[]; fetchedAt: number; limit: number } | null = null;
+
+async function fetchPublicCompletedWithdrawalsFromDb(
   limit = 50
 ): Promise<PublicWithdrawalTickerItem[]> {
   const db = getSupabaseServiceClient();
@@ -197,4 +201,39 @@ export async function getPublicCompletedWithdrawals(
     console.warn("[public-withdrawals] Failed to load completed withdrawals:", err);
     return [];
   }
+}
+
+const readCachedPublicWithdrawals = unstable_cache(
+  async (limit: number) => fetchPublicCompletedWithdrawalsFromDb(limit),
+  ["public-completed-withdrawals-v1"],
+  { revalidate: 300, tags: ["public-withdrawals"] }
+);
+
+/**
+ * Loads real completed withdrawal requests from Supabase for the homepage
+ * social-proof ticker with 5-minute in-memory & cross-instance caching
+ * to avoid firing up to 30 Auth getUserById calls on every page load.
+ */
+export async function getPublicCompletedWithdrawals(
+  limit = 50
+): Promise<PublicWithdrawalTickerItem[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 100));
+  const now = Date.now();
+  if (
+    memoryWithdrawals &&
+    memoryWithdrawals.limit >= safeLimit &&
+    now - memoryWithdrawals.fetchedAt < PUBLIC_WITHDRAWALS_TTL_MS
+  ) {
+    return memoryWithdrawals.items.slice(0, safeLimit);
+  }
+
+  let items: PublicWithdrawalTickerItem[];
+  try {
+    items = await readCachedPublicWithdrawals(safeLimit);
+  } catch {
+    items = await fetchPublicCompletedWithdrawalsFromDb(safeLimit);
+  }
+
+  memoryWithdrawals = { items, fetchedAt: now, limit: safeLimit };
+  return items;
 }

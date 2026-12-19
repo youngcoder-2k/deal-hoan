@@ -104,12 +104,17 @@ export function deduplicateVoucherPosts(posts: LiveVoucherPost[]): LiveVoucherPo
   return kept.map((entry) => entry.post);
 }
 
-// In-memory live cache (serves fast reads & protects Telegram during concurrent traffic)
+// In-memory live cache (serves fast reads & protects Telegram + Supabase egress during concurrent traffic)
 let memoryPosts: LiveVoucherPost[] = [];
 let memoryFetchedAt = 0;
 let memoryUpdatedAtMs = 0;
 let memorySource: "supabase" | "live" = "live";
 let inFlightSync: Promise<SyncPassResult> | null = null;
+const lastUpsertedSignatures = new Map<string, string>();
+
+function postContentSignature(post: LiveVoucherPost): string {
+  return `${post.title}|${post.body}|${post.codes.join(",")}|${post.usedPercent ?? ""}|${post.links.length}|${post.imageUrl ?? ""}`;
+}
 
 export type SyncPassResult = {
   channels: string[];
@@ -218,9 +223,26 @@ export async function syncTelegramVouchersOnce(options?: {
   let upserted = 0;
   let dbAvailable = true;
   if (allNewPosts.length > 0) {
-    const res = await upsertPostsToSupabase(allNewPosts);
-    upserted = res.upserted;
-    dbAvailable = res.dbAvailable;
+    // Only upsert posts that are genuinely new or changed to avoid burning Supabase egress/WAL on repeated cron runs
+    const changedPosts = allNewPosts.filter((p) => {
+      const sig = postContentSignature(p);
+      return lastUpsertedSignatures.get(p.id) !== sig;
+    });
+
+    if (changedPosts.length > 0) {
+      const res = await upsertPostsToSupabase(changedPosts);
+      upserted = res.upserted;
+      dbAvailable = res.dbAvailable;
+      if (res.dbAvailable) {
+        for (const p of changedPosts) {
+          lastUpsertedSignatures.set(p.id, postContentSignature(p));
+        }
+        if (lastUpsertedSignatures.size > 400) {
+          const oldestKeys = Array.from(lastUpsertedSignatures.keys()).slice(0, 150);
+          for (const k of oldestKeys) lastUpsertedSignatures.delete(k);
+        }
+      }
+    }
 
     // Merge into local memory cache too
     const byId = new Map<string, LiveVoucherPost>();
@@ -266,10 +288,16 @@ export type LiveVouchersQueryResult = {
   updatedAt: string;
 };
 
-const readCachedPostsFromSupabase = unstable_cache(
+const readCachedPostsFromSupabaseOffPeak = unstable_cache(
   async () => readPostsFromSupabase(60),
-  ["live-vouchers-db-v1"],
-  { revalidate: 20 }
+  ["live-vouchers-db-offpeak-v2"],
+  { revalidate: 120 }
+);
+
+const readCachedPostsFromSupabasePeak = unstable_cache(
+  async () => readPostsFromSupabase(60),
+  ["live-vouchers-db-peak-v2"],
+  { revalidate: 15 }
 );
 
 function startDeduplicatedVoucherSync(): Promise<SyncPassResult> {
@@ -294,8 +322,8 @@ export async function queryLiveVouchers(params?: {
 }): Promise<LiveVouchersQueryResult> {
   const now = Date.now();
   const isPeakWindow = isPeakVoucherBurstWindow(now);
-  const freshnessTtlMs = isPeakWindow ? 4_000 : 10 * 60 * 1000;
-  const memoryReadTtlMs = isPeakWindow ? 3_000 : 30_000;
+  const freshnessTtlMs = isPeakWindow ? 20_000 : 15 * 60 * 1000;
+  const memoryReadTtlMs = isPeakWindow ? 15_000 : 120_000;
 
   let posts: LiveVoucherPost[] = [];
   let source: "supabase" | "live" = memorySource;
@@ -314,16 +342,14 @@ export async function queryLiveVouchers(params?: {
     alreadyDeduped = true;
   }
 
-  // 2. Otherwise read from Supabase (cross-instance cached off-peak, direct during peak burst)
+  // 2. Otherwise read from Supabase (always via cross-instance Next.js cache to protect egress)
   if (!params?.forceRefresh && posts.length === 0) {
     let db: Awaited<ReturnType<typeof readPostsFromSupabase>>;
-    if (!isPeakWindow) {
-      try {
-        db = await readCachedPostsFromSupabase();
-      } catch {
-        db = await readPostsFromSupabase(60);
-      }
-    } else {
+    try {
+      db = isPeakWindow
+        ? await readCachedPostsFromSupabasePeak()
+        : await readCachedPostsFromSupabaseOffPeak();
+    } catch {
       db = await readPostsFromSupabase(60);
     }
 

@@ -255,7 +255,7 @@ export default function MaGiamGiaClient({
   }, [authModalLink]);
 
   useEffect(() => {
-    const intervalMs = countdown.isBurst ? 3000 : 60000;
+    const intervalMs = countdown.isBurst ? 15000 : 180000;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       void loadFeed("poll");

@@ -13,6 +13,8 @@ const MAX_CACHE_AGE_MS = 30 * 60 * 1000; // 30 phút
 
 // Biến khóa để chống cào trùng lặp khi nhiều user vào cùng lúc
 let isScraping = false;
+const SUPABASE_MEMORY_TTL_MS = 15 * 60 * 1000;
+let memoryFlashPayload: { data: CachePayload; fetchedAt: number } | null = null;
 
 interface FlashSaleSession {
   promotionId: number | string;
@@ -103,6 +105,7 @@ async function runBackgroundScrape(): Promise<CachePayload | null> {
     }
 
     console.log("[Background Worker] Hoàn tất cập nhật Flash Sale ngầm!");
+    memoryFlashPayload = { data: payload, fetchedAt: Date.now() };
     return payload;
   } catch (err) {
     console.error("[Background Worker Lỗi]:", err);
@@ -112,13 +115,22 @@ async function runBackgroundScrape(): Promise<CachePayload | null> {
   }
 }
 
-async function readFromSupabase(): Promise<CachePayload | null> {
+async function readFromSupabase(bypassMemory = false): Promise<CachePayload | null> {
+  if (
+    !bypassMemory &&
+    memoryFlashPayload &&
+    Date.now() - memoryFlashPayload.fetchedAt < SUPABASE_MEMORY_TTL_MS
+  ) {
+    return memoryFlashPayload.data;
+  }
   if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return null;
   try {
     const sb = createClient(supabaseUrl, supabasePublishableKey);
     const { data, error } = await sb.from("flash_sale_cache").select("data").eq("id", "latest").single();
     if (error || !data) return null;
-    return data.data as CachePayload;
+    const payload = data.data as CachePayload;
+    memoryFlashPayload = { data: payload, fetchedAt: Date.now() };
+    return payload;
   } catch {
     return null;
   }
@@ -214,11 +226,20 @@ export async function GET(request: NextRequest) {
     result = result.filter((s) => s.startTime > nowSec);
   }
 
-  return NextResponse.json({
-    scrapedAt: data.scrapedAt,
-    cacheAgeMinutes: Math.round(cacheAge / 60000),
-    isBackgroundUpdating: isScraping,
-    totalSessions: result.length,
-    sessions: result,
-  });
+  return NextResponse.json(
+    {
+      scrapedAt: data.scrapedAt,
+      cacheAgeMinutes: Math.round(cacheAge / 60000),
+      isBackgroundUpdating: isScraping,
+      totalSessions: result.length,
+      sessions: result,
+    },
+    {
+      headers: {
+        "Cache-Control": forceRefresh
+          ? "no-store"
+          : "public, s-maxage=300, stale-while-revalidate=900",
+      },
+    }
+  );
 }

@@ -80,18 +80,18 @@ begin
   end loop;
 end $$;
 
--- 5. Lập lịch tự động chạy ngầm:
--- • dealhoan-sync-orders: Mỗi 15 phút chạy 1 lần để kéo đơn Shopee mới nhất
--- • dealhoan-sync-deals: Mỗi 4 tiếng chạy 1 lần để quét deals Flash Sale
+-- 5. Lập lịch tự động chạy ngầm (tối ưu băng thông Supabase):
+-- • dealhoan-sync-orders: Mỗi 30 phút chạy 1 lần
+-- • dealhoan-sync-deals: Mỗi 6 tiếng chạy 1 lần
 select cron.schedule(
   'dealhoan-sync-orders',
-  '*/15 * * * *',
+  '*/30 * * * *',
   $job$select dealhoan_private.invoke_sync('sync-orders');$job$
 );
 
 select cron.schedule(
   'dealhoan-sync-deals',
-  '0 */4 * * *',
+  '0 */6 * * *',
   $job$select dealhoan_private.invoke_sync('sync-deals');$job$
 );
 

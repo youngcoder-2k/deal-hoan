@@ -27,8 +27,8 @@ export async function GET(request: NextRequest) {
     const cacheHeader = forceRefresh
       ? "no-store"
       : result.isPeakWindow
-        ? "public, s-maxage=3, stale-while-revalidate=10"
-        : "public, s-maxage=60, stale-while-revalidate=300";
+        ? "public, s-maxage=15, stale-while-revalidate=45"
+        : "public, s-maxage=120, stale-while-revalidate=300";
 
     return NextResponse.json(result, {
       status: 200,

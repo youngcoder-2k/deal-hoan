@@ -82,14 +82,38 @@ function normalise(p: ScrapedProduct): Deal | null {
 }
 
 const FLASH_SALE_CACHE_PATH = path.join(process.cwd(), "lib/deals/cache/shopee-flash-sale.json");
+type FlashSaleSessionDoc = {
+  promotionId?: number | string;
+  timeSlot: string;
+  startTime: number;
+  endTime: number;
+  isOngoing?: boolean;
+  statusText?: string;
+  itemsCount?: number;
+  items?: Array<ScrapedProduct & { discountPercent?: number }>;
+};
 
-async function readFromSupabase() {
+type FlashSaleCacheDoc = {
+  scrapedAt: string;
+  totalSessions?: number;
+  sessions?: FlashSaleSessionDoc[];
+};
+
+const SUPABASE_FLASH_MEMORY_TTL_MS = 15 * 60 * 1000;
+let memoryFlashData: { data: FlashSaleCacheDoc; fetchedAt: number } | null = null;
+
+async function readFromSupabase(): Promise<FlashSaleCacheDoc | null> {
+  if (memoryFlashData && Date.now() - memoryFlashData.fetchedAt < SUPABASE_FLASH_MEMORY_TTL_MS) {
+    return memoryFlashData.data;
+  }
   if (!hasSupabaseConfig || !supabaseUrl || !supabasePublishableKey) return null;
   try {
     const sb = createClient(supabaseUrl, supabasePublishableKey);
     const { data, error } = await sb.from("flash_sale_cache").select("data").eq("id", "latest").single();
     if (error || !data) return null;
-    return data.data;
+    const payload = data.data as FlashSaleCacheDoc;
+    memoryFlashData = { data: payload, fetchedAt: Date.now() };
+    return payload;
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { revalidateTag, unstable_cache } from "next/cache";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
@@ -24,11 +25,41 @@ export {
 
 const SETTINGS_ROW_ID = "site_theme";
 const SETTINGS_FILE_PATH = path.join(process.cwd(), "data", "site-theme.json");
-const DB_CACHE_TTL_MS = 15_000;
+const DB_CACHE_TTL_MS = 10 * 60_000; // 10 minutes (revalidated immediately on admin change)
 
 let cachedThemeSettings: SiteThemeSettings = { ...DEFAULT_SITE_THEME_SETTINGS };
 let isInitialized = false;
 let lastDbLoadedAt = 0;
+
+async function fetchThemeRowFromSupabase(): Promise<SiteThemeSettings | null> {
+  const db = getSupabaseServiceClient();
+  if (!db) return null;
+  try {
+    const { data, error } = await db
+      .from("app_settings")
+      .select("settings, updated_at, updated_by")
+      .eq("id", SETTINGS_ROW_ID)
+      .maybeSingle();
+
+    if (!error && data?.settings) {
+      const raw = data.settings as Partial<SiteThemeSettings>;
+      return normalizeSiteThemeSettings({
+        ...raw,
+        updatedAt: data.updated_at || raw.updatedAt,
+        updatedBy: data.updated_by || raw.updatedBy,
+      });
+    }
+  } catch {
+    // Fallback to local file if app_settings isn't available yet
+  }
+  return null;
+}
+
+const readCachedThemeFromSupabase = unstable_cache(
+  fetchThemeRowFromSupabase,
+  ["site-theme-settings-v1"],
+  { revalidate: 600, tags: ["site-theme"] }
+);
 
 function loadThemeFromFile(): SiteThemeSettings {
   try {
@@ -76,30 +107,22 @@ export async function getSiteThemeSettings(
     return cachedThemeSettings;
   }
 
-  const db = getSupabaseServiceClient();
-  if (db) {
+  let fromDb: SiteThemeSettings | null = null;
+  if (options.forceRefresh) {
+    fromDb = await fetchThemeRowFromSupabase();
+  } else {
     try {
-      const { data, error } = await db
-        .from("app_settings")
-        .select("settings, updated_at, updated_by")
-        .eq("id", SETTINGS_ROW_ID)
-        .maybeSingle();
-
-      if (!error && data?.settings) {
-        const raw = data.settings as Partial<SiteThemeSettings>;
-        const merged = normalizeSiteThemeSettings({
-          ...raw,
-          updatedAt: data.updated_at || raw.updatedAt,
-          updatedBy: data.updated_by || raw.updatedBy,
-        });
-        cachedThemeSettings = merged;
-        isInitialized = true;
-        lastDbLoadedAt = now;
-        return merged;
-      }
+      fromDb = await readCachedThemeFromSupabase();
     } catch {
-      // Fallback to local file if app_settings isn't available yet
+      fromDb = await fetchThemeRowFromSupabase();
     }
+  }
+
+  if (fromDb) {
+    cachedThemeSettings = fromDb;
+    isInitialized = true;
+    lastDbLoadedAt = now;
+    return fromDb;
   }
 
   const local = getSiteThemeSettingsSync();
@@ -141,6 +164,9 @@ export async function updateSiteThemeSettings(
   isInitialized = true;
   lastDbLoadedAt = Date.now();
   saveThemeToFile(next);
+  try {
+    revalidateTag("site-theme", { expire: 0 });
+  } catch {}
 
   return next;
 }

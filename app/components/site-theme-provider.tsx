@@ -85,10 +85,10 @@ export function SiteThemeProvider({
   // Khởi tạo null để khớp 100% SSR HTML khi hydrate, sau đó ThemeQuerySync áp dụng ?theme= ngay lập tức
   const [previewTheme, setPreviewTheme] = useState<SiteThemeId | null>(null);
 
-  // Đồng bộ theme mới nhất từ server khi admin vừa chuyển theme (tránh chờ ISR 15 phút)
+  // Đồng bộ theme mới nhất từ CDN edge cache khi admin vừa chuyển theme (tránh gọi thẳng DB mỗi lần mở trang)
   useEffect(() => {
     let active = true;
-    fetch("/api/theme", { cache: "no-store" })
+    fetch("/api/theme")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !data || typeof data.activeTheme !== "string") return;

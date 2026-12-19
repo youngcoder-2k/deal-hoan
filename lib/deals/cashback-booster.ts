@@ -63,7 +63,7 @@ export function normalizeBoosterSettings(raw?: Partial<CashbackBoosterSettings>)
 let cachedSettings: CashbackBoosterSettings = { ...DEFAULT_BOOSTER_SETTINGS };
 let isInitialized = false;
 let lastDbLoadedAt = 0;
-const DB_CACHE_TTL_MS = 15_000;
+const DB_CACHE_TTL_MS = 5 * 60_000; // 5 minutes (reduces Supabase egress)
 
 const SETTINGS_FILE_PATH = path.join(process.cwd(), "data", "booster-settings.json");
 

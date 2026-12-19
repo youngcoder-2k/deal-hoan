@@ -255,7 +255,7 @@ export async function autoSettleHoldPeriodOrders(options: {
     // Quét các đơn pending để chuẩn hóa trần hoàn tiền sau thuế 11% (không tự động duyệt theo ngày)
     const { data: pendingOrders } = await db
       .from("cashback_orders")
-      .select("*")
+      .select("id, order_id, user_id, platform, sub_id, order_value, commission_amount, cashback_amount, note")
       .eq("status", "pending")
       .limit(100);
 
