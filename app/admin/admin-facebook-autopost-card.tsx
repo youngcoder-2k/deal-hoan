@@ -22,7 +22,14 @@ import type {
   PublicFacebookAutoPostSettings,
 } from "@/lib/social/facebook-autopost";
 
-const HOUR_PRESETS = [8, 11, 14, 19, 22] as const;
+const HOUR_PRESETS = [
+  { hour: 8, saleLabel: "9H" },
+  { hour: 11, saleLabel: "12H" },
+  { hour: 14, saleLabel: "15H" },
+  { hour: 17, saleLabel: "18H" },
+  { hour: 19, saleLabel: "20H" },
+  { hour: 22, saleLabel: "0H" },
+] as const;
 
 interface PreviewPayload {
   caption: string;
@@ -376,22 +383,28 @@ export default function AdminFacebookAutoPostCard({
       {/* Hàng 2: Giờ đăng + Vị trí link + Ảnh */}
       <div className="flex flex-wrap items-center justify-between gap-3 py-2.5 border-y border-[#eef2f6]">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-[#64748b]">Giờ đăng:</span>
-          <div className="inline-flex items-center gap-1">
-            {HOUR_PRESETS.map((h) => {
-              const active = settings.scheduleHours.includes(h);
+          <span className="text-xs font-semibold text-[#64748b]" title="Tự đăng trước khung sale ~40 phút (phút :20)">
+            Giờ đăng:
+          </span>
+          <div className="flex flex-wrap items-center gap-1">
+            {HOUR_PRESETS.map(({ hour, saleLabel }) => {
+              const active = settings.scheduleHours.includes(hour);
               return (
                 <button
-                  key={h}
+                  key={hour}
                   type="button"
-                  onClick={() => toggleHour(h)}
+                  onClick={() => toggleHour(hour)}
+                  title={`Tự đăng lúc ${String(hour).padStart(2, "0")}:20 để báo trước khung sale ${saleLabel}`}
                   className={`px-2 py-1 rounded-md text-xs font-bold border cursor-pointer transition-colors ${
                     active
                       ? "bg-[#17212f] text-white border-[#17212f]"
                       : "bg-white text-[#64748b] border-[#dfe5ed] hover:text-[#17212f]"
                   }`}
                 >
-                  {h}h
+                  <span>{hour}h</span>
+                  <span className={`ml-0.5 text-[10px] font-semibold ${active ? "text-amber-300" : "text-[#94a3b8]"}`}>
+                    →{saleLabel}
+                  </span>
                 </button>
               );
             })}

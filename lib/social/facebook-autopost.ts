@@ -353,21 +353,26 @@ export function buildFacebookPostContent(
   const nowMs = options?.nowMs ?? Date.now();
   const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
   const isNightPreview = vnHour >= 21;
+  const targetDateLabel = isNightPreview
+    ? getVietnamSlotKey(nowMs + 4 * 60 * 60 * 1000).dateLabel
+    : dateLabel;
 
-  // Khi đăng buổi tối (21h–23h), báo lịch 0H đêm nay; ban ngày báo các khung còn lại trong ngày
+  // Khi đăng buổi tối (21h–23h), báo lịch 0H ngày mới; ban ngày báo khung sale kế tiếp + các khung còn lại
   const slotLine = isNightPreview
     ? "⏰ Sắp mở khung 0H đêm nay (back tiếp 9H · 12H · 15H · 18H · 20H)"
     : vnHour < 9
       ? "⏰ Khung giờ mở / back mã hôm nay: 9H · 12H · 15H · 18H · 20H"
       : vnHour < 12
         ? "⏰ Sắp mở khung 12H trưa (back tiếp 15H · 18H · 20H)"
-        : vnHour < 18
-          ? "⏰ Khung giờ back mã chiều & tối: 15H · 18H · 20H"
-          : "⏰ Khung giờ săn mã tối nay: 20H · 0H";
+        : vnHour < 15
+          ? "⏰ Sắp mở khung 15H chiều (back tiếp 18H · 20H)"
+          : vnHour < 18
+            ? "⏰ Sắp mở khung 18H (back tiếp 20H)"
+            : "⏰ Khung giờ săn mã tối nay: 20H · 0H";
 
   const heading = isNightPreview
-    ? `🔥 LỊCH SĂN MÃ SHOPEE 0H ĐÊM NAY (${dateLabel}) — GIẢM TỚI 50%!`
-    : `🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY ${dateLabel} — GIẢM 30% – 50%!`;
+    ? `🔥 LỊCH SĂN MÃ SHOPEE 0H ĐÊM NAY (${targetDateLabel}) — GIẢM TỚI 50%!`
+    : `🔥 LỊCH SĂN MÃ SHOPEE HÔM NAY ${targetDateLabel} — GIẢM 30% – 50%!`;
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
@@ -414,7 +419,7 @@ export function buildFacebookPostContent(
   ];
 
   const firstComment = linksBlock
-    ? `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE ${dateLabel}:\n\n${linksBlock}`
+    ? `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE ${targetDateLabel}:\n\n${linksBlock}`
     : "";
 
   return {

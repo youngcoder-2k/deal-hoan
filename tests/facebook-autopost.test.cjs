@@ -91,6 +91,17 @@ test("buildFacebookPostContent keeps caption URL-free in first_comment mode and 
   );
   assert.match(captionMode.caption, /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
   assert.equal(captionMode.firstComment, "");
+
+  // 17:20 VN -> reports upcoming 18H slot accurately
+  const pre18Ms = Date.parse("2026-12-20T10:20:00Z");
+  const pre18 = fb.buildFacebookPostContent(settings, { nowMs: pre18Ms });
+  assert.match(pre18.caption, /Sắp mở khung 18H/);
+
+  // 22:20 VN on 20/12 -> targets 0H of 21/12 in both caption and first comment
+  const nightMs = Date.parse("2026-12-20T15:20:00Z");
+  const nightPost = fb.buildFacebookPostContent(settings, { nowMs: nightMs });
+  assert.match(nightPost.caption, /21\/12/);
+  assert.match(nightPost.firstComment, /21\/12/);
 });
 
 test("publishFacebookVoucherPost publishes multi-photo post and auto-posts first comment via Graph API", async () => {
