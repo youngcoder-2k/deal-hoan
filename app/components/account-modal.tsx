@@ -1753,7 +1753,7 @@ export default function AccountModal({
           </>}
         </div>
         <footer className={s.footer}>
-          <Link href="/#contact" onClick={onClose}><Headset size={14} aria-hidden="true" /> Hỗ trợ</Link>
+          <Link href="/tro-ly-ai" onClick={onClose}><Headset size={14} aria-hidden="true" /> Hỗ trợ</Link>
           <div className={s.footerContacts}>
             <a href={SITE_CONTACT.hotlineHref} className={s.footerContactBtn}>
               <PhoneCall size={13} weight="fill" aria-hidden="true" />
