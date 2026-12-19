@@ -1,5 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const loadTs = require("./helpers/load-ts.cjs");
@@ -17,7 +19,8 @@ const load = loadTs({
 
 const themeTypes = load("lib/theme/site-theme-types.ts");
 const { SiteThemeProvider, useSiteTheme } = load("app/components/site-theme-provider.tsx");
-const ChristmasMusicPlayer = load("app/components/christmas-music-player.tsx").default;
+const musicPlayerMod = load("app/components/christmas-music-player.tsx");
+const ChristmasMusicPlayer = musicPlayerMod.default;
 const {
   SantaHatMark,
   UtilitySnowflake,
@@ -129,4 +132,36 @@ test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidd
   assert.match(xmasHtml, /M15\.54 8\.46/);
   assert.doesNotMatch(xmasHtml, /class="[^"]*\bmuted\b/);
   assert.match(xmasHtml, /<audio[^>]+src="\/audio\/christmas-bg\.mp3"/);
+  assert.doesNotMatch(xmasHtml, /<audio[^>]*\bloop(?:=""|\s|>)/);
+});
+
+test("ChristmasMusicPlayer playlist includes both MP3 assets and randomizes without immediate repeat", () => {
+  const { CHRISTMAS_AUDIO_TRACKS, pickRandomTrackIndex, pickNextRandomTrackIndex } = musicPlayerMod;
+
+  assert.deepEqual(Array.from(CHRISTMAS_AUDIO_TRACKS), [
+    "/audio/christmas-bg.mp3",
+    "/audio/christmas-last-christmas.mp3",
+  ]);
+
+  for (const trackPath of CHRISTMAS_AUDIO_TRACKS) {
+    const absPath = path.join(process.cwd(), "public", trackPath.replace(/^\/+/, ""));
+    assert.ok(fs.existsSync(absPath), `Missing audio asset: ${absPath}`);
+    assert.ok(fs.statSync(absPath).size > 100_000, `Audio asset too small: ${absPath}`);
+  }
+
+  assert.equal(pickRandomTrackIndex(2, () => 0.1), 0);
+  assert.equal(pickRandomTrackIndex(2, () => 0.8), 1);
+
+  // With 2 tracks, ending track 0 always rotates to track 1, and ending track 1 rotates to track 0
+  assert.equal(pickNextRandomTrackIndex(0, 2, () => 0.2), 1);
+  assert.equal(pickNextRandomTrackIndex(1, 2, () => 0.9), 0);
+
+  // With 3 tracks, next track is always different from current
+  for (let cur = 0; cur < 3; cur++) {
+    for (const r of [0, 0.49, 0.5, 0.99]) {
+      const next = pickNextRandomTrackIndex(cur, 3, () => r);
+      assert.notEqual(next, cur);
+      assert.ok(next >= 0 && next < 3);
+    }
+  }
 });
