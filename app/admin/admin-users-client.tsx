@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowClockwise,
+  ArrowSquareOut,
   DownloadSimple,
   CaretRight,
   CaretDown,
@@ -517,6 +518,111 @@ export default function AdminUsersClient({
     success: boolean;
     message: string;
   } | null>(null);
+  const [showFoodSync, setShowFoodSync] = useState(false);
+  const [foodJsonText, setFoodJsonText] = useState("");
+  const [isSyncingFoodJson, setIsSyncingFoodJson] = useState(false);
+  const [foodSyncResult, setFoodSyncResult] = useState<{
+    success: boolean;
+    message: string;
+    unmatchedOrders?: Array<{
+      orderId: string;
+      subId: string;
+      productName: string;
+      commissionAmount: number;
+      orderedAt?: string;
+    }>;
+    failedOrders?: Array<{
+      orderId: string;
+      subId: string;
+      productName: string;
+      commissionAmount: number;
+      error: string;
+    }>;
+  } | null>(null);
+
+  const openShopeeFoodReportTab = () => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const startSec = nowSec - 30 * 86400;
+    const url = `https://affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2&purchase_time_s=${startSec}&purchase_time_e=${nowSec}&page_num=1&page=1&page_size=100`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleSyncFoodJson = async () => {
+    const trimmed = foodJsonText.trim();
+    if (!trimmed) {
+      setFoodSyncResult({
+        success: false,
+        message: "Hãy dán nội dung JSON từ link báo cáo ShopeeFood (tenant=2).",
+      });
+      return;
+    }
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    } catch {
+      setFoodSyncResult({
+        success: false,
+        message: "Nội dung dán chưa phải JSON hợp lệ (hãy Ctrl+A → Ctrl+C toàn bộ trang báo cáo).",
+      });
+      return;
+    }
+
+    const dataObj = parsed?.data as Record<string, unknown> | undefined;
+    const rawList = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(dataObj?.list)
+        ? dataObj.list
+        : Array.isArray(parsed?.list)
+          ? parsed.list
+          : null;
+
+    if (rawList && rawList.length === 0) {
+      setFoodSyncResult({
+        success: true,
+        message: "Shopee trả về 0 đơn ShopeeFood (list rỗng) trong 30 ngày qua.",
+      });
+      return;
+    }
+
+    setIsSyncingFoodJson(true);
+    setFoodSyncResult(null);
+    try {
+      const res = await fetch("/api/admin/shopee/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAdminFetchHeaders(),
+        },
+        body: JSON.stringify({ shopeeFoodReport: parsed }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const msg = String(data.message || `Đã nạp ${data.importedCount ?? 0} đơn ShopeeFood.`);
+        setFoodSyncResult({
+          success: true,
+          message: msg,
+          unmatchedOrders: Array.isArray(data.unmatchedOrders) ? data.unmatchedOrders : [],
+          failedOrders: Array.isArray(data.failedOrders) ? data.failedOrders : [],
+        });
+        setToastMsg(`✓ ${msg}`);
+        setTimeout(() => setToastMsg(null), 4000);
+        setFoodJsonText("");
+        void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
+      } else {
+        const errText = String(data.error || "Không thể nạp JSON ShopeeFood.");
+        setFoodSyncResult({ success: false, message: errText });
+        setToastMsg(`⚠️ ${errText}`);
+        setTimeout(() => setToastMsg(null), 4000);
+      }
+    } catch {
+      setFoodSyncResult({
+        success: false,
+        message: "Lỗi kết nối máy chủ khi nạp JSON ShopeeFood.",
+      });
+    } finally {
+      setIsSyncingFoodJson(false);
+    }
+  };
   const [csvUploadProgress, setCsvUploadProgress] = useState<string | null>(null);
   const [csvUploadResult, setCsvUploadResult] = useState<{
     success: boolean;
@@ -3044,7 +3150,7 @@ export default function AdminUsersClient({
               </div>
             </div>
 
-            {/* 2. THANH ĐỒNG BỘ GỌN 3 SÀN (SHOPEE · TIKTOK SHOP · LAZADA) */}
+            {/* 2. THANH ĐỒNG BỘ GỌN 4 SÀN (SHOPEE · SHOPEEFOOD · TIKTOK SHOP · LAZADA) */}
             <div className="flex flex-col gap-2.5">
               <input
                 ref={csvFileInputRef}
@@ -3054,25 +3160,16 @@ export default function AdminUsersClient({
                 className="hidden"
               />
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {/* Shopee & ShopeeFood */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                {/* Shopee */}
                 <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
                       <CloudArrowUp size={17} weight="bold" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee &amp; Food</div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLedgerSubTab("tracking");
-                          setActiveTab("ledger");
-                        }}
-                        className="text-[11px] text-orange-600 hover:underline leading-tight mt-0.5 font-medium cursor-pointer"
-                      >
-                        Xem Tracking Click →
-                      </button>
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">File CSV</div>
                     </div>
                   </div>
 
@@ -3090,9 +3187,35 @@ export default function AdminUsersClient({
                     ) : (
                       <>
                         <FileCsv size={15} weight="bold" />
-                        <span>Import CSV/JSON</span>
+                        <span>Import CSV</span>
                       </>
                     )}
+                  </button>
+                </div>
+
+                {/* ShopeeFood */}
+                <div
+                  className={`bg-white rounded-xl border px-4 py-3 shadow-xs flex items-center justify-between gap-3 transition-colors ${
+                    showFoodSync ? "border-rose-300 bg-rose-50/20" : "border-stone-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+                      <CloudArrowUp size={17} weight="bold" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">ShopeeFood</div>
+                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">JSON · tenant=2</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowFoodSync((prev) => !prev)}
+                    className="bg-rose-600 hover:bg-rose-700 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                  >
+                    <CloudArrowUp size={15} weight="bold" />
+                    <span>{showFoodSync ? "Đóng" : "Nạp đơn"}</span>
                   </button>
                 </div>
 
@@ -3202,7 +3325,122 @@ export default function AdminUsersClient({
                 </div>
               </div>
 
+              {/* Khung nạp đơn ShopeeFood (API tenant=2) */}
+              {showFoodSync && (
+                <div className="bg-white border border-rose-200 rounded-xl p-4 flex flex-col gap-2.5 shadow-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-stone-900">
+                        Nạp đơn ShopeeFood (API <code>tenant=2</code>)
+                      </div>
+                      <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
+                        File CSV xuất từ <code>affiliate.shopee.vn</code> <strong>chỉ chứa đơn Shopee thường (<code>tenant=0</code>)</strong>, không có đơn ShopeeFood. Bấm nút bên dưới trên trình duyệt đã đăng nhập Shopee Affiliate → <code>Ctrl+A</code> → <code>Ctrl+C</code> dán vào ô dưới để đồng bộ đơn.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowFoodSync(false)}
+                      className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer shrink-0"
+                      aria-label="Đóng khung nạp ShopeeFood"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={openShopeeFoodReportTab}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <ArrowSquareOut size={14} />
+                      <span>1. Mở báo cáo JSON ShopeeFood (30 ngày)</span>
+                    </button>
+                    <span className="text-[11px] text-stone-400">
+                      Nếu JSON hiện <code>&quot;list&quot;:[]</code> tức là Shopee chưa ghi nhận đơn nào.
+                    </span>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={foodJsonText}
+                    onChange={(e) => setFoodJsonText(e.target.value)}
+                    placeholder='2. Dán toàn bộ JSON từ affiliate.shopee.vn/api/v3/report/list?version=1&tenant=2... vào đây (ví dụ {"code":0,"data":{"list":[...]}})'
+                    className="w-full rounded-lg border border-stone-200 px-3 py-2 text-[11px] font-mono text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-rose-400"
+                  />
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => void handleSyncFoodJson()}
+                      disabled={isSyncingFoodJson || !foodJsonText.trim()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <CloudArrowUp size={15} />
+                      <span>{isSyncingFoodJson ? "Đang đồng bộ..." : "3. Đồng bộ đơn ShopeeFood"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLedgerSubTab("tracking");
+                        setActiveTab("ledger");
+                      }}
+                      className="text-[11px] text-stone-500 hover:text-stone-800 hover:underline font-medium cursor-pointer"
+                    >
+                      Xem Tracking Click &amp; Đơn →
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Thông báo kết quả đồng bộ gọn (chỉ hiện khi có thao tác) */}
+              {foodSyncResult && (
+                <div className="flex flex-col gap-2">
+                  <div
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                      foodSyncResult.success
+                        ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                        : "bg-red-50 text-red-900 border border-red-200"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      {foodSyncResult.success ? (
+                        <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                      ) : (
+                        <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                      )}
+                      <span>{foodSyncResult.message}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFoodSyncResult(null)}
+                      className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                      aria-label="Đóng thông báo ShopeeFood"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  {((foodSyncResult.unmatchedOrders?.length || 0) > 0 || (foodSyncResult.failedOrders?.length || 0) > 0) && (
+                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
+                      <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                        <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
+                        <span>Đơn ShopeeFood chưa khớp ví khách:</span>
+                      </div>
+                      <ul className="m-0 pl-5 flex flex-col gap-0.5">
+                        {foodSyncResult.unmatchedOrders?.map((u) => (
+                          <li key={`food-unmatched-${u.orderId}`}>
+                            <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
+                          </li>
+                        ))}
+                        {foodSyncResult.failedOrders?.map((f) => (
+                          <li key={`food-failed-${f.orderId}`}>
+                            <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {csvUploadResult && (
                 <div className="flex flex-col gap-2">
                   <div
