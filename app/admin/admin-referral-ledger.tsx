@@ -600,14 +600,6 @@ export function AdminReferralsTab({
           <button
             type="button"
             className="admin-btn-secondary"
-            onClick={() => setShowDiagnose((v) => !v)}
-          >
-            <MagnifyingGlass size={17} weight="bold" />
-            <span>{showDiagnose ? "Ẩn kiểm tra user" : "Kiểm tra user thiếu 20k"}</span>
-          </button>
-          <button
-            type="button"
-            className="admin-btn-secondary"
             onClick={() => void loadData()}
             disabled={loading}
           >
@@ -907,19 +899,31 @@ export function AdminReferralsTab({
                 return (
                   <tr key={r.id} className="border-b border-[#f1f5f9] hover:bg-[#fffbf8]">
                     <td className="p-3 align-top">
-                      <div className="font-bold text-[#17212f]">{r.referrerName}</div>
-                      <div className="text-[#64748b]">{r.referrerEmail}</div>
-                      <div className="text-[11px] font-mono text-[#94a3b8]">
-                        {r.referrerRefCode}
-                        {r.referrerBankAccountNo ? ` · STK: ${r.referrerBankAccountNo}` : ""}
+                      <div
+                        className="font-bold text-[#17212f]"
+                        title={[
+                          r.referrerEmail,
+                          r.referrerRefCode,
+                          r.referrerBankAccountNo ? `STK: ${r.referrerBankAccountNo}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
+                        {r.referrerName}
                       </div>
                     </td>
                     <td className="p-3 align-top">
-                      <div className="font-bold text-[#17212f]">{r.refereeName}</div>
-                      <div className="text-[#64748b]">{r.refereeEmail}</div>
-                      <div className="text-[11px] font-mono text-[#94a3b8]">
-                        {r.refereeRefCode}
-                        {r.refereeBankAccountNo ? ` · STK: ${r.refereeBankAccountNo}` : ""}
+                      <div
+                        className="font-bold text-[#17212f]"
+                        title={[
+                          r.refereeEmail,
+                          r.refereeRefCode,
+                          r.refereeBankAccountNo ? `STK: ${r.refereeBankAccountNo}` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      >
+                        {r.refereeName}
                       </div>
                     </td>
                     <td className="p-3 align-top whitespace-nowrap">
@@ -1177,26 +1181,34 @@ export function AdminLedgerTab({
     admin_adjustment: "Admin điều chỉnh số dư",
   };
 
+  const hasMojibake = (text: string): boolean => {
+    return /[∫ª∆√∞≠¬≈Ω]|·[°∫ª]|f[êë][∆fË]|√[†£Ω]/.test(text);
+  };
+
   const isBoilerplateNote = (note?: string | null) => {
     const n = String(note || "").trim().toLowerCase();
     if (!n) return true;
     return (
+      hasMojibake(String(note || "")) ||
       n.startsWith("đồng bộ từ riohub") ||
       n.startsWith("đồng bộ từ lazada") ||
       n.startsWith("đồng bộ từ báo cáo") ||
       n.startsWith("cập nhật tiền hoàn đơn hàng") ||
       n.startsWith("ghi nhận đơn hàng mới") ||
+      n.startsWith("cộng thưởng chào mừng") ||
+      n.startsWith("cộng thưởng giới thiệu") ||
+      n.startsWith("hoa hồng giới thiệu") ||
       n === "shopee đã hủy hoặc từ chối hoa hồng đơn hàng này"
     );
   };
 
   const normalizeLedgerNote = (note?: string | null): string => {
-    return String(note || "")
-      .trim()
-      .replace(
-        /^(Xác nhận đã chuyển khoản thành công\s+[\d.,]+đ)\s*:\s*Đã chuyển khoản Napas247 thành công$/i,
-        "$1"
-      );
+    const raw = String(note || "").trim();
+    if (!raw || hasMojibake(raw)) return "";
+    return raw.replace(
+      /^(Xác nhận đã chuyển khoản thành công\s+[\d.,]+đ)\s*:\s*Đã chuyển khoản Napas247 thành công$/i,
+      "$1"
+    );
   };
 
   const formatLedgerNote = (note?: string | null): string | null => {

@@ -2375,41 +2375,6 @@ export default function AdminUsersClient({
           </div>
 
           <div className="admin-filters-row">
-            {/* Lọc ngân hàng */}
-            <div className="filter-group">
-              <label htmlFor="admin-bank-filter">Ngân hàng:</label>
-              <select
-                id="admin-bank-filter"
-                value={bankFilter}
-                onChange={(e) =>
-                  setBankFilter(e.target.value as "all" | "linked" | "unlinked")
-                }
-                className="admin-select"
-              >
-                <option value="all">Tất cả ({users.length})</option>
-                <option value="linked">Đã liên kết ({users.filter((u) => u.isBankConfigured).length})</option>
-                <option value="unlinked">Chưa liên kết ({users.filter((u) => !u.isBankConfigured).length})</option>
-              </select>
-            </div>
-
-            {/* Lọc số dư */}
-            <div className="filter-group">
-              <label htmlFor="admin-balance-filter">Số dư:</label>
-              <select
-                id="admin-balance-filter"
-                value={balanceFilter}
-                onChange={(e) =>
-                  setBalanceFilter(e.target.value as "all" | "positive" | "zero" | "pending")
-                }
-                className="admin-select"
-              >
-                <option value="all">Tất cả</option>
-                <option value="positive">Có số dư &gt; 0đ ({users.filter((u) => u.balance > 0).length})</option>
-                <option value="pending">Có tiền chờ hoàn ({users.filter((u) => u.pendingBalance > 0).length})</option>
-                <option value="zero">Số dư = 0đ ({users.filter((u) => u.balance === 0).length})</option>
-              </select>
-            </div>
-
             {/* Sắp xếp */}
             <div className="filter-group">
               <label htmlFor="admin-sort">Sắp xếp:</label>
@@ -2825,13 +2790,10 @@ export default function AdminUsersClient({
                           const isApproving = approvingWithdrawalId === w.id;
                           return (
                             <tr key={w.id} className="admin-table-row">
-                              {/* Cột 1: Thời gian & Mã */}
+                              {/* Cột 1: Thời gian */}
                               <td>
                                 <div className="font-semibold text-stone-900 text-xs">
                                   {formatDate(w.createdAt)}
-                                </div>
-                                <div className="text-[11px] font-mono text-stone-400 mt-0.5">
-                                  #{w.id.slice(0, 8)}
                                 </div>
                               </td>
 
@@ -2867,24 +2829,6 @@ export default function AdminUsersClient({
                                   </div>
                                   <div className="flex items-center gap-2 mt-0.5">
                                     <span className="font-mono text-xs font-semibold text-stone-800 tracking-wide">{w.bankAccountNo}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCopySTK(w.bankAccountNo, w.bankName)}
-                                      className="btn-copy-stk"
-                                      title="Sao chép số tài khoản"
-                                    >
-                                      {copiedSTK === w.bankAccountNo ? (
-                                        <>
-                                          <Check size={11} weight="bold" className="text-emerald-600" />
-                                          <span className="text-emerald-700">Đã chép</span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Copy size={11} />
-                                          <span>Chép</span>
-                                        </>
-                                      )}
-                                    </button>
                                     <button
                                       type="button"
                                       onClick={() =>
