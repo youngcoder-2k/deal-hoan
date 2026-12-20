@@ -188,7 +188,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           </li>
         ))}
       </ol>
-      <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, ShopeeFood, Lazada và TikTok Shop.</p>
+      <p className={styles.emptySupport}>Hỗ trợ link từ Shopee, ShopeeFood, TikTok Shop và Lazada.</p>
       <div className={styles.guideFooter} data-xmas-guide-footer={isChristmas ? "true" : undefined}>
         <GuideVideo className={styles.guideLink} />
       </div>

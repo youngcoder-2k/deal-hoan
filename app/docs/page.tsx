@@ -14,7 +14,7 @@ export function generateMetadata() {
 const baseMetadata: Metadata = buildPageMetadata({
   title: "Cẩm nang hoàn tiền Shopee & Trợ giúp",
   description:
-    "Tổng hợp hướng dẫn cách dán link hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop, mẹo săn sale và cách rút tiền về ngân hàng trên DealHoàn.",
+    "Tổng hợp hướng dẫn cách dán link hoàn tiền Shopee, ShopeeFood, TikTok Shop, Lazada, mẹo săn sale và cách rút tiền về ngân hàng trên DealHoàn.",
   path: "/docs",
 });
 

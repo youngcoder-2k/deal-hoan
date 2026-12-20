@@ -33,15 +33,15 @@ export const DEFAULT_OG_IMAGE = {
   width: 1200,
   height: 630,
   type: "image/jpeg",
-  alt: "DealHoàn — Hoàn tiền Shopee, ShopeeFood, Lazada, TikTok Shop & Săn Deal 1K",
+  alt: "DealHoàn — Hoàn tiền Shopee, ShopeeFood, TikTok Shop, Lazada & Săn Deal 1K",
 } as const;
 
 export const DEFAULT_SEO_KEYWORDS = [
   "hoàn tiền Shopee",
   "cashback Shopee",
   "hoàn tiền ShopeeFood",
-  "hoàn tiền Lazada",
   "hoàn tiền TikTok Shop",
+  "hoàn tiền Lazada",
   "săn deal 1K Shopee",
   "săn deal Flash Sale Shopee",
   "mã giảm giá Shopee",

@@ -56,7 +56,7 @@ const SOURCE_NOTE: Record<DealBundle["source"], string> = {
   "shopee-scrape":
     "Dữ liệu thật cào trực tiếp từ Shopee (phiên đăng nhập cục bộ) · hoàn tiền là ước tính, chưa gắn link affiliate thật.",
   accesstrade:
-    "Dữ liệu thật từ AccessTrade (Shopee · Lazada · TikTok Shop) · cập nhật mỗi 15 phút.",
+    "Dữ liệu thật từ AccessTrade (Shopee · TikTok Shop · Lazada) · cập nhật mỗi 15 phút.",
   lazada:
     "Dữ liệu thật từ Lazada · cập nhật mỗi 15 phút. Chưa cắm khoá Shopee Affiliate.",
   seed: "Đang hiển thị dữ liệu mẫu — chưa cắm khoá API của sàn nào.",
@@ -590,7 +590,7 @@ export default function HomeClient({
       showTopToast({
         type: "warning",
         title: "Chưa có đường link",
-        message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
+        message: "Hãy dán link Shopee, ShopeeFood, TikTok Shop hoặc Lazada.",
       });
       setTimeout(() => {
         (document.activeElement as HTMLElement | null)?.blur();
@@ -609,7 +609,7 @@ export default function HomeClient({
 
       const lower = trimmed.toLowerCase();
       let errorTitle = "Chưa hỗ trợ đường link này";
-      let errorMsg = "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.";
+      let errorMsg = "Hãy dán link Shopee, ShopeeFood, TikTok Shop hoặc Lazada.";
 
       if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
         errorTitle = "Đường dẫn không hợp lệ";
@@ -621,7 +621,7 @@ export default function HomeClient({
         title: errorTitle,
         message: errorMsg,
       });
-      return notify("Link không hợp lệ: Chỉ hỗ trợ link Shopee, ShopeeFood, Lazada và TikTok Shop.");
+      return notify("Link không hợp lệ: Chỉ hỗ trợ link Shopee, ShopeeFood, TikTok Shop và Lazada.");
     }
 
     if (closingTimerRef.current) clearTimeout(closingTimerRef.current);
@@ -891,7 +891,7 @@ export default function HomeClient({
         showTopToast({
           type: "error",
           title: "Chưa hỗ trợ đường link này",
-          message: "Hãy dán link Shopee, ShopeeFood, Lazada hoặc TikTok Shop.",
+          message: "Hãy dán link Shopee, ShopeeFood, TikTok Shop hoặc Lazada.",
         });
         return;
       }
