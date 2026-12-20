@@ -14,6 +14,8 @@ type LockReason =
 
 const CANONICAL_ORIGIN = "https://dealhoan.com";
 const REPORT_ENDPOINT = "/api/security/report";
+// Tạm thời mở lại DevTools để kiểm tra web — đổi về `true` khi muốn khóa lại
+const BLOCK_DEVTOOLS = false;
 // Canary endpoint reference (UI thật không bao giờ gọi — chỉ dùng làm mồi phát hiện công cụ quét bundle như REA)
 const DECOY_CONFIG_ENDPOINT = "/api/internal/affiliate-config";
 const ALLOWED_ENCODED_HOSTS = [
@@ -300,6 +302,15 @@ export default function SecurityShield() {
     const origDir = console.dir;
     const origTrace = console.trace;
     const noop = () => {};
+
+    if (!BLOCK_DEVTOOLS && !forceTestShield) {
+      return () => {
+        window.fetch = origFetch;
+        delete winWithFetch.__dhOrigFetch;
+        XMLHttpRequest.prototype.open = origXhrOpen;
+        XMLHttpRequest.prototype.send = origXhrSend;
+      };
+    }
 
     if (!isLocalHost) {
       console.log = noop;
