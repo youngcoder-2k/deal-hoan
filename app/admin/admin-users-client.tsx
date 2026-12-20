@@ -327,6 +327,7 @@ export default function AdminUsersClient({
   const [payoutToDate, setPayoutToDate] = useState("");
   const [payoutDateField, setPayoutDateField] = useState<"completedAt" | "orderedAt">("completedAt");
   const [platformFilter, setPlatformFilter] = useState<"all" | "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada">("all");
+  const [showPlatformBreakdown, setShowPlatformBreakdown] = useState(false);
   const [orderStatusFilter, setOrderStatusFilter] = useState<"all" | "pending" | "completed" | "rejected">("all");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSettlingOrders, setIsSettlingOrders] = useState(false);
@@ -463,6 +464,59 @@ export default function AdminUsersClient({
       systemNetReserve,
     };
   }, [platformScopedOrders, platformFilter, stats, boosterSettings.userCashbackPercent]);
+
+  // Bóc tách số tiền theo từng sàn (Shopee, ShopeeFood, TikTok Shop, Lazada)
+  const platformBreakdownStats = useMemo(() => {
+    const userPercent = (boosterSettings.userCashbackPercent ?? 88) / 100;
+    const platforms = [
+      { key: "Shopee" as const, dot: "bg-orange-500" },
+      { key: "ShopeeFood" as const, dot: "bg-rose-500" },
+      { key: "TikTok Shop" as const, dot: "bg-stone-900" },
+      { key: "Lazada" as const, dot: "bg-violet-600" },
+    ];
+    const buckets = new Map<
+      "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada",
+      {
+        orderCount: number;
+        totalCommission: number;
+        totalNetCommission: number;
+        totalCustomerCashback: number;
+        profit: number;
+      }
+    >();
+    for (const p of platforms) {
+      buckets.set(p.key, {
+        orderCount: 0,
+        totalCommission: 0,
+        totalNetCommission: 0,
+        totalCustomerCashback: 0,
+        profit: 0,
+      });
+    }
+    for (const ord of filteredRecentSyncedOrders) {
+      const key = ord.platform || "Shopee";
+      const bucket = buckets.get(key);
+      if (!bucket) continue;
+      const comm = Number(ord.commissionAmount) || 0;
+      const netComm = Math.round(comm * 0.89);
+      const cash = Math.round(netComm * userPercent);
+      bucket.orderCount += 1;
+      bucket.totalCommission += comm;
+      bucket.totalNetCommission += netComm;
+      bucket.totalCustomerCashback += cash;
+      bucket.profit += Math.max(0, netComm - cash);
+    }
+    return platforms.map((p) => ({
+      ...p,
+      ...(buckets.get(p.key) || {
+        orderCount: 0,
+        totalCommission: 0,
+        totalNetCommission: 0,
+        totalCustomerCashback: 0,
+        profit: 0,
+      }),
+    }));
+  }, [filteredRecentSyncedOrders, boosterSettings.userCashbackPercent]);
 
   // Danh sách đơn đã lọc theo sàn, trạng thái & khoảng ngày đối soát
   const displayedSyncedOrders = useMemo(() => {
@@ -3223,25 +3277,115 @@ export default function AdminUsersClient({
         {(activeTab === "sync" || activeTab === "import") && (
           <section className="admin-import-container flex flex-col gap-4">
             {/* 1. THỐNG KÊ NHANH HOA HỒNG VÀ LỢI NHUẬN TỪ TẤT CẢ SÀN (ĐÃ LỌC BỎ ĐƠN 0Đ) */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
-                <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng</span>
-                <div className="text-xl font-black text-stone-900 mt-1">{formatVnd(financialStats.totalCommission)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 shadow-xs">
-                <span className="text-xs font-semibold text-stone-600">Thực nhận sau thuế</span>
-                <div className="text-xl font-black text-stone-800 mt-1">{formatVnd(financialStats.totalNetCommission)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
-                <span className="text-xs font-semibold text-orange-700">Tiền hoàn</span>
-                <div className="text-xl font-black text-orange-600 mt-1">{formatVnd(financialStats.totalCustomerCashback)}</div>
-              </div>
-              <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50/50 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-emerald-800">DealHoàn nhận lại</span>
-                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Lợi nhuận</span>
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div className="p-4 rounded-xl border border-stone-200 bg-white shadow-xs">
+                  <span className="text-xs font-semibold text-stone-500">Tổng hoa hồng</span>
+                  <div className="text-xl font-black text-stone-900 mt-1">{formatVnd(financialStats.totalCommission)}</div>
                 </div>
-                <div className="text-xl font-black text-emerald-700 mt-1">+{formatVnd(financialStats.realDealHoanProfit)}</div>
+                <div className="p-4 rounded-xl border border-stone-200 bg-stone-50 shadow-xs">
+                  <span className="text-xs font-semibold text-stone-600">Thực nhận sau thuế</span>
+                  <div className="text-xl font-black text-stone-800 mt-1">{formatVnd(financialStats.totalNetCommission)}</div>
+                </div>
+                <div className="p-4 rounded-xl border border-orange-200 bg-orange-50/30 shadow-xs">
+                  <span className="text-xs font-semibold text-orange-700">Tiền hoàn</span>
+                  <div className="text-xl font-black text-orange-600 mt-1">{formatVnd(financialStats.totalCustomerCashback)}</div>
+                </div>
+                <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50/50 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-800">DealHoàn nhận lại</span>
+                    <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Lợi nhuận</span>
+                  </div>
+                  <div className="text-xl font-black text-emerald-700 mt-1">+{formatVnd(financialStats.realDealHoanProfit)}</div>
+                </div>
+              </div>
+
+              {/* Xổ xuống tách chi tiết số tiền theo từng sàn */}
+              <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowPlatformBreakdown((prev) => !prev)}
+                  aria-expanded={showPlatformBreakdown}
+                  className="w-full px-4 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-stone-600 hover:bg-stone-50 transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {showPlatformBreakdown ? (
+                      <CaretDown size={13} weight="bold" className="text-stone-500" />
+                    ) : (
+                      <CaretRight size={13} weight="bold" className="text-stone-500" />
+                    )}
+                    <span>Chi tiết theo từng sàn</span>
+                    {platformFilter !== "all" && (
+                      <span className="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-bold">
+                        Đang lọc: {platformFilter}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[11px] font-medium text-stone-400">
+                    {showPlatformBreakdown ? "Thu gọn" : "Xem 4 sàn"}
+                  </span>
+                </button>
+
+                {showPlatformBreakdown && (
+                  <div className="border-t border-stone-100 overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="bg-stone-50/80 text-stone-500 border-b border-stone-100">
+                          <th className="text-left font-semibold px-4 py-2">Sàn</th>
+                          <th className="text-right font-semibold px-3 py-2 whitespace-nowrap">Số đơn</th>
+                          <th className="text-right font-semibold px-3 py-2 whitespace-nowrap">Tổng hoa hồng</th>
+                          <th className="text-right font-semibold px-3 py-2 whitespace-nowrap">Thực nhận sau thuế</th>
+                          <th className="text-right font-semibold px-3 py-2 whitespace-nowrap">Tiền hoàn</th>
+                          <th className="text-right font-semibold px-4 py-2 whitespace-nowrap">DealHoàn nhận lại</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100">
+                        {platformBreakdownStats.map((row) => {
+                          const isActive = platformFilter === row.key;
+                          return (
+                            <tr
+                              key={row.key}
+                              onClick={() =>
+                                setPlatformFilter((prev) => (prev === row.key ? "all" : row.key))
+                              }
+                              title={isActive ? "Bấm để bỏ lọc sàn này" : `Bấm để lọc đơn ${row.key}`}
+                              className={`cursor-pointer transition-colors ${
+                                isActive ? "bg-orange-50/60" : "hover:bg-stone-50"
+                              }`}
+                            >
+                              <td className="px-4 py-2.5 font-bold text-stone-800 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-2">
+                                  <span className={`w-2 h-2 rounded-full ${row.dot}`} />
+                                  <span>{row.key}</span>
+                                  {isActive && (
+                                    <span className="text-[10px] font-bold text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">
+                                      Đang lọc
+                                    </span>
+                                  )}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-semibold text-stone-600 tabular-nums whitespace-nowrap">
+                                {row.orderCount}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-stone-900 tabular-nums whitespace-nowrap">
+                                {formatVnd(row.totalCommission)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-stone-700 tabular-nums whitespace-nowrap">
+                                {formatVnd(row.totalNetCommission)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-bold text-orange-600 tabular-nums whitespace-nowrap">
+                                {formatVnd(row.totalCustomerCashback)}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-black text-emerald-700 tabular-nums whitespace-nowrap">
+                                +{formatVnd(row.profit)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
 
