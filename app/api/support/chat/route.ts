@@ -416,8 +416,8 @@ export async function POST(request: NextRequest) {
           const requestBody: Record<string, unknown> = {
             model: target.model,
             stream: true,
-            temperature: 0.25,
-            max_tokens: 450,
+            temperature: 0.2,
+            max_tokens: 220,
             messages: [
               { role: "system", content: systemPrompt },
               ...messages,

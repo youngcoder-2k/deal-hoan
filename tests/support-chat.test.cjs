@@ -136,4 +136,28 @@ test("answerFromKnowledgeFallback answers core DealHoàn Q&A topics and quick pr
   assert.match(authedWalletAns, /35\.000đ/);
   assert.match(authedWalletAns, /15\.000đ/);
   assert.match(authedWalletAns, /20\.000đ/);
+
+  const emptyOrdersAns = support.answerFromKnowledgeFallback("kiểm tra đơn hàng", {
+    authenticated: true,
+    orders: [],
+  });
+  assert.match(emptyOrdersAns, /chưa có đơn hàng nào/i);
+  assert.ok(emptyOrdersAns.length < 240, "empty order reply must stay concise");
+
+  const hasOrdersAns = support.answerFromKnowledgeFallback("kiểm tra đơn hàng", {
+    authenticated: true,
+    orders: [
+      {
+        order_id: "SP999",
+        platform: "Shopee",
+        product_name: "Áo thun cotton",
+        order_value: 150000,
+        cashback_amount: 12000,
+        status: "pending",
+        ordered_at: "2026-12-19T10:00:00Z",
+      },
+    ],
+  });
+  assert.match(hasOrdersAns, /Áo thun cotton/);
+  assert.match(hasOrdersAns, /12\.000đ/);
 });
