@@ -14,8 +14,8 @@ type LockReason =
 
 const CANONICAL_ORIGIN = "https://dealhoan.com";
 const REPORT_ENDPOINT = "/api/security/report";
-// Tạm thời mở lại DevTools để kiểm tra web — đổi về `true` khi muốn khóa lại
-const BLOCK_DEVTOOLS = false;
+// Khóa DevTools, F12, chuột phải, Console & phím tắt xem mã nguồn trên production
+const BLOCK_DEVTOOLS = true;
 // Canary endpoint reference (UI thật không bao giờ gọi — chỉ dùng làm mồi phát hiện công cụ quét bundle như REA)
 const DECOY_CONFIG_ENDPOINT = "/api/internal/affiliate-config";
 const ALLOWED_ENCODED_HOSTS = [
