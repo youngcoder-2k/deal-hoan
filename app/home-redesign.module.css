@@ -20,74 +20,72 @@
   .page :global(.utility .utility-right) { display: none; }
 }
 .header { z-index: 45; background: #fff; border-color: #f0ece8; }
-.header :global(.nav) { max-width: 1320px; min-height: 66px; height: auto; padding-top: 11px; padding-bottom: 11px; gap: 24px; }
-.header :global(.search) { height: 43px; max-width: none; min-width: 160px; border: 1px solid #e3e5e9; background: #f6f6f7; box-shadow: none; }
-.header :global(.search:focus-within) { outline: 3px solid #f98151; outline-offset: 2px; }
-.header :global(.search input) { text-overflow: ellipsis; }
-.header :global(.search svg) { flex-shrink: 0; color: #647082; }
-.header :global(.search button) { background: var(--cashback-orange); white-space: nowrap; min-width: 96px; }
-.header :global(.nav nav) { flex-shrink: 0; gap: 8px; }
+.header :global(.nav) { max-width: 1320px; min-height: 66px; height: auto; padding-top: 11px; padding-bottom: 11px; gap: 18px; justify-content: space-between; }
+.header :global(.nav nav) { flex-shrink: 0; gap: 8px; margin-left: auto; }
 .header :global(.nav nav a) { display: inline-flex; align-items: center; gap: 6px; padding: 11px 12px; font-size: 13px; white-space: nowrap; }
 .header :global(.nav nav .active) { color: #e84118; background: #fff1ed; }
 .header :global(.account) { gap: 8px; flex-shrink: 0; }
-.mobileDealsPill {
-  display: none;
+.desktopNav { display: flex; align-items: center; }
+.swapDealsPill {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 10px;
-  border-radius: 99px;
+  justify-content: center;
+  min-width: 110px;
+  height: 38px;
+  padding: 0 11px;
+  border-radius: 999px;
   border: 1px solid #ffd6c5;
   background: #fff1ed;
   color: #e84118;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 800;
   white-space: nowrap;
   text-decoration: none;
-  transition: background 0.15s ease;
+  overflow: hidden;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-.mobileDealsPill:hover {
+.swapDealsPill:hover {
   background: #ffe3d8;
+  border-color: #ffbea4;
   color: #c8330e;
 }
-.tabletAiPill {
-  display: none;
+.swapDealsPillInner {
+  display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 0 11px;
-  border-radius: 99px;
-  border: 1px solid #ffd6c5;
-  background: #fff7f3;
-  color: #d73211;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
+  animation: swapDealsPillIn 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes swapDealsPillIn {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .swapDealsPillInner {
+    animation: none;
+  }
+}
+.mobileAdminIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid #d1fae5;
+  background: #ecfdf5;
+  color: #047857;
+  flex-shrink: 0;
   text-decoration: none;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease;
 }
-.tabletAiPill:hover {
-  background: #ffe8de;
-  color: #b82909;
-}
-@media (max-width: 1050px) and (min-width: 641px) {
-  .tabletAiPill {
-    display: inline-flex;
-  }
-}
-@media (max-width: 1023px) {
-  .header :global(.account .header-admin-btn) { padding-inline: 8px; }
-  .header :global(.header-admin-btn span) { display: none; }
-  .mobileDealsPill {
-    display: inline-flex;
-  }
-}
-@media (max-width: 374px) {
-  .mobileDealsPill {
-    padding: 0 8px;
-    font-size: 10.5px;
-    min-height: 34px;
-  }
+.mobileAdminIconBtn:hover {
+  background: #d1fae5;
 }
 .header :global(.account .account-login-btn) { background: #fff3ec; color: #cd3915; border: 1px solid #ffd6c5; font-size: 12px; padding: 11px 13px; }
 .header :global(.account .account-login-btn:disabled) { opacity: 1; }
@@ -97,9 +95,65 @@
 .mobileHeaderActions {
   display: none;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-left: auto;
   flex-shrink: 0;
+}
+@media (max-width: 1023px) {
+  .desktopNav,
+  .desktopAccount {
+    display: none !important;
+  }
+  .mobileHeaderActions {
+    display: inline-flex;
+  }
+}
+@media (max-width: 640px) {
+  .header :global(.nav) {
+    gap: 8px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    min-height: 58px;
+  }
+  .swapDealsPill {
+    min-width: 100px;
+    height: 36px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+  .mobileAdminIconBtn {
+    width: 34px;
+    height: 34px;
+  }
+  .mobileQuickAccountBtn {
+    height: 36px;
+    padding: 3px 7px 3px 4px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .mobileQuickAccountName {
+    max-width: 52px;
+  }
+  .mobileQuickBalance {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+  .mobileQuickLoginBtn {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .swapDealsPill {
+    min-width: 92px;
+    height: 34px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .mobileQuickAccountName {
+    display: none;
+  }
 }
 .mobileQuickAccountBtn {
   display: inline-flex;
@@ -168,23 +222,6 @@
 }
 .mobileMenuBtn {
   display: none;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid #ece7e2;
-  border-radius: 11px;
-  background: #ffffff;
-  color: #172131;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-}
-.mobileMenuBtn:hover {
-  background: #fff5f0;
-  border-color: #ffd6c5;
-  color: #e84118;
 }
 .mobileMenuBackdrop {
   display: none;

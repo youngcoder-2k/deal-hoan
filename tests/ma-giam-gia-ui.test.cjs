@@ -56,7 +56,9 @@ test("voucher page and loading shell share the site header and active voucher ta
     assert.ok(logo?.includes('href="/"'));
     assert.equal((logo.match(/<img\b/g) || []).length, 1);
     assert.match(logo, /src="\/brand\/deal-hoan-header\.webp"/);
-    assert.match(header, /role="search".*aria-label="Tìm mã giảm giá hoặc dán link sản phẩm".*>Tìm mã<\/button>/);
+    assert.doesNotMatch(header, /role="search"/);
+    assert.doesNotMatch(header, /aria-label="Mở menu"/);
+    assert.match(header, /class="swapDealsPill"/);
     assert.match(header, /href="\/san-deal"[^>]*>\s*Săn Deal &amp; Mã/);
     assert.match(header, /Đăng nhập/);
     assert.match(html, /class="banner".*voucher-ticket.webp.*Mã giảm giá Shopee.*role="timer"/);
@@ -68,9 +70,8 @@ test("voucher page and loading shell share the site header and active voucher ta
     assert.equal((tabs.match(/aria-current="page"/g) || []).length, 1);
   }
   assert.match(pending, /aria-busy="true"/);
-  assert.match(pending, /<input [^>]*disabled/);
   assert.match(pending, /<button [^>]*disabled[^>]*>Đăng nhập/);
-  assert.doesNotMatch(ready, /<input [^>]*disabled|<button [^>]*disabled[^>]*>Đăng nhập/);
+  assert.doesNotMatch(ready, /<button [^>]*disabled[^>]*>Đăng nhập/);
 });
 
 test("the shared header shows the wallet for members and the admin link only for admins", () => {
@@ -81,7 +82,8 @@ test("the shared header shows the wallet for members and the admin link only for
       const html = renderToStaticMarkup(React.createElement(SiteHeader, {
         section, search: { value: "nhà bếp" }, account: { ...account, isUserAdmin },
       }));
-      assert.match(html, /value="nhà bếp"/);
+      assert.doesNotMatch(html, /role="search"/);
+      assert.doesNotMatch(html, /aria-label="Mở menu"/);
       assert.match(html, /class="account-wallet-btn".*>Hoan<.*>12\.5k</);
       assert.match(html, /aria-label="Mở ví và tài khoản Hoan Nguyen".*>Hoan<.*>12\.5k</);
       assert.doesNotMatch(html, /Đăng nhập/);

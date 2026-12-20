@@ -10,6 +10,8 @@ import {
 import s from "./christmas-music-player.module.css";
 
 export const CHRISTMAS_AUDIO_TRACKS = DEFAULT_SITE_MUSIC_TRACKS.map((t) => t.url);
+// Tạm thời ẩn nút phát nhạc & tắt tự động phát để thay bằng nút Trợ lý AI nổi
+const MUSIC_PLAYER_TEMPORARILY_HIDDEN = true;
 
 /**
  * Chọn ngẫu nhiên 1 chỉ số bài hát trong danh sách [0, trackCount - 1].
@@ -112,6 +114,7 @@ export default function ChristmasMusicPlayer() {
   );
 
   const shouldRenderPlayer =
+    !MUSIC_PLAYER_TEMPORARILY_HIDDEN &&
     !isAdminRoute &&
     Boolean(music?.enabled) &&
     activeTracks.length > 0 &&

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 import ScrollToTop from "@/app/components/scroll-to-top";
 import ChristmasMusicPlayer from "@/app/components/christmas-music-player";
+import FloatingAiButton from "@/app/components/floating-ai-button";
 import SecurityShield from "@/app/components/security-shield";
 import ServiceWorkerRegister from "@/app/components/sw-register";
 import InAppBrowserGuard from "@/app/components/in-app-browser-guard";
@@ -195,6 +196,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <SiteChrome>{children}</SiteChrome>
           <ScrollToTop />
           <ChristmasMusicPlayer />
+          <FloatingAiButton />
           <SecurityShield />
           <ServiceWorkerRegister />
         </SiteThemeProvider>

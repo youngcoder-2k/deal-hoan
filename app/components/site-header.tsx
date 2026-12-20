@@ -1,18 +1,12 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
-import { BookOpenIcon } from "@phosphor-icons/react/dist/csr/BookOpen";
-import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { SignInIcon } from "@phosphor-icons/react/dist/csr/SignIn";
 import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
-import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import { HeaderLogo } from "@/app/components/header-logo";
 import { UtilitySnowflake } from "@/app/components/christmas-accents";
@@ -41,7 +35,7 @@ type SiteHeaderProps = {
   section: SiteHeaderSection;
 } & (
   | { loading: true; search?: never; account?: never }
-  | { loading?: false; search: SiteHeaderSearch; account: SiteHeaderAccount }
+  | { loading?: false; search?: SiteHeaderSearch; account: SiteHeaderAccount }
 );
 
 function formatHeaderBalance(amount: number) {
@@ -50,39 +44,53 @@ function formatHeaderBalance(amount: number) {
   return `${Math.round(amount / 100) / 10}k`;
 }
 
-export function SiteHeader({ section, loading, search, account }: SiteHeaderProps) {
+/**
+ * Ô nút đơn trên màn tablet/mobile tự đảo giữa "Săn Deal 1K" và "Mã giảm giá" mỗi 3 giây.
+ */
+function DealVoucherSwapPill({ initialVoucher = false }: { initialVoucher?: boolean }) {
+  const [showVoucher, setShowVoucher] = useState(initialVoucher);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (mq.matches) return;
+    const id = window.setInterval(() => {
+      setShowVoucher((prev) => !prev);
+    }, 3200);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const href = showVoucher ? "/ma-giam-gia" : "/san-deal";
+  const label = showVoucher ? "Mã giảm giá" : "Săn Deal 1K";
+
+  return (
+    <Link
+      href={href}
+      className={styles.swapDealsPill}
+      aria-label={label}
+      title="Săn Deal 1K & Mã giảm giá"
+    >
+      <span key={showVoucher ? "voucher" : "deal"} className={styles.swapDealsPillInner}>
+        {showVoucher ? (
+          <TagIcon size={14} weight="fill" aria-hidden="true" />
+        ) : (
+          <FlameIcon size={14} weight="fill" aria-hidden="true" />
+        )}
+        <span>{label}</span>
+      </span>
+    </Link>
+  );
+}
+
+export function SiteHeader({ section, loading, account }: SiteHeaderProps) {
   const home = section === "home";
-  const vouchers = section === "vouchers";
+  const deals = section === "deals";
   const assistant = section === "assistant";
   const user = account?.user;
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const mobileMenuId = useId();
 
   function warmWallet() {
     void import("@/app/components/account-modal");
     account?.fetchUserBalance();
   }
-
-  function closeMobileMenu() {
-    setMobileMenuOpen(false);
-  }
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
-    };
-    const mq = window.matchMedia("(min-width: 641px)");
-    const onMediaChange = (event: MediaQueryListEvent) => {
-      if (event.matches) setMobileMenuOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    mq.addEventListener("change", onMediaChange);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      mq.removeEventListener("change", onMediaChange);
-    };
-  }, [mobileMenuOpen]);
 
   const userDisplayName = String(
     user?.user_metadata?.full_name ?? user?.email ?? "Tài khoản"
@@ -106,30 +114,11 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
         </div>
       </div>
 
-      {mobileMenuOpen && (
-        <div
-          className={styles.mobileMenuBackdrop}
-          aria-hidden="true"
-          onClick={closeMobileMenu}
-        />
-      )}
-
       <header className={styles.header}>
         <div className="container nav">
           <HeaderLogo />
-          <form className="search" role="search" onSubmit={search?.onSubmit}>
-            <MagnifyingGlassIcon size={19} aria-hidden="true" />
-            <input
-              type={vouchers ? "search" : "text"}
-              aria-label={vouchers ? "Tìm mã giảm giá hoặc dán link sản phẩm" : "Tìm sản phẩm, deal hoàn tiền"}
-              placeholder={vouchers ? "Tìm mã giảm giá" : "Tìm sản phẩm, deal hoàn tiền…"}
-              value={search?.value ?? ""}
-              onChange={(event) => search?.onChange(event.target.value)}
-              disabled={loading}
-            />
-            <button type="submit" disabled={loading}>{vouchers ? "Tìm mã" : "Tìm deal"}</button>
-          </form>
-          <nav aria-label="Điều hướng chính">
+
+          <nav className={styles.desktopNav} aria-label="Điều hướng chính">
             <Link className={assistant ? undefined : "active"} href="/san-deal">
               <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
             </Link>
@@ -137,19 +126,8 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
               <SparkleIcon size={16} weight="fill" aria-hidden="true" /> Trợ lý AI
             </Link>
           </nav>
+
           <div className={`account ${styles.desktopAccount}`}>
-            {(home || assistant) && (
-              <Link href="/san-deal" className={styles.mobileDealsPill} title="Săn Deal 1K & Mã giảm giá Shopee">
-                <DealHubSwapIcon size={14} />
-                <span>Săn Deal</span>
-              </Link>
-            )}
-            {!assistant && (
-              <Link href="/tro-ly-ai" className={styles.tabletAiPill} title="Trợ lý AI DealHoàn">
-                <SparkleIcon size={14} weight="fill" aria-hidden="true" />
-                <span>Trợ lý AI</span>
-              </Link>
-            )}
             {account && user ? (
               <>
                 {account.isUserAdmin && (
@@ -187,17 +165,26 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
               </button>
             )}
           </div>
+
           <div className={styles.mobileHeaderActions}>
+            <DealVoucherSwapPill initialVoucher={deals} />
+            {account && user && account.isUserAdmin && (
+              <Link
+                href="/admin"
+                className={styles.mobileAdminIconBtn}
+                aria-label="Quản trị"
+                title="Bảng Quản Trị Hệ Thống (Admin)"
+              >
+                <GearSixIcon size={16} weight="bold" aria-hidden="true" />
+              </Link>
+            )}
             {account && user ? (
               <button
                 type="button"
                 className={styles.mobileQuickAccountBtn}
                 onMouseEnter={warmWallet}
                 onTouchStart={warmWallet}
-                onClick={() => {
-                  closeMobileMenu();
-                  account.openAccountDialog();
-                }}
+                onClick={() => account.openAccountDialog()}
                 aria-label={`Mở ví và tài khoản ${userDisplayName}`}
                 title="Mở ví hoàn tiền & tài khoản"
               >
@@ -215,139 +202,13 @@ export function SiteHeader({ section, loading, search, account }: SiteHeaderProp
                 type="button"
                 className={styles.mobileQuickLoginBtn}
                 disabled={loading || account?.authPending}
-                onClick={() => {
-                  closeMobileMenu();
-                  account?.signInWithGoogle();
-                }}
+                onClick={() => account?.signInWithGoogle()}
               >
                 {account?.authPending ? "Đang mở…" : "Đăng nhập"}
               </button>
             )}
-            <button
-              type="button"
-              className={styles.mobileMenuBtn}
-              aria-label={mobileMenuOpen ? "Đóng menu" : "Mở menu"}
-              aria-expanded={mobileMenuOpen}
-              aria-controls={mobileMenuId}
-              onClick={() => {
-                if (!mobileMenuOpen && account && user) {
-                  warmWallet();
-                }
-                setMobileMenuOpen((prev) => !prev);
-              }}
-            >
-              {mobileMenuOpen ? (
-                <XIcon size={22} weight="bold" aria-hidden="true" />
-              ) : (
-                <ListIcon size={23} weight="bold" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
-
-        {mobileMenuOpen && (
-          <div id={mobileMenuId} className={styles.mobileMenuPanel} role="region" aria-label="Menu di động">
-            <div className={styles.mobileMenuSection}>
-              {account && user ? (
-                <>
-                  <button
-                    type="button"
-                    className={styles.mobileMenuAccountCard}
-                    onClick={() => {
-                      closeMobileMenu();
-                      account.openAccountDialog();
-                    }}
-                  >
-                    <WalletAvatarSwap
-                      avatarUrl={user.user_metadata?.avatar_url}
-                      fallbackInitial={userInitial}
-                    />
-                    <span className={styles.mobileMenuAccountMeta}>
-                      <strong>{userDisplayName}</strong>
-                    </span>
-                    <span className={styles.mobileMenuBalance}>
-                      {account.userBalance !== null ? formatHeaderBalance(account.userBalance) : "Ví tiền"}
-                    </span>
-                    <CaretRightIcon size={16} weight="bold" className={styles.mobileMenuChevron} aria-hidden="true" />
-                  </button>
-                  {account.isUserAdmin && (
-                    <Link
-                      href="/admin"
-                      className={`${styles.mobileMenuRow} ${styles.mobileMenuAdminRow}`}
-                      onClick={closeMobileMenu}
-                    >
-                      <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconAdmin}`} aria-hidden="true">
-                        <GearSixIcon size={17} weight="bold" />
-                      </span>
-                      <span className={styles.mobileMenuItemLabel}>Quản trị</span>
-                      <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
-                    </Link>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className={styles.mobileMenuLoginBtn}
-                  disabled={loading || account?.authPending}
-                  onClick={() => {
-                    closeMobileMenu();
-                    account?.signInWithGoogle();
-                  }}
-                >
-                  <SignInIcon size={18} weight="bold" aria-hidden="true" />
-                  <span>{account?.authPending ? "Đang mở…" : "Đăng nhập"}</span>
-                </button>
-              )}
-            </div>
-
-            <nav className={styles.mobileMenuNav} aria-label="Điều hướng di động">
-              <Link
-                href="/san-deal"
-                className={styles.mobileMenuRow}
-                onClick={closeMobileMenu}
-              >
-                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconDeals}`} aria-hidden="true">
-                  <FlameIcon size={17} weight="fill" />
-                </span>
-                <span className={styles.mobileMenuItemLabel}>Săn Deal 1K</span>
-                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
-              </Link>
-              <Link
-                href="/ma-giam-gia"
-                className={styles.mobileMenuRow}
-                onClick={closeMobileMenu}
-              >
-                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconVoucher}`} aria-hidden="true">
-                  <TagIcon size={17} weight="fill" />
-                </span>
-                <span className={styles.mobileMenuItemLabel}>Mã giảm giá</span>
-                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
-              </Link>
-              <Link
-                href="/tro-ly-ai"
-                className={styles.mobileMenuRow}
-                onClick={closeMobileMenu}
-              >
-                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconAi}`} aria-hidden="true">
-                  <SparkleIcon size={17} weight="fill" />
-                </span>
-                <span className={styles.mobileMenuItemLabel}>Trợ lý AI</span>
-                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
-              </Link>
-              <Link
-                href="/docs"
-                className={styles.mobileMenuRow}
-                onClick={closeMobileMenu}
-              >
-                <span className={`${styles.mobileMenuIconBadge} ${styles.mobileMenuIconGuide}`} aria-hidden="true">
-                  <BookOpenIcon size={17} weight="fill" />
-                </span>
-                <span className={styles.mobileMenuItemLabel}>Hướng dẫn</span>
-                <CaretRightIcon size={15} className={styles.mobileMenuChevron} aria-hidden="true" />
-              </Link>
-            </nav>
-          </div>
-        )}
       </header>
     </>
   );

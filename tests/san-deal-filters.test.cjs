@@ -42,13 +42,15 @@ const deal = {
   discountPercent: 93, amount: 12, saleSlot: "19:00", saleDate: "10/12",
   imageUrl: "https://example.com/product.jpg", productUrl: "https://shopee.vn/product/1/2",
 };
-test("the shared site header keeps product search and selects only the deals tab", () => {
+test("the shared site header omits search and hamburger menu, and selects only the deals tab", () => {
   const html = render();
   assert.match(html, /class="utility".*Cách hoạt động.*Liên hệ/);
   assert.doesNotMatch(html, /class="utility"[\s\S]*?(?:href="tel:|facebook\.com)/);
   assert.equal((html.match(/<header\b/g) || []).length, 1);
   const header = html.match(/<header\b.*?<\/header>/)[0];
-  assert.match(header, /role="search".*aria-label="Tìm sản phẩm, deal hoàn tiền".*>Tìm deal<\/button>/);
+  assert.doesNotMatch(header, /role="search"/);
+  assert.doesNotMatch(header, /aria-label="Mở menu"/);
+  assert.match(header, /class="swapDealsPill"/);
   assert.match(header, /href="\/san-deal"[^>]*>\s*Săn Deal &amp; Mã/);
   assert.match(header, /Đăng nhập/);
   const tabs = html.match(/<nav [^>]*aria-label="Chuyển mục Săn Deal và Mã giảm giá".*?<\/nav>/)?.[0];

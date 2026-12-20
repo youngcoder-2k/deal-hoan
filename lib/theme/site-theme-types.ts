@@ -53,7 +53,7 @@ export const DEFAULT_SITE_MUSIC_TRACKS: readonly SiteMusicTrack[] = [
 ] as const;
 
 export const DEFAULT_SITE_MUSIC_SETTINGS: SiteMusicSettings = {
-  enabled: true,
+  enabled: false,
   scope: "christmas",
   playMode: "random",
   volume: 0.35,

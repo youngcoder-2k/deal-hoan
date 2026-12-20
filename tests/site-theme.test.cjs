@@ -109,7 +109,8 @@ test("SiteThemeProvider forces default theme on /admin even when christmas is ac
   assert.match(html, /data-xmas="false"/);
 });
 
-test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidden in default", () => {
+test("ChristmasMusicPlayer is temporarily hidden and disabled by default", () => {
+  assert.equal(themeTypes.DEFAULT_SITE_MUSIC_SETTINGS.enabled, false);
   const defaultHtml = renderToStaticMarkup(
     React.createElement(
       SiteThemeProvider,
@@ -126,13 +127,7 @@ test("ChristmasMusicPlayer defaults to enabled in christmas theme and stays hidd
       React.createElement(ChristmasMusicPlayer)
     )
   );
-  assert.match(xmasHtml, /christmas-music-root/);
-  assert.match(xmasHtml, /aria-label="Tắt nhạc nền Giáng Sinh"/);
-  assert.match(xmasHtml, /aria-pressed="true"/);
-  assert.match(xmasHtml, /M15\.54 8\.46/);
-  assert.doesNotMatch(xmasHtml, /class="[^"]*\bmuted\b/);
-  assert.match(xmasHtml, /<audio[^>]+src="\/audio\/christmas-bg\.mp3"/);
-  assert.doesNotMatch(xmasHtml, /<audio[^>]*\bloop(?:=""|\s|>)/);
+  assert.equal(xmasHtml, "");
 });
 
 test("ChristmasMusicPlayer playlist includes both MP3 assets and randomizes without immediate repeat", () => {
@@ -217,7 +212,7 @@ test("SiteMusicSettings validates audio URLs, normalizes volume/modes, and contr
   );
   assert.equal(disabledHtml, "");
 
-  // scope="all" with 1 custom track renders on default theme with loop enabled
+  // While MUSIC_PLAYER_TEMPORARILY_HIDDEN is enabled, music stays hidden even when scope="all"
   const customSingleHtml = renderToStaticMarkup(
     React.createElement(
       SiteThemeProvider,
@@ -228,6 +223,5 @@ test("SiteMusicSettings validates audio URLs, normalizes volume/modes, and contr
       React.createElement(ChristmasMusicPlayer)
     )
   );
-  assert.match(customSingleHtml, /<audio[^>]+src="https:\/\/cdn\.example\.com\/a\.mp3"/);
-  assert.match(customSingleHtml, /<audio[^>]*\bloop(?:=""|\s|>)/);
+  assert.equal(customSingleHtml, "");
 });

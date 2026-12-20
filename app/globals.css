@@ -6847,7 +6847,8 @@ select.account-input.select-bank-field:focus {
 
 body.modal-open .floating-dock,
 body.modal-open .scroll-to-top,
-body.modal-open .christmas-music-root {
+body.modal-open .christmas-music-root,
+body.modal-open .floating-ai-root {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
