@@ -18,14 +18,30 @@ jobs:
 
     steps:
       - name: Trigger DealHoan Facebook Auto-Post Cron
+        env:
+          RAW_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FORCE_INPUT: ${{ github.event.inputs.force }}
         run: |
           FORCE_QS=""
-          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+          if [ "$FORCE_INPUT" = "true" ]; then
             FORCE_QS="?force=1"
           fi
+
+          SECRET_SOURCE="github_secret"
+          TOKEN="$RAW_CRON_SECRET"
+          if [ -z "$TOKEN" ]; then
+            SECRET_SOURCE="default_fallback"
+            TOKEN="dealhoan_cron_secret_auto_sync_32chars_key"
+          fi
+
+          # Clean accidental whitespace/CRLF, wrapping quotes, or leading "Bearer "
+          CLEAN_TOKEN=$(printf '%s' "$TOKEN" | tr -d '\r\n' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/" -e 's/^[Bb]earer[[:space:]]\+//')
+          CLEAN_LEN=${#CLEAN_TOKEN}
+          echo "auth_source=$SECRET_SOURCE token_len=$CLEAN_LEN raw_len=${#TOKEN}"
+
           HTTP_CODE=$(curl -sS -o /tmp/fb_resp.json -w "%{http_code}" \
             -X POST \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET || 'dealhoan_cron_secret_auto_sync_32chars_key' }}" \
+            -H "Authorization: Bearer ${CLEAN_TOKEN}" \
             "https://www.dealhoan.com/api/cron/facebook-auto-post${FORCE_QS}")
           echo "HTTP $HTTP_CODE"
           cat /tmp/fb_resp.json
