@@ -47,10 +47,7 @@ export function CashbackStory() {
         Mua sắm ngay,
         <span>Hoàn tiền<br className={styles.desktopBreak} /> liền tay</span>
       </h1>
-      <p className={styles.storyDescription}>
-        Dán link, xem tiền hoàn.<br />
-        Mua món bạn thích, nhận lại một phần tiền.
-      </p>
+      <div className={styles.storyDescription} aria-hidden="true" />
       <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, TikTok Shop và Lazada">
         <span>Hỗ trợ:</span>
         <MarketplaceBrand platform="Shopee" />

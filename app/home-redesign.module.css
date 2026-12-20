@@ -429,7 +429,7 @@
 .story { position: relative; min-width: 0; padding-top: 26px; }
 .slogan { margin: 0; font-size: clamp(42px, 3.85vw, 59px); font-weight: 900; letter-spacing: -2.8px; line-height: 1.14; color: #720c05; }
 .slogan > span { display: block; margin-top: 8px; color: #f14815; font-size: clamp(65px, 6.1vw, 94px); font-weight: 900; line-height: .91; letter-spacing: -4px; }
-.storyDescription { margin: 18px 0 24px; color: #374958; font-size: 20px; line-height: 1.4; letter-spacing: -.45px; }
+.storyDescription { margin: 18px 0 24px; color: #374958; font-size: 20px; line-height: 1.4; letter-spacing: -.45px; height: 2.8em; }
 .marketplaces { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; min-height: 40px; margin-top: 24px; }
 .marketplaces > span:first-child { color: #647080; font-size: 13px; }
 .marketplaceBrand { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 15px; font-weight: 600; color: #10131a; }
@@ -757,7 +757,7 @@
   .story { padding: 0; }
   .slogan { font-size: 28px; letter-spacing: -1.2px; }
   .slogan > span { max-width: 280px; margin-top: 7px; font-size: 43px; letter-spacing: -2px; line-height: 1.04; }
-  .storyDescription { max-width: 255px; font-size: 12px; margin-top: 13px; line-height: 1.6; }
+  .storyDescription { max-width: 255px; font-size: 12px; margin-top: 13px; line-height: 1.6; height: 3.2em; }
   .marketplaces { position: relative; z-index: 1; min-height: 28px; margin-top: 12px; flex-wrap: nowrap; gap: 10px; }
   .marketplaces > span:first-child { font-size: 10px; }
   .marketplaceBrand { font-size: 11px; gap: 4px; }
