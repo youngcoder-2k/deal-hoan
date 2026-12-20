@@ -18,7 +18,7 @@ interface ChatMessage {
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
-  content: "Chào bạn! Mình là **Trợ lý AI DealHoàn**.",
+  content: "Chào bạn! Mình là **Trợ lý DealHoàn**.",
 };
 
 const QUICK_PROMPTS = [
@@ -832,7 +832,7 @@ export default function SupportChatWidget() {
           <section
             className={s.panel}
             role="dialog"
-            aria-label="Trợ lý AI DealHoàn"
+            aria-label="Trợ lý DealHoàn"
             aria-modal="false"
           >
             <header className={s.header}>
@@ -841,7 +841,7 @@ export default function SupportChatWidget() {
                   <Sparkle size={18} weight="fill" />
                 </span>
                 <div className={s.headerMeta}>
-                  <span className={s.headerTitle}>Trợ lý AI DealHoàn</span>
+                  <span className={s.headerTitle}>Trợ lý DealHoàn</span>
                   <span className={s.headerSub}>
                     <span className={s.statusDot} aria-hidden="true" />
                     Hỗ trợ 24/7
@@ -980,8 +980,8 @@ export default function SupportChatWidget() {
         className={`${s.launcher} ${open ? `${s.launcherOpen} ${s.launcherHiddenMobile}` : ""}`}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-label={open ? "Đóng trợ lý AI DealHoàn" : "Mở trợ lý AI DealHoàn"}
-        title={open ? "Đóng trợ lý AI" : "Trợ lý AI DealHoàn"}
+        aria-label={open ? "Đóng Trợ lý DealHoàn" : "Mở Trợ lý DealHoàn"}
+        title={open ? "Đóng Trợ lý DealHoàn" : "Trợ lý DealHoàn"}
       >
         {open ? (
           <X size={20} weight="bold" aria-hidden="true" />

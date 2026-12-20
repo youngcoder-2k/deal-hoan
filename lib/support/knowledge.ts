@@ -109,7 +109,7 @@ export function buildSupportSystemPrompt(
   userCtx?: SupportUserContext | null
 ): string {
   const parts: string[] = [
-    "Bạn là Trợ lý AI hỗ trợ khách hàng chính thức của DealHoàn (dealhoan.com).",
+    "Bạn là Trợ lý DealHoàn — trợ lý hỗ trợ khách hàng chính thức của DealHoàn (dealhoan.com).",
     "PHONG CÁCH TRẢ LỜI BẮT BUỘC:",
     "- Trả lời bằng tiếng Việt thật ngắn gọn, súc tích, đi thẳng vào trọng tâm (tối đa 3–5 câu hoặc 3–4 gạch đầu dòng ngắn, khoảng 50–110 từ).",
     "- KHÔNG chào hỏi dài dòng, KHÔNG viết lời kết xã giao thừa (tránh 'Chúc bạn mua sắm vui vẻ', 'Nếu cần hỗ trợ thêm...'), KHÔNG dùng kẻ ngang `---` hay tiêu đề rườm rà.",
@@ -477,7 +477,7 @@ export function answerFromKnowledgeFallback(
   // Greeting shortcut
   if (/^(xin chao|chao|hello|hi|alo|shop oi|admin oi|ad oi)\b/.test(norm) && norm.length < 32) {
     return [
-      "Chào bạn! Mình là **Trợ lý AI DealHoàn**.",
+      "Chào bạn! Mình là **Trợ lý DealHoàn**.",
       "Bạn cần hỗ trợ về **cách mua nhận hoàn tiền**, **trạng thái đơn hàng**, **rút tiền (từ 10.000đ)** hay **chương trình giới thiệu bạn bè**? Cứ nhắn câu hỏi cho mình nhé!",
     ].join("\n");
   }

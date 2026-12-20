@@ -19,7 +19,7 @@ interface ChatMessage {
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
-  content: "Chào bạn! Mình là **Trợ lý AI DealHoàn**.",
+  content: "Chào bạn! Mình là **Trợ lý DealHoàn**.",
 };
 
 const QUICK_PROMPTS = [
@@ -764,14 +764,14 @@ export default function AssistantChatClient() {
   return (
     <main className={s.pageShell}>
       <ChristmasCornerBranches variant="hub" />
-      <section className={s.chatCard} aria-label="Trợ lý AI DealHoàn">
+      <section className={s.chatCard} aria-label="Trợ lý DealHoàn">
         <header className={s.header}>
           <div className={s.headerLeft}>
             <span className={s.avatarBadge} aria-hidden="true">
               <Sparkle size={20} weight="fill" />
             </span>
             <div className={s.headerMeta}>
-              <h1 className={s.headerTitle}>Trợ lý AI DealHoàn</h1>
+              <h1 className={s.headerTitle}>Trợ lý DealHoàn</h1>
               <span className={s.headerSub}>
                 <span className={s.statusDot} aria-hidden="true" />
                 Giải đáp hoàn tiền, đơn hàng &amp; rút tiền 24/7
