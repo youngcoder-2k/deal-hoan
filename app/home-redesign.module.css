@@ -1539,6 +1539,25 @@
       mask-composite: intersect;
     }
     .heroIllustration > img { visibility: hidden; }
+
+    /* The bag meets the snow about 9% above the bottom of village.webp. */
+    &:has(.calculatorIntro) {
+      --card-rim: clamp(16px, 2vw, 30px);
+      padding-block: 32px calc(70px + var(--card-rim));
+      @media (max-width: 1200px) {
+        &::before { transform: translateX(-6%); }
+        & .marketplaces { max-width: 320px; }
+      }
+      & .story { padding-top: 12px; }
+      & .slogan { font-size: clamp(36px, 3.6vw, 52px); }
+      & .slogan > span { font-size: clamp(56px, 5.6vw, 80px); margin-top: 12px; }
+      & .storyDescription, & .heroIllustration { display: none; }
+      & .marketplaces { margin-top: 16px; flex-wrap: wrap; gap: 8px 12px; }
+      & .calculatorIntro {
+        align-self: end;
+        margin-top: calc(124px + var(--card-rim));
+      }
+    }
   }
 }
 
