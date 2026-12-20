@@ -151,10 +151,15 @@
   position: fixed;
   inset: 0;
   z-index: 47;
-  background: rgba(15, 23, 42, 0.36);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
-  animation: backdropEnter 0.18s ease-out;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: backdropEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.backdropClosing {
+  pointer-events: none;
+  animation: backdropExit 0.24s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 @keyframes backdropEnter {
@@ -163,6 +168,15 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes backdropExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 
@@ -180,18 +194,35 @@
   border-radius: 20px;
   background: #ffffff;
   border: 1px solid rgba(23, 33, 49, 0.1);
-  box-shadow: 0 22px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08);
-  animation: panelEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 22px 56px rgba(15, 23, 42, 0.26), 0 4px 14px rgba(15, 23, 42, 0.1);
+  animation: panelEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.panelClosing {
+  pointer-events: none;
+  animation: panelExit 0.26s cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
 
 @keyframes panelEnter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(20px) scale(0.96);
   }
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes panelExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
   }
 }
 
@@ -625,9 +656,9 @@
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.38);
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     z-index: 47;
   }
 
@@ -638,17 +669,32 @@
     height: min(420px, calc(100dvh - 96px));
     border-radius: 20px;
     z-index: 49;
-    animation: sheetEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: sheetEnter 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .panelClosing {
+    animation: sheetExit 0.26s cubic-bezier(0.32, 0.72, 0, 1) forwards;
   }
 
   @keyframes sheetEnter {
     from {
       opacity: 0;
-      transform: translateY(20px) scale(0.98);
+      transform: translateY(36px) scale(0.97);
     }
     to {
       opacity: 1;
       transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes sheetExit {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(42px) scale(0.97);
     }
   }
 }

@@ -309,6 +309,7 @@ function clampRevealIndex(text: string, index: number): number {
 export default function SupportChatWidget() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -325,6 +326,34 @@ export default function SupportChatWidget() {
   const anchoredUserMsgIdRef = useRef<string | null>(null);
   const pendingScrollToAnchorRef = useRef(false);
   const prevOpenRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+
+  const openPanel = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    setOpen(true);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    if (closeTimerRef.current !== null) return;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) {
+      setClosing(false);
+      setOpen(false);
+      return;
+    }
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+      setClosing(false);
+    }, 260);
+  }, []);
   const streamRef = useRef<SmoothStreamState>({
     activeId: null,
     targetText: "",
@@ -570,16 +599,20 @@ export default function SupportChatWidget() {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setOpen(false);
+        closePanel();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, closePanel]);
 
-  // Cleanup active fetch and reveal loop on unmount
+  // Cleanup active fetch, reveal loop, and close timer on unmount
   useEffect(() => {
     return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       abortRef.current?.abort();
       stopSmoothReveal();
     };
@@ -766,7 +799,7 @@ export default function SupportChatWidget() {
   // Allow any page/button to open the AI chat widget via custom window event
   useEffect(() => {
     const onOpenEvent = (event: Event) => {
-      setOpen(true);
+      openPanel();
       const detail = (event as CustomEvent<{ prompt?: string }>).detail;
       if (detail?.prompt && typeof detail.prompt === "string") {
         void sendMessage(detail.prompt);
@@ -776,7 +809,7 @@ export default function SupportChatWidget() {
     return () => {
       window.removeEventListener("dealhoan:open-support-chat", onOpenEvent);
     };
-  }, [sendMessage]);
+  }, [openPanel, sendMessage]);
 
   const handleReset = () => {
     abortRef.current?.abort();
@@ -825,12 +858,12 @@ export default function SupportChatWidget() {
       {open && (
         <>
           <div
-            className={s.backdrop}
+            className={`${s.backdrop} ${closing ? s.backdropClosing : ""}`}
             aria-hidden="true"
-            onClick={() => setOpen(false)}
+            onClick={closePanel}
           />
           <section
-            className={s.panel}
+            className={`${s.panel} ${closing ? s.panelClosing : ""}`}
             role="dialog"
             aria-label="Trợ lý DealHoàn"
             aria-modal="false"
@@ -863,7 +896,7 @@ export default function SupportChatWidget() {
                 <button
                   type="button"
                   className={s.iconBtn}
-                  onClick={() => setOpen(false)}
+                  onClick={closePanel}
                   aria-label="Đóng cửa sổ chat"
                   title="Đóng"
                 >
@@ -977,13 +1010,13 @@ export default function SupportChatWidget() {
 
       <button
         type="button"
-        className={`${s.launcher} ${open ? `${s.launcherOpen} ${s.launcherHiddenMobile}` : ""}`}
-        onClick={() => setOpen((prev) => !prev)}
-        aria-expanded={open}
-        aria-label={open ? "Đóng Trợ lý DealHoàn" : "Mở Trợ lý DealHoàn"}
-        title={open ? "Đóng Trợ lý DealHoàn" : "Trợ lý DealHoàn"}
+        className={`${s.launcher} ${open && !closing ? `${s.launcherOpen} ${s.launcherHiddenMobile}` : ""}`}
+        onClick={() => (open && !closing ? closePanel() : openPanel())}
+        aria-expanded={open && !closing}
+        aria-label={open && !closing ? "Đóng Trợ lý DealHoàn" : "Mở Trợ lý DealHoàn"}
+        title={open && !closing ? "Đóng Trợ lý DealHoàn" : "Trợ lý DealHoàn"}
       >
-        {open ? (
+        {open && !closing ? (
           <X size={20} weight="bold" aria-hidden="true" />
         ) : (
           <>
