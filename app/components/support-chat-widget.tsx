@@ -19,8 +19,7 @@ interface ChatMessage {
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
-  content:
-    "Chào bạn! Mình là **Trợ lý AI DealHoàn**. Bạn cần hỏi về hoàn tiền, đơn hàng, rút tiền hay giới thiệu bạn bè cứ nhắn nhé!",
+  content: "Chào bạn! Mình là **Trợ lý AI DealHoàn**.",
 };
 
 const QUICK_PROMPTS = [

@@ -139,6 +139,40 @@
   outline-offset: 2px;
 }
 
+.headerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(23, 33, 49, 0.11);
+  background: #ffffff;
+  color: #475569;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.closeBtn:hover {
+  background: #fff5f0;
+  border-color: rgba(250, 75, 35, 0.35);
+  color: #e03812;
+}
+
+.closeBtn:focus-visible {
+  outline: 2px solid #fa4b23;
+  outline-offset: 2px;
+}
+
 .messages {
   position: relative;
   flex: 1;

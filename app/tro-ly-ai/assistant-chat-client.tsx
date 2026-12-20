@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
 import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
+import { X } from "@phosphor-icons/react/dist/csr/X";
 import { ChristmasCornerBranches } from "@/app/components/christmas-accents";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "./assistant-chat.module.css";
@@ -18,8 +19,7 @@ interface ChatMessage {
 const WELCOME_MESSAGE: ChatMessage = {
   id: "welcome",
   role: "assistant",
-  content:
-    "Chào bạn! Mình là **Trợ lý AI DealHoàn**. Bạn cần hỏi về hoàn tiền, đơn hàng, rút tiền hay giới thiệu bạn bè cứ nhắn nhé!",
+  content: "Chào bạn! Mình là **Trợ lý AI DealHoàn**.",
 };
 
 const QUICK_PROMPTS = [
@@ -750,6 +750,16 @@ export default function AssistantChatClient() {
   };
 
   const hasUserMessages = messages.some((m) => m.role === "user");
+  const router = useRouter();
+
+  const handleClose = () => {
+    abortRef.current?.abort();
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
+  };
 
   return (
     <main className={s.pageShell}>
@@ -768,18 +778,29 @@ export default function AssistantChatClient() {
               </span>
             </div>
           </div>
-          {hasUserMessages && (
+          <div className={s.headerActions}>
+            {hasUserMessages && (
+              <button
+                type="button"
+                className={s.resetBtn}
+                onClick={handleReset}
+                aria-label="Bắt đầu cuộc trò chuyện mới"
+                title="Cuộc trò chuyện mới"
+              >
+                <ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" />
+                <span className={s.resetLabel}>Trò chuyện mới</span>
+              </button>
+            )}
             <button
               type="button"
-              className={s.resetBtn}
-              onClick={handleReset}
-              aria-label="Bắt đầu cuộc trò chuyện mới"
-              title="Cuộc trò chuyện mới"
+              className={s.closeBtn}
+              onClick={handleClose}
+              aria-label="Đóng Trợ lý AI"
+              title="Đóng"
             >
-              <ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" />
-              <span className={s.resetLabel}>Trò chuyện mới</span>
+              <X size={18} weight="bold" aria-hidden="true" />
             </button>
-          )}
+          </div>
         </header>
 
         <div className={s.messages} ref={listRef} aria-live="polite">
