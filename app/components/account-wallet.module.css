@@ -6,8 +6,9 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(19 27 40 / 44%);
+  background: rgba(15, 23, 42, 0.56);
   backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   overscroll-behavior: contain;
 }
 .dialog {
@@ -482,7 +483,7 @@
 .refSecondaryTitle { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: var(--ink); letter-spacing: -.2px; }
 /* The bottom sheet uses the same content, focus trap and actions as the desktop dialog. */
 @media (max-width: 768px), (pointer: coarse) and (max-height: 520px) {
-  .overlay { display: flex; align-items: flex-end; padding: 0; }
+  .overlay { display: flex; align-items: flex-end; padding: 0; background: rgba(15, 23, 42, 0.58); }
   .dialog {
     --gutter: clamp(16px, 4.65vw, 24px);
     --inset: clamp(12px, 3.35vw, 20px);
@@ -605,10 +606,10 @@
   }
 }
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
-@keyframes shadeIn { from { background-color: transparent; backdrop-filter: blur(0); } }
+@keyframes shadeIn { from { background-color: transparent; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
 @keyframes sheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes sheetDown { from { transform: var(--exit-from, translateY(0)); } to { transform: translateY(100%); } }
-@keyframes shadeOut { to { background-color: transparent; backdrop-filter: blur(0); } }
+@keyframes shadeOut { to { background-color: transparent; backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); } }
 
 /* Keep the scene in the scrolling panel, never over controls or the footer. */
 :global(html[data-site-theme="christmas"]) .content {
