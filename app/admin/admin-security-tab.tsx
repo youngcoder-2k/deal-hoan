@@ -162,10 +162,10 @@ export function AdminSecurityTab({
         <div>
           <h1 className="text-xl font-extrabold text-stone-900 tracking-tight flex items-center gap-2">
             <ShieldWarning size={22} weight="fill" className="text-orange-600" />
-            Bảo mật &amp; Nguồn bất thường
+            Bảo mật
           </h1>
           <p className="text-xs text-stone-500 mt-0.5">
-            Theo dõi domain lạ gọi sang, bản sao clone, bot cào dữ liệu, dò source-map và mở DevTools/CDP.
+            Cảnh báo truy cập &amp; nguồn bất thường.
           </p>
         </div>
 

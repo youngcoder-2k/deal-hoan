@@ -362,7 +362,7 @@ export function AdminTrackingTab({
     <section className="flex flex-col gap-3.5">
       <div className={design.titleBar} style={{ marginBottom: 0 }}>
         <div className="flex items-center gap-3 flex-wrap">
-          <h1>{headerSlot ? "Sổ cái & Tracking" : "Tracking Click & Chẩn đoán đơn"}</h1>
+          <h1>{headerSlot ? "Sổ cái & Tracking" : "Tracking & Đơn"}</h1>
           {headerSlot}
         </div>
         <div className="admin-actions-area">

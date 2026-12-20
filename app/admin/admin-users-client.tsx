@@ -2322,11 +2322,8 @@ export default function AdminUsersClient({
           <div className="admin-demo-alert">
             <span className="demo-alert-icon"><WarningCircle size={22} weight="fill" className="text-amber-600 shrink-0" /></span>
             <div className="demo-alert-text">
-              <strong>Đang ở chế độ Demo Mode (Dữ liệu mẫu)</strong>
-              <p>
-                Hệ thống chưa kết nối được CSDL Supabase do file <code>.env.local</code> chưa có <code>NEXT_PUBLIC_SUPABASE_URL</code> và <code>SUPABASE_SERVICE_ROLE_KEY</code>.
-                Vui lòng cấu hình các biến này để hệ thống tải toàn bộ tài khoản người dùng thật.
-              </p>
+              <strong>Chế độ Demo</strong>
+              <p>Chưa kết nối Supabase — kiểm tra <code>NEXT_PUBLIC_SUPABASE_URL</code> và <code>SUPABASE_SERVICE_ROLE_KEY</code>.</p>
             </div>
           </div>
         )}
@@ -2343,7 +2340,7 @@ export default function AdminUsersClient({
           </div>
 
           <div className="admin-kpi-card">
-            <span className="kpi-label text-emerald-800 font-bold">Số dư DealHoàn (Đã chốt)</span>
+            <span className="kpi-label text-emerald-800 font-semibold">Lợi nhuận đã chốt</span>
             <strong className="kpi-value text-emerald-700">+{formatVnd(financialStats.dealHoanCompletedProfit)}</strong>
           </div>
         </section>
@@ -3137,14 +3134,11 @@ export default function AdminUsersClient({
 
               {/* Cột 2: % Lợi nhuận DealHoàn giữ lại */}
               <div className="admin-kpi-card">
-                <span className="kpi-label">Lợi nhuận DealHoàn giữ lại</span>
+                <span className="kpi-label">DealHoàn giữ lại</span>
                 <div className="flex items-center gap-2.5 mt-1 h-[46px]">
                   <strong className="kpi-value text-green">
                     {(100 - (boosterSettings.userCashbackPercent ?? 88.0)).toFixed(1)}%
                   </strong>
-                  <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md">
-                    Tự động tính
-                  </span>
                 </div>
               </div>
             </section>
@@ -3881,39 +3875,45 @@ export default function AdminUsersClient({
               </div>
             )}
 
-            {/* 2. ĐỐI SOÁT GIẢI NGÂN ĐA SÀN (CHỜ DUYỆT -> KHẢ DỤNG) */}
-            <div className="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm flex flex-col gap-4">
-              <div className="flex items-start justify-between flex-wrap gap-3">
-                <div>
-                  <h4 className="text-base font-bold text-stone-900 m-0 flex items-center gap-2">
-                    <HandCoins size={20} weight="bold" className="text-emerald-600" />
-                    <span>Đối Soát Giải Ngân (Chờ duyệt → Khả dụng)</span>
-                  </h4>
-                </div>
+            {/* 2. ĐỐI SOÁT GIẢI NGÂN ĐA SÀN */}
+            {(() => {
+              const hasReconciliationFilter =
+                platformFilter !== "all" ||
+                orderStatusFilter !== "all" ||
+                Boolean(payoutFromDate) ||
+                Boolean(payoutToDate) ||
+                selectedOrderIds.length > 0;
+              return (
+            <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs flex flex-col gap-3.5">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h4 className="text-sm font-bold text-stone-900 m-0 flex items-center gap-2">
+                  <HandCoins size={18} weight="bold" className="text-emerald-600" />
+                  <span>Đối soát giải ngân</span>
+                </h4>
                 {selectedOrderIds.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSelectedOrderIds([])}
-                    className="text-xs font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 px-3 py-1.5 rounded-lg"
+                    className="text-xs font-semibold text-stone-600 bg-stone-100 hover:bg-stone-200 px-3 py-1.5 rounded-lg cursor-pointer"
                   >
-                    Bỏ chọn ({selectedOrderIds.length} đơn)
+                    Bỏ chọn ({selectedOrderIds.length})
                   </button>
                 )}
               </div>
 
               {/* Bộ lọc sàn, ngày đối soát & trạng thái */}
-              <div className="grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end bg-stone-50 p-3.5 rounded-xl border border-stone-200">
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 items-end bg-stone-50/80 p-3 rounded-xl border border-stone-200/80">
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Sàn</label>
+                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">Sàn</label>
                   <select
                     value={platformFilter}
                     onChange={(e) => {
                       setPlatformFilter(e.target.value as "all" | "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada");
                       setSelectedOrderIds([]);
                     }}
-                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg font-semibold text-stone-800"
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-200 rounded-lg font-semibold text-stone-800"
                   >
-                    <option value="all">Tất cả sàn</option>
+                    <option value="all">Tất cả</option>
                     <option value="Shopee">Shopee</option>
                     <option value="ShopeeFood">ShopeeFood</option>
                     <option value="TikTok Shop">TikTok Shop</option>
@@ -3921,44 +3921,44 @@ export default function AdminUsersClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Kiểu lọc ngày</label>
+                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">Lọc theo</label>
                   <select
                     value={payoutDateField}
                     onChange={(e) => setPayoutDateField(e.target.value as "completedAt" | "orderedAt")}
-                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg font-semibold text-stone-800"
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-200 rounded-lg font-semibold text-stone-800"
                   >
-                    <option value="completedAt">Ngày hoàn thành</option>
-                    <option value="orderedAt">Ngày đặt hàng</option>
+                    <option value="completedAt">Hoàn thành</option>
+                    <option value="orderedAt">Ngày đặt</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Từ ngày</label>
+                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">Từ ngày</label>
                   <input
                     type="date"
                     value={payoutFromDate}
                     onChange={(e) => setPayoutFromDate(e.target.value)}
-                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-200 rounded-lg text-stone-800"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Đến ngày</label>
+                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">Đến ngày</label>
                   <input
                     type="date"
                     value={payoutToDate}
                     onChange={(e) => setPayoutToDate(e.target.value)}
-                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg text-stone-800"
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-200 rounded-lg text-stone-800"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-stone-600 mb-1">Trạng thái</label>
+                  <label className="block text-[11px] font-semibold text-stone-500 mb-1">Trạng thái</label>
                   <select
                     value={orderStatusFilter}
                     onChange={(e) => setOrderStatusFilter(e.target.value as "all" | "pending" | "completed" | "rejected")}
-                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-300 rounded-lg font-semibold text-stone-800"
+                    className="w-full h-9 px-2.5 text-xs bg-white border border-stone-200 rounded-lg font-semibold text-stone-800"
                   >
-                    <option value="all">Tất cả đơn</option>
-                    <option value="pending">Chỉ đơn Chờ duyệt</option>
-                    <option value="completed">Đã duyệt khả dụng</option>
+                    <option value="all">Tất cả</option>
+                    <option value="pending">Chờ duyệt</option>
+                    <option value="completed">Đã duyệt</option>
                     <option value="rejected">Đã hủy</option>
                   </select>
                 </div>
@@ -3972,42 +3972,50 @@ export default function AdminUsersClient({
                       setOrderStatusFilter("all");
                       setSelectedOrderIds([]);
                     }}
-                    className="w-full h-9 px-3 text-xs font-semibold text-stone-700 bg-white hover:bg-stone-100 border border-stone-300 rounded-lg transition-colors"
+                    className="w-full h-9 px-3 text-xs font-semibold text-stone-600 bg-white hover:bg-stone-100 border border-stone-200 rounded-lg transition-colors cursor-pointer"
                   >
                     Đặt lại
                   </button>
                 </div>
               </div>
 
-              {/* Tổng hợp phân bổ tiền khả dụng theo từng user */}
-              {payoutReconciliation.orders.length > 0 && (
+              {/* Chỉ hiện dữ liệu đối soát khi có bộ lọc hoặc đã tích chọn đơn */}
+              {!hasReconciliationFilter ? (
+                <div className="px-4 py-3 rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-500 text-center">
+                  Chọn sàn, ngày, trạng thái hoặc tích đơn bên dưới để xem đối soát.
+                </div>
+              ) : payoutReconciliation.orders.length === 0 ? (
+                <div className="px-4 py-3 rounded-xl bg-stone-50/70 border border-dashed border-stone-200 text-xs text-stone-500 text-center">
+                  Không có đơn chờ duyệt khớp bộ lọc.
+                </div>
+              ) : (
                 <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200">
                     <div className="flex flex-wrap items-center gap-4 text-xs">
                       <span>
-                        Đang chọn: <b className="text-stone-900">{payoutReconciliation.orders.length} đơn chờ duyệt</b>
+                        Khớp: <b className="text-stone-900">{payoutReconciliation.orders.length} đơn</b>
                       </span>
                       <span>
-                        Sau thuế 11% (~thực nhận MB): <b className="text-stone-900">{formatVnd(payoutReconciliation.totalNetCommission)}</b>
+                        Sau thuế: <b className="text-stone-900">{formatVnd(payoutReconciliation.totalNetCommission)}</b>
                       </span>
                       <span>
-                        Cộng khả dụng cho user: <b className="text-emerald-700">{formatVnd(payoutReconciliation.totalUserCashback)}</b>
+                        Cộng ví: <b className="text-emerald-700">{formatVnd(payoutReconciliation.totalUserCashback)}</b>
                       </span>
                       <span>
-                        Lãi DealHoàn: <b className="text-orange-600">+{formatVnd(payoutReconciliation.totalDealHoanProfit)}</b>
+                        Lãi: <b className="text-orange-600">+{formatVnd(payoutReconciliation.totalDealHoanProfit)}</b>
                       </span>
                     </div>
                     <button
                       type="button"
                       disabled={isSettlingOrders}
                       onClick={handleBatchSettleOrders}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs"
+                      className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                     >
                       <CheckCircle size={15} weight="fill" />
                       <span>
                         {isSettlingOrders
-                          ? "Đang duyệt khả dụng..."
-                          : `Duyệt khả dụng ${payoutReconciliation.orders.length} đơn (+${formatVnd(payoutReconciliation.totalUserCashback)})`}
+                          ? "Đang duyệt…"
+                          : `Duyệt ${payoutReconciliation.orders.length} đơn (+${formatVnd(payoutReconciliation.totalUserCashback)})`}
                       </span>
                     </button>
                   </div>
@@ -4019,9 +4027,9 @@ export default function AdminUsersClient({
                           <th>Thành viên</th>
                           <th className="text-center">Số đơn</th>
                           <th>Mã đơn</th>
-                          <th className="text-right">Sau thuế (~89%)</th>
-                          <th className="text-right">Khả dụng cộng ví</th>
-                          <th className="text-right">Lãi DealHoàn</th>
+                          <th className="text-right">Sau thuế</th>
+                          <th className="text-right">Cộng ví</th>
+                          <th className="text-right">Lãi</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -4048,13 +4056,15 @@ export default function AdminUsersClient({
                 </div>
               )}
             </div>
+              );
+            })()}
 
-            {/* 3. BẢNG ĐƠN HÀNG ĐA SÀN ĐÃ GHI NHẬN (ĐÃ LỌC BỎ ĐƠN 0Đ) */}
-            <div className="bg-white rounded-2xl border border-stone-200 p-6 shadow-sm flex flex-col gap-4">
+            {/* 3. BẢNG ĐƠN HÀNG ĐA SÀN ĐÃ GHI NHẬN */}
+            <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-xs flex flex-col gap-3.5">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h4 className="text-base font-bold text-stone-900 m-0 flex items-center gap-2">
-                  <Receipt size={20} weight="bold" className="text-orange-600" />
-                  <span>Danh Sách Đơn Hàng Đã Ghi Nhận ({displayedSyncedOrders.length}/{platformScopedOrders.length})</span>
+                <h4 className="text-sm font-bold text-stone-900 m-0 flex items-center gap-2">
+                  <Receipt size={18} weight="bold" className="text-orange-600" />
+                  <span>Đơn đã ghi nhận ({displayedSyncedOrders.length}/{platformScopedOrders.length})</span>
                 </h4>
                 <button
                   type="button"
