@@ -7,96 +7,180 @@
 }
 
 .launcher {
+  position: relative;
+  z-index: 49;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  height: 46px;
-  padding: 0 18px 0 15px;
+  width: 50px;
+  height: 50px;
+  padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: linear-gradient(135deg, #fa4b23 0%, #e03812 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  background: linear-gradient(145deg, #ff7038 0%, #ee4c23 58%, #d43712 100%);
   color: #ffffff;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: 0 10px 26px rgba(250, 75, 35, 0.34), 0 2px 6px rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 10px 26px rgba(238, 76, 35, 0.42),
+    0 0 0 3px rgba(238, 76, 35, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.42);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 0.2s ease,
-    filter 0.18s ease;
+    box-shadow 0.22s ease,
+    filter 0.2s ease;
   outline: none;
 }
 
 .launcher:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(250, 75, 35, 0.42), 0 4px 10px rgba(15, 23, 42, 0.14);
-  filter: brightness(1.03);
+  transform: translateY(-2px) scale(1.06);
+  filter: brightness(1.06);
+  box-shadow:
+    0 14px 32px rgba(238, 76, 35, 0.48),
+    0 0 0 5px rgba(255, 112, 56, 0.22),
+    inset 0 1px 2px rgba(255, 255, 255, 0.5);
 }
 
 .launcher:active {
-  transform: translateY(0) scale(0.97);
+  transform: scale(0.94);
 }
 
 .launcher:focus-visible {
-  outline: 3px solid #fa4b23;
+  outline: 3px solid #0d5b36;
   outline-offset: 3px;
 }
 
 .launcherOpen {
   width: 46px;
-  padding: 0;
+  height: 46px;
   background: #172131;
-  border-color: rgba(255, 255, 255, 0.14);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.26);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.28);
 }
 
 .launcherOpen:hover {
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.34);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.36);
   filter: none;
 }
 
 .launcherIconWrap {
   position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.launcherPulse {
+.launcherOrbClip {
   position: absolute;
-  top: -1px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
+  inset: 0;
   border-radius: 999px;
-  background: #22c55e;
-  border: 1.5px solid #fa4b23;
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.launcherLabel {
-  line-height: 1;
-  white-space: nowrap;
+.launcherShimmer {
+  position: absolute;
+  top: -30%;
+  left: -75%;
+  width: 55%;
+  height: 160%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 243, 224, 0.45) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: rotate(24deg);
+  animation: aiOrbShimmer 3.4s ease-in-out infinite;
+}
+
+.launcherSonar {
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 112, 56, 0.58);
+  pointer-events: none;
+  animation: aiSonar 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+}
+
+.launcherAiBadge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  z-index: 3;
+  min-width: 19px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0d5b36;
+  color: #fff;
+  border: 1.5px solid #fff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+}
+
+@keyframes aiOrbShimmer {
+  0% {
+    left: -75%;
+  }
+  42%,
+  100% {
+    left: 135%;
+  }
+}
+
+@keyframes aiSonar {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  75%,
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
 }
 
 .backdrop {
-  display: none;
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  animation: backdropEnter 0.18s ease-out;
+}
+
+@keyframes backdropEnter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .panel {
   position: fixed;
-  bottom: 78px;
+  bottom: 82px;
   right: 22px;
-  width: 386px;
-  max-width: calc(100vw - 32px);
-  height: min(560px, calc(100dvh - 110px));
+  z-index: 49;
+  width: 352px;
+  max-width: calc(100vw - 28px);
+  height: min(440px, calc(100dvh - 116px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border-radius: 20px;
   background: #ffffff;
   border: 1px solid rgba(23, 33, 49, 0.1);
-  box-shadow: 0 22px 56px rgba(15, 23, 42, 0.18), 0 4px 14px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 22px 56px rgba(15, 23, 42, 0.22), 0 4px 14px rgba(15, 23, 42, 0.08);
   animation: panelEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -521,18 +605,14 @@
 
 @media (max-width: 640px) {
   .root {
-    bottom: 16px;
-    right: 14px;
+    bottom: 18px;
+    right: 16px;
   }
 
   .launcher {
-    width: 48px;
-    height: 48px;
+    width: 46px;
+    height: 46px;
     padding: 0;
-  }
-
-  .launcherLabel {
-    display: none;
   }
 }
 
@@ -545,40 +625,40 @@
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.42);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    z-index: 48;
+    background: rgba(15, 23, 42, 0.38);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 47;
   }
 
   .panel {
-    inset: auto 0 0 0;
-    width: 100%;
-    max-width: 100%;
-    height: min(82dvh, 620px);
-    border-radius: 20px 20px 0 0;
-    border-left: none;
-    border-right: none;
-    border-bottom: none;
+    inset: auto 12px 18px 12px;
+    width: auto;
+    max-width: none;
+    height: min(420px, calc(100dvh - 96px));
+    border-radius: 20px;
     z-index: 49;
-    animation: sheetEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    animation: sheetEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   @keyframes sheetEnter {
     from {
       opacity: 0;
-      transform: translateY(28px);
+      transform: translateY(20px) scale(0.98);
     }
     to {
       opacity: 1;
-      transform: translateY(0);
+      transform: translateY(0) scale(1);
     }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .panel,
+  .backdrop,
   .launcher,
+  .launcherShimmer,
+  .launcherSonar,
   .typingDots span,
   .streamCursor {
     animation: none;

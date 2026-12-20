@@ -18,10 +18,9 @@
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 860px;
-  height: calc(100dvh - 152px);
-  min-height: 500px;
-  max-height: 780px;
+  max-width: 680px;
+  height: min(520px, calc(100dvh - 160px));
+  min-height: 400px;
   display: flex;
   flex-direction: column;
   overflow: hidden;

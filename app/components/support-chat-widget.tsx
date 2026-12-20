@@ -2,10 +2,9 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { ChatCircleDots } from "@phosphor-icons/react/dist/csr/ChatCircleDots";
+import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { PaperPlaneTilt } from "@phosphor-icons/react/dist/csr/PaperPlaneTilt";
 import { Sparkle } from "@phosphor-icons/react/dist/csr/Sparkle";
-import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { X } from "@phosphor-icons/react/dist/csr/X";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import s from "./support-chat-widget.module.css";
@@ -814,8 +813,8 @@ export default function SupportChatWidget() {
     }
   };
 
-  // Hide on admin routes
-  if (pathname?.startsWith("/admin")) {
+  // Hide on admin routes and dedicated /tro-ly-ai page
+  if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/tro-ly-ai")) {
     return null;
   }
 
@@ -988,11 +987,16 @@ export default function SupportChatWidget() {
           <X size={20} weight="bold" aria-hidden="true" />
         ) : (
           <>
-            <span className={s.launcherIconWrap} aria-hidden="true">
-              <ChatCircleDots size={22} weight="fill" />
-              <span className={s.launcherPulse} />
+            <span className={s.launcherSonar} aria-hidden="true" />
+            <span className={s.launcherOrbClip} aria-hidden="true">
+              <span className={s.launcherShimmer} />
             </span>
-            <span className={s.launcherLabel}>Trợ lý AI</span>
+            <span className={s.launcherIconWrap} aria-hidden="true">
+              <Sparkle size={22} weight="fill" />
+            </span>
+            <span className={s.launcherAiBadge} aria-hidden="true">
+              AI
+            </span>
           </>
         )}
       </button>
