@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { User } from "@supabase/supabase-js";
 import { FlameIcon } from "@phosphor-icons/react/dist/csr/Flame";
 import { GearSixIcon } from "@phosphor-icons/react/dist/csr/GearSix";
-import { SparkleIcon } from "@phosphor-icons/react/dist/csr/Sparkle";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { DealHubSwapIcon, WalletAvatarSwap } from "@/app/components/header-swap-icon";
 import { HeaderLogo } from "@/app/components/header-logo";
@@ -121,9 +120,6 @@ export function SiteHeader({ section, loading, account }: SiteHeaderProps) {
           <nav className={styles.desktopNav} aria-label="Điều hướng chính">
             <Link className={assistant ? undefined : "active"} href="/san-deal">
               <DealHubSwapIcon size={18} /> Săn Deal &amp; Mã
-            </Link>
-            <Link className={assistant ? "active" : undefined} href="/tro-ly-ai">
-              <SparkleIcon size={16} weight="fill" aria-hidden="true" /> Trợ lý AI
             </Link>
           </nav>
 

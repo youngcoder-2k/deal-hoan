@@ -1027,9 +1027,6 @@ export default function SupportChatWidget() {
             <span className={s.launcherIconWrap} aria-hidden="true">
               <Sparkle size={22} weight="fill" />
             </span>
-            <span className={s.launcherAiBadge} aria-hidden="true">
-              AI
-            </span>
           </>
         )}
       </button>
