@@ -1,0 +1,85 @@
+{
+  "name": "DealHoàn Chibi Mascot",
+  "sheet": "/brand/mascot/dealhoan-mascot-sheet.jpg",
+  "palette": {
+    "orange": "#FA4B23",
+    "cream": "#FEF2D6",
+    "gold": "#FACC15",
+    "blueTuft": "#2B8CEE",
+    "ink": "#18181B"
+  },
+  "poses": {
+    "mascot-smug": {
+      "videoKey": "anh_1",
+      "file": "/brand/mascot/mascot-smug.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-smug-base.png",
+      "w": 259,
+      "h": 360,
+      "cx": 48,
+      "cy": 49,
+      "rx": 9.2,
+      "ry": 3.4,
+      "mood": "smile"
+    },
+    "mascot-laugh": {
+      "videoKey": "anh_2",
+      "file": "/brand/mascot/mascot-laugh.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-laugh-base.png",
+      "w": 210,
+      "h": 359,
+      "cx": 49.5,
+      "cy": 49.5,
+      "rx": 14.2,
+      "ry": 5.2,
+      "mood": "happy"
+    },
+    "mascot-explain": {
+      "videoKey": "anh_3",
+      "file": "/brand/mascot/mascot-explain.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-explain-base.png",
+      "w": 265,
+      "h": 359,
+      "cx": 48,
+      "cy": 49.2,
+      "rx": 9.6,
+      "ry": 4.4,
+      "mood": "happy"
+    },
+    "mascot-thumbsup": {
+      "videoKey": "anh_4",
+      "file": "/brand/mascot/mascot-thumbsup.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-thumbsup-base.png",
+      "w": 266,
+      "h": 357,
+      "cx": 51.5,
+      "cy": 49.8,
+      "rx": 10.6,
+      "ry": 4.4,
+      "mood": "smile"
+    },
+    "mascot-facepalm": {
+      "videoKey": "anh_5",
+      "file": "/brand/mascot/mascot-facepalm.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-facepalm-base.png",
+      "w": 205,
+      "h": 351,
+      "cx": 49.5,
+      "cy": 52.8,
+      "rx": 8.8,
+      "ry": 3.2,
+      "mood": "frown"
+    },
+    "mascot-celebrate": {
+      "videoKey": "anh_6",
+      "file": "/brand/mascot/mascot-celebrate.png",
+      "lipsyncBaseFile": "/brand/mascot/lipsync/mascot-celebrate-base.png",
+      "w": 278,
+      "h": 347,
+      "cx": 44.6,
+      "cy": 49.8,
+      "rx": 10.4,
+      "ry": 5,
+      "mood": "happy"
+    }
+  }
+}
