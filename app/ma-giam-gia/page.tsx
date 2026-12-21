@@ -1,13 +1,13 @@
 import { themedMetadata } from "@/lib/seo/themed-metadata";
 import type { Metadata } from "next";
 import { queryLiveVouchers } from "@/lib/deals/live-vouchers-store";
-import type { LiveVoucherCategory } from "@/lib/deals/telegram-vouchers";
 import { getDealHubTime } from "@/app/components/deal-hub-time";
 import { HelpFooter } from "@/app/components/help/site-chrome";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import MaGiamGiaClient from "./ma-giam-gia-client";
 
-export const dynamic = "force-dynamic";
+// Revalidate ISR page every 60 seconds so normal visitors get instant Edge-cached HTML.
+export const revalidate = 60;
 
 export function generateMetadata() {
   return themedMetadata(baseMetadata);
@@ -26,8 +26,6 @@ const baseMetadata: Metadata = buildPageMetadata({
     "săn mã Shopee hoàn tiền",
   ],
 });
-
-const VALID_CATEGORIES = new Set(["all", "back", "voucher", "deal"]);
 
 const maGiamGiaJsonLd = {
   "@context": "https://schema.org",
@@ -50,24 +48,12 @@ const maGiamGiaJsonLd = {
   ],
 };
 
-export default async function MaGiamGiaPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ category?: string; q?: string; slot?: string }>;
-}) {
-  const sp = await searchParams;
-  const rawCat = typeof sp.category === "string" ? sp.category.trim().toLowerCase() : "all";
-  const initialCategory = (VALID_CATEGORIES.has(rawCat) ? rawCat : "all") as
-    | "all"
-    | LiveVoucherCategory;
-  const initialQuery = typeof sp.q === "string" ? sp.q.trim() : "";
-  const rawSlot = typeof sp.slot === "string" ? sp.slot.trim().toLowerCase() : "";
-  const initialSlot = rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot) ? rawSlot : "auto";
-
+export default async function MaGiamGiaPage() {
   const initialData = await queryLiveVouchers({
-    category: initialCategory,
-    q: initialQuery,
+    category: "all",
+    q: "",
     limit: 60,
+    skipBackgroundSync: true,
   });
 
   return (
@@ -79,9 +65,9 @@ export default async function MaGiamGiaPage({
       <MaGiamGiaClient
         initialData={initialData}
         initialNowMs={getDealHubTime()}
-        initialCategory={initialCategory}
-        initialQuery={initialQuery}
-        initialSlot={initialSlot}
+        initialCategory="all"
+        initialQuery=""
+        initialSlot="auto"
       />
       <HelpFooter />
     </>

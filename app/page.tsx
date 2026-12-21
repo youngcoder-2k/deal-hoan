@@ -1,8 +1,5 @@
 import HomeClient from "./home-client";
-import { getDeals, getActiveFlashSaleSession, getVouchers } from "@/lib/deals";
 import { getPublicCompletedWithdrawals } from "@/lib/deals/public-withdrawals";
-import { SEED_FLASH } from "@/lib/deals/seed";
-import { pickFlash } from "@/lib/deals/select-flash";
 
 // Revalidate ISR page in background every 15 minutes so normal visitors get instant cached HTML.
 export const revalidate = 900;
@@ -63,16 +60,7 @@ const homeFaqJsonLd = {
 };
 
 export default async function Home() {
-  const [deals, flashSession, vouchers, recentWithdrawals] = await Promise.all([
-    getDeals(),
-    getActiveFlashSaleSession().catch(() => null),
-    getVouchers().catch(() => []),
-    getPublicCompletedWithdrawals(50).catch(() => []),
-  ]);
-
-  const rawFlash = Array.isArray(deals?.flash) && deals.flash.length > 0 ? deals.flash : pickFlash(SEED_FLASH);
-  const validFlash = rawFlash.filter((d) => d.price > 0 && d.price <= 1_500_000);
-  const finalFlash = validFlash.length > 0 ? validFlash : pickFlash(SEED_FLASH);
+  const recentWithdrawals = await getPublicCompletedWithdrawals(50).catch(() => []);
 
   return (
     <>
@@ -81,12 +69,10 @@ export default async function Home() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeFaqJsonLd) }}
       />
       <HomeClient
-        flashDeals={finalFlash}
-        hotDeals={deals?.hot || []}
-        vouchers={vouchers}
-        source={deals?.source || "live"}
-        flashEndTime={flashSession?.endTime ? flashSession.endTime * 1000 : undefined}
-        flashSlot={flashSession?.timeSlot}
+        flashDeals={[]}
+        hotDeals={[]}
+        vouchers={[]}
+        source="seed"
         recentWithdrawals={recentWithdrawals}
       />
     </>

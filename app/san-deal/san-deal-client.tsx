@@ -121,6 +121,26 @@ export default function SanDealClient({
   const [debouncedQuery, setDebouncedQuery] = useState<string>(initialQuery);
   const [seed, setSeed] = useState<number>(0);
 
+  // Sync deep-link query params (?q=&tier=&slot=) on client so /san-deal HTML stays CDN-cached via ISR
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.search) return;
+    const sp = new URLSearchParams(window.location.search);
+    const qParam = (sp.get("q") || "").trim();
+    const rawTier = (sp.get("tier") || "").trim().toLowerCase();
+    const rawSlot = (sp.get("slot") || "").trim().toLowerCase();
+    if (qParam) {
+      setSearchInput(qParam);
+      setDebouncedQuery(qParam);
+    }
+    if (["all", "1k", "9k", "29k", "99k", "deep"].includes(rawTier)) {
+      setTier(rawTier as FlashDealTier);
+    }
+    if (rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot)) {
+      autoFollowSlotRef.current = false;
+      setSlot(rawSlot);
+    }
+  }, []);
+
   // Loading & UI state
   const [loading, setLoading] = useState<boolean>(false);
   const [layout, setLayout] = useState<"grid" | "list">("grid");

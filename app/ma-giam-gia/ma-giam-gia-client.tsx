@@ -87,6 +87,25 @@ export default function MaGiamGiaClient({
   const [selectedSlot, setSelectedSlot] = useState<string>(initialSlot);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+
+  // Sync deep-link query params (?category=&q=&slot=) on client so /ma-giam-gia HTML stays CDN-cached via ISR
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.search) return;
+    const sp = new URLSearchParams(window.location.search);
+    const rawCat = (sp.get("category") || "").trim().toLowerCase();
+    const qParam = (sp.get("q") || "").trim();
+    const rawSlot = (sp.get("slot") || "").trim().toLowerCase();
+    if (["all", "back", "voucher", "deal"].includes(rawCat)) {
+      setCategory(rawCat as "all" | LiveVoucherCategory);
+    }
+    if (qParam) {
+      setSearchInput(qParam);
+      setDebouncedQuery(qParam);
+    }
+    if (rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot)) {
+      setSelectedSlot(rawSlot);
+    }
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
   const requestRef = useRef<AbortController | null>(null);
@@ -255,7 +274,7 @@ export default function MaGiamGiaClient({
   }, [authModalLink]);
 
   useEffect(() => {
-    const intervalMs = countdown.isBurst ? 15000 : 180000;
+    const intervalMs = countdown.isBurst ? 45000 : 300000;
     const timer = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
       void loadFeed("poll");

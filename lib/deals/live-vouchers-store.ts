@@ -320,6 +320,7 @@ export async function queryLiveVouchers(params?: {
   q?: string;
   limit?: number;
   forceRefresh?: boolean;
+  skipBackgroundSync?: boolean;
 }): Promise<LiveVouchersQueryResult> {
   const now = Date.now();
   const isPeakWindow = isPeakVoucherBurstWindow(now);
@@ -376,7 +377,7 @@ export async function queryLiveVouchers(params?: {
     posts.length === 0 ||
     now - updatedAtMs > freshnessTtlMs;
 
-  if (isStale) {
+  if (isStale && !params?.skipBackgroundSync) {
     if (posts.length > 0 && !params?.forceRefresh) {
       if (now - lastBackgroundSyncAt >= minBgSyncIntervalMs) {
         lastBackgroundSyncAt = now;

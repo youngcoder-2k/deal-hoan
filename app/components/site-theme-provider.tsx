@@ -98,30 +98,17 @@ export function SiteThemeProvider({
   // Khởi tạo null để khớp 100% SSR HTML khi hydrate, sau đó ThemeQuerySync áp dụng ?theme= ngay lập tức
   const [previewTheme, setPreviewTheme] = useState<SiteThemeId | null>(null);
 
-  // Đồng bộ theme & nhạc nền mới nhất từ CDN edge cache khi admin vừa cập nhật
+  // Giữ đồng bộ khi prop SSR thay đổi sau router.refresh() hoặc revalidatePath("/", "layout")
   useEffect(() => {
-    let active = true;
-    fetch("/api/theme")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (typeof data.activeTheme === "string") {
-          const serverTheme = normalizeSiteTheme(data.activeTheme, initialTheme);
-          setSavedTheme((prev) => (prev === serverTheme ? prev : serverTheme));
-        }
-        if (data.music && typeof data.music === "object") {
-          const nextMusic = normalizeSiteMusicSettings(data.music);
-          const nextJson = JSON.stringify(nextMusic);
-          setMusic((prev) => (JSON.stringify(prev) === nextJson ? prev : nextMusic));
-        }
-      })
-      .catch(() => {
-        // Keep initial SSR theme on offline/error
-      });
-    return () => {
-      active = false;
-    };
+    setSavedTheme(normalizeSiteTheme(initialTheme, "default"));
   }, [initialTheme]);
+
+  useEffect(() => {
+    if (!initialMusic) return;
+    const nextMusic = normalizeSiteMusicSettings(initialMusic);
+    const nextJson = JSON.stringify(nextMusic);
+    setMusic((prev) => (JSON.stringify(prev) === nextJson ? prev : nextMusic));
+  }, [initialMusic]);
 
   // Lắng nghe sự kiện admin vừa đổi theme hoặc nhạc nền ngay trong cùng tab trình duyệt
   useEffect(() => {

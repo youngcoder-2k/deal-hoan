@@ -1,15 +1,13 @@
 import { themedMetadata } from "@/lib/seo/themed-metadata";
 import type { Metadata } from "next";
-import {
-  queryFlashDeals,
-  type FlashDealTier,
-} from "@/lib/deals/flash-deals";
+import { queryFlashDeals } from "@/lib/deals/flash-deals";
 import { getDealHubTime } from "@/app/components/deal-hub-time";
 import { HelpFooter } from "@/app/components/help/site-chrome";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo/site";
 import SanDealClient from "./san-deal-client";
 
-export const dynamic = "force-dynamic";
+// Revalidate ISR page in background every 3 minutes so normal visitors get instant CDN-cached HTML.
+export const revalidate = 180;
 
 export function generateMetadata() {
   return themedMetadata(baseMetadata);
@@ -28,8 +26,6 @@ const baseMetadata: Metadata = buildPageMetadata({
     "săn sale Shopee hoàn tiền",
   ],
 });
-
-const VALID_TIERS: FlashDealTier[] = ["all", "1k", "9k", "29k", "99k", "deep"];
 
 const sanDealJsonLd = {
   "@context": "https://schema.org",
@@ -52,32 +48,18 @@ const sanDealJsonLd = {
   ],
 };
 
-export default async function SanDealPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; tier?: string; slot?: string }>;
-}) {
-  const sp = await searchParams;
-  const initialQuery = typeof sp.q === "string" ? sp.q.trim() : "";
-  const rawTier = typeof sp.tier === "string" ? sp.tier.trim().toLowerCase() : "all";
-  const initialTier: FlashDealTier = VALID_TIERS.includes(rawTier as FlashDealTier)
-    ? (rawTier as FlashDealTier)
-    : "all";
-  const rawSlot = typeof sp.slot === "string" ? sp.slot.trim().toLowerCase() : "";
-  const hasExplicitSlot = rawSlot === "all" || /^\d{2}:\d{2}$/.test(rawSlot);
-  const requestedSlot = hasExplicitSlot ? rawSlot : "auto";
-
+export default async function SanDealPage() {
   const initialData = await queryFlashDeals({
     date: "today",
-    slot: requestedSlot,
-    tier: initialTier,
-    q: initialQuery,
+    slot: "auto",
+    tier: "all",
+    q: "",
     sort: "hot",
     page: 1,
     limit: 24,
   });
 
-  const resolvedInitialSlot = initialData.resolvedSlot || (requestedSlot === "auto" ? "all" : requestedSlot);
+  const resolvedInitialSlot = initialData.resolvedSlot || "all";
 
   return (
     <>
@@ -88,10 +70,10 @@ export default async function SanDealPage({
       <SanDealClient
         initialData={initialData}
         initialNowMs={getDealHubTime()}
-        initialQuery={initialQuery}
-        initialTier={initialTier}
+        initialQuery=""
+        initialTier="all"
         initialSlot={resolvedInitialSlot}
-        initialSlotAuto={!hasExplicitSlot}
+        initialSlotAuto
       />
       <HelpFooter />
     </>

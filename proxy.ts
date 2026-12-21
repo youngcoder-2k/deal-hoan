@@ -126,6 +126,6 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
 export const config = {
   matcher: [
     "/_next/static/:path*.map",
-    "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|icons/|brand/|hero/|home-art/|themes/|audio/|og-dealhoan\\.jpg|apple-icon\\.png|icon\\.png).*)",
+    "/((?!_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|manifest\\.json|sw\\.js|icons/|brand/|hero/|home-art/|themes/|audio/|videos/|email/|demo/|og-dealhoan\\.jpg|apple-icon\\.png|icon\\.png|.*\\.(?:png|jpg|jpeg|webp|gif|svg|ico|mp3|mp4|woff2|woff|ttf|css)$).*)",
   ],
 };

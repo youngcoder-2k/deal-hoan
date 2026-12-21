@@ -81,20 +81,13 @@ begin
   end loop;
 end $$;
 
--- 5. Lập lịch tự động chạy ngầm (tối ưu băng thông Supabase):
--- • dealhoan-sync-orders: Mỗi 30 phút chạy 1 lần
--- • dealhoan-sync-deals: Mỗi 6 tiếng chạy 1 lần
+-- 5. Lập lịch tự động chạy ngầm (tối ưu băng thông Supabase & Vercel Active CPU):
+-- • dealhoan-sync-orders: Mỗi 1 tiếng chạy 1 lần (24 lần/ngày)
 -- • dealhoan-prune-audit-logs: Mỗi ngày dọn log cũ > 14 ngày & lịch sử cron/pg_net cũ
 select cron.schedule(
   'dealhoan-sync-orders',
-  '*/30 * * * *',
+  '0 * * * *',
   $job$select dealhoan_private.invoke_sync('sync-orders');$job$
-);
-
-select cron.schedule(
-  'dealhoan-sync-deals',
-  '0 */6 * * *',
-  $job$select dealhoan_private.invoke_sync('sync-deals');$job$
 );
 
 select cron.schedule(

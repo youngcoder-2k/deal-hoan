@@ -31,17 +31,11 @@ select cron.schedule(
   $job$select dealhoan_private.invoke_voucher_sync(0);$job$
 );
 
--- 3. Đồng bộ đơn hàng mỗi 30 phút & đồng bộ deal mỗi 6 tiếng
+-- 3. Đồng bộ đơn hàng mỗi 1 tiếng (24 lần/ngày, tiết kiệm Vercel Active CPU; đã tắt dealhoan-sync-deals vì Flash Sale chạy trên GitHub Actions)
 select cron.schedule(
   'dealhoan-sync-orders',
-  '*/30 * * * *',
+  '0 * * * *',
   $job$select dealhoan_private.invoke_sync('sync-orders');$job$
-);
-
-select cron.schedule(
-  'dealhoan-sync-deals',
-  '0 */6 * * *',
-  $job$select dealhoan_private.invoke_sync('sync-deals');$job$
 );
 
 -- 4. Tự động dọn log audit cũ quá 14 ngày & lịch sử cron/pg_net cũ để tránh phình DB/egress
