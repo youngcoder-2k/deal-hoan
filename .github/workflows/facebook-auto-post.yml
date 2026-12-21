@@ -1,9 +1,8 @@
 name: Auto Post Shopee Vouchers to Facebook Page
 
 on:
-  schedule:
-    # Chạy mỗi giờ vào phút :20 UTC -> server tự kiểm tra giờ VN cấu hình trong /admin (mặc định 8h & 22h VN)
-    - cron: '20 * * * *'
+  # Đã tắt schedule tự động vì Supabase pg_cron (dealhoan-facebook-auto-post) đã gọi mỗi giờ phút :20.
+  # Chỉ giữ workflow_dispatch để bấm "Run workflow" thủ công trên GitHub khi cần test.
   workflow_dispatch:
     inputs:
       force:
