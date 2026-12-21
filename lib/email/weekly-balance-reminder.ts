@@ -2,6 +2,11 @@ import nodemailer from "nodemailer";
 import { SITE_CONTACT } from "@/lib/content/contact";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { getEmailSettings, type EmailNotificationSettings } from "./email-config";
+import {
+  buildDealHoanEmailHtml,
+  maskBankAccountDisplay,
+  type EmailDetailRow,
+} from "./email-layout";
 
 export const MIN_WITHDRAWABLE_BALANCE = 10_000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -32,15 +37,6 @@ export interface WeeklyReminderRunResult {
   error?: string;
   errors?: { email: string; error: string }[];
   preview?: { email: string; balance: number; hasBank: boolean }[];
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 }
 
 export function formatVnd(amount: number): string {
@@ -147,88 +143,54 @@ export function buildWeeklyBalanceReminderEmail(
 ): { subject: string; text: string; html: string } {
   const balanceStr = formatVnd(recipient.balance);
   const displayName = (recipient.userName || "").trim() || "bạn";
-  const safeName = escapeHtml(displayName);
-  const safeBalance = escapeHtml(balanceStr);
   const withdrawUrl = `${siteUrl.replace(/\/+$/, "")}/?open=withdraw`;
-  const safeWithdrawUrl = escapeHtml(withdrawUrl);
 
   const bankName = (recipient.bankName || "").trim();
-  const maskedAcc = maskBankAccount(recipient.bankAccountNo);
-  const hasBank = Boolean(bankName && maskedAcc);
-  const safeBankSummary = escapeHtml(`${bankName} · ${maskedAcc}`);
+  const maskedAccDisplay = maskBankAccountDisplay(recipient.bankAccountNo);
+  const hasBankName = Boolean(bankName);
+  const hasMaskedAcc = Boolean(maskedAccDisplay);
 
   const subject = `DealHoàn: Bạn có ${balanceStr} có thể rút ngay`;
+  const leadText =
+    "Số dư của bạn đã đủ để rút về ngân hàng. Bạn có thể rút một phần hoặc toàn bộ số tiền này.";
+
+  const rows: EmailDetailRow[] = [];
+  if (hasBankName) {
+    rows.push({ icon: "bank", label: "Ngân hàng nhận", value: bankName });
+  }
+  if (hasMaskedAcc) {
+    rows.push({ icon: "card", label: "Số tài khoản", value: maskedAccDisplay });
+  }
 
   const textLines = [
     `Chào ${displayName},`,
     "",
+    leadText,
+    "",
     `Số dư có thể rút: ${balanceStr}`,
-    hasBank ? `Tài khoản nhận: ${bankName} (${maskedAcc})` : "",
+    hasBankName ? `Ngân hàng nhận: ${bankName}` : "",
+    hasMaskedAcc ? `Số tài khoản: ${maskedAccDisplay}` : "",
     "",
-    `Rút tiền ngay: ${withdrawUrl}`,
+    `Rút tiền về ngân hàng: ${withdrawUrl}`,
     "",
-    `DealHoàn · Hotline ${SITE_CONTACT.hotlineDisplay}`,
+    `Cần hỗ trợ? ${SITE_CONTACT.hotlineDisplay}`,
   ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === ""));
 
-  const html = `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Số dư có thể rút · DealHoàn</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f8f4f0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#171717;-webkit-font-smoothing:antialiased;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8f4f0;padding:32px 14px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #f0e6df;box-shadow:0 8px 28px rgba(23,23,23,0.06);">
-          <tr>
-            <td style="height:4px;background:linear-gradient(90deg,#fa4b23 0%,#ff8547 100%);font-size:0;line-height:0;">&nbsp;</td>
-          </tr>
-          <tr>
-            <td style="padding:26px 26px 28px;text-align:center;">
-              <div style="font-size:18px;font-weight:900;letter-spacing:-0.4px;color:#d73211;margin:0 0 18px;">
-                DealHoàn
-              </div>
-
-              <p style="margin:0 0 18px;font-size:15px;color:#52525b;line-height:1.5;">
-                Chào <strong style="color:#171717;">${safeName}</strong>, ví của bạn đang sẵn sàng rút
-              </p>
-
-              <div style="background-color:#f0fdf4;border:1px solid #dcfce7;border-radius:16px;padding:22px 16px;margin:0 0 20px;">
-                <div style="font-size:11px;font-weight:700;letter-spacing:0.8px;color:#15803d;text-transform:uppercase;margin:0 0 6px;">
-                  Số dư khả dụng
-                </div>
-                <div style="font-size:38px;font-weight:900;letter-spacing:-1.2px;color:#16a34a;line-height:1.1;">
-                  ${safeBalance}
-                </div>
-                ${
-                  hasBank
-                    ? `<div style="margin-top:10px;font-size:12.5px;font-weight:600;color:#475569;">${safeBankSummary}</div>`
-                    : ""
-                }
-              </div>
-
-              <a href="${safeWithdrawUrl}" target="_blank" style="display:block;width:100%;box-sizing:border-box;background-color:#fa4b23;color:#ffffff;text-align:center;padding:14px 20px;border-radius:12px;text-decoration:none;font-size:15px;font-weight:800;">
-                Rút tiền ngay
-              </a>
-
-              <p style="margin:14px 0 0;font-size:12px;color:#94a3b8;">
-                Miễn phí 24/7 · Chuyển nhanh Napas247
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:14px 24px;border-top:1px solid #f4ece6;background-color:#fcfaf8;text-align:center;font-size:11.5px;color:#a1a1aa;">
-              DealHoàn · Hotline ${escapeHtml(SITE_CONTACT.hotlineDisplay)}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const html = buildDealHoanEmailHtml({
+    documentTitle: "Số dư có thể rút - DealHoàn",
+    preheader: `Bạn có ${balanceStr} sẵn sàng rút về ngân hàng trên DealHoàn.`,
+    audience: "user",
+    heroTitle: "Số dư có thể rút",
+    heroAmount: balanceStr,
+    amountTone: "green",
+    heroArt: "hero-coins.png",
+    greetingName: displayName,
+    leadText,
+    rows,
+    ctaLabel: "Rút tiền về ngân hàng",
+    ctaUrl: withdrawUrl,
+    siteUrl,
+  });
 
   return {
     subject,

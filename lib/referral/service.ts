@@ -2,6 +2,10 @@ import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import { parseClientEnvironment } from "@/lib/deals/click-tracking";
 import { logAuditEvent } from "@/lib/audit/logger";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 import { getReferralSettings } from "./config";
 import { buildReferralLink, formatReferralCode } from "./links";
 import {
@@ -308,25 +312,91 @@ export async function claimReferralForUser(params: {
 
 /**
  * Tự động kiểm tra mở khóa & hết hạn thưởng giới thiệu cho 1 user.
+ * Khi có khoản thưởng chuyển từ đang khóa → khả dụng, trả về unlockedEvents (và tự gửi email trừ khi deferNotification=true).
  */
-export async function evaluateReferralUnlocks(userId: string): Promise<{
+export async function evaluateReferralUnlocks(
+  userId: string,
+  options?: { deferNotification?: boolean }
+): Promise<{
   unlocked: number;
   review_pending: number;
   expired: number;
+  unlockedEvents: BalanceAvailableEvent[];
 }> {
-  const empty = { unlocked: 0, review_pending: 0, expired: 0 };
+  const empty = { unlocked: 0, review_pending: 0, expired: 0, unlockedEvents: [] as BalanceAvailableEvent[] };
   const db = getSupabaseServiceClient();
   if (!db || !userId || !FULL_UUID_RE.test(userId)) return empty;
   try {
+    let prevLockedIds: string[] = [];
+    if (typeof db.from === "function") {
+      try {
+        const { data: lockedRows } = await db
+          .from("user_referrals")
+          .select("id")
+          .or(`referee_id.eq.${userId},referrer_id.eq.${userId}`)
+          .eq("status", "locked");
+        if (Array.isArray(lockedRows)) {
+          prevLockedIds = lockedRows.map((r: { id?: unknown }) => String(r?.id || "")).filter(Boolean);
+        }
+      } catch {}
+    }
+
     const { data, error } = await db.rpc("evaluate_referral_unlocks_for_user", {
       p_user_id: userId,
     });
     if (error || !data) return empty;
-    return {
-      unlocked: Number(data.unlocked || 0),
-      review_pending: Number(data.review_pending || 0),
-      expired: Number(data.expired || 0),
-    };
+    const unlocked = Number(data.unlocked || 0);
+    const review_pending = Number(data.review_pending || 0);
+    const expired = Number(data.expired || 0);
+    const unlockedEvents: BalanceAvailableEvent[] = [];
+
+    if (unlocked > 0 && prevLockedIds.length > 0 && typeof db.from === "function") {
+      try {
+        const { data: newlyUnlocked } = await db
+          .from("user_referrals")
+          .select("id, status, referrer_id, referee_id, referrer_reward, referee_reward, unlocked_at")
+          .in("id", prevLockedIds)
+          .eq("status", "unlocked");
+        for (const ref of newlyUnlocked || []) {
+          const refId = String(ref.id || "");
+          const unlockedAt = typeof ref.unlocked_at === "string" ? ref.unlocked_at : new Date().toISOString();
+          const refereeReward = Math.round(Number(ref.referee_reward || 0));
+          const referrerReward = Math.round(Number(ref.referrer_reward || 0));
+          if (refereeReward > 0 && ref.referee_id) {
+            unlockedEvents.push({
+              kind: "bonus_unlocked",
+              userId: String(ref.referee_id),
+              creditedAmount: refereeReward,
+              referralId: refId,
+              bonusRole: "referee",
+              dedupKey: `bonus_unlock:${refId}:referee`,
+              creditedAt: unlockedAt,
+            });
+          }
+          if (referrerReward > 0 && ref.referrer_id) {
+            unlockedEvents.push({
+              kind: "bonus_unlocked",
+              userId: String(ref.referrer_id),
+              creditedAmount: referrerReward,
+              referralId: refId,
+              bonusRole: "referrer",
+              dedupKey: `bonus_unlock:${refId}:referrer`,
+              creditedAt: unlockedAt,
+            });
+          }
+        }
+      } catch {}
+
+      if (!options?.deferNotification && unlockedEvents.length > 0) {
+        void flushBalanceAvailableNotifications(unlockedEvents, {
+          db,
+          actorType: "system",
+          actorId: "evaluateReferralUnlocks",
+        }).catch((err) => console.warn("[referral] Non-blocking unlock email error:", err));
+      }
+    }
+
+    return { unlocked, review_pending, expired, unlockedEvents };
   } catch {
     return empty;
   }

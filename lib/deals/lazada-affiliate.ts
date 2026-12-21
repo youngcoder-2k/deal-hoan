@@ -6,6 +6,10 @@ import {
   isLazadaUrl,
 } from "@/lib/deals/affiliate";
 import { recordCashbackOrder, type RecordCashbackOrderParams } from "@/lib/deals/cashback";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 import { isAdminSettledNote } from "@/lib/deals/shopee-payout";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -781,6 +785,15 @@ export async function syncLazadaOrders(options: {
   const dateEnd = formatVietnamDate(nowMs);
   const dateStart = formatVietnamDate(nowMs - daysBack * 24 * 60 * 60 * 1000);
   const record = options.record ?? recordCashbackOrder;
+  const deferNotifications = !options.record;
+  const collectedBalanceEvents: BalanceAvailableEvent[] = [];
+  const flushEvents = async () => {
+    if (!deferNotifications || collectedBalanceEvents.length === 0) return;
+    await flushBalanceAvailableNotifications(collectedBalanceEvents, {
+      actorType: "cron",
+      actorId: "syncLazadaOrders",
+    }).catch((err) => console.warn("[lazada-sync] Non-blocking balance email error:", err));
+  };
 
   let processed = 0;
   let scanned = 0;
@@ -941,12 +954,16 @@ export async function syncLazadaOrders(options: {
           note: effectiveNote,
           actorType: "cron",
           actorId: "syncLazadaOrders",
+          ...(deferNotifications ? { deferBalanceNotification: true } : {}),
         };
 
         const recRes = await record(params);
         if (recRes.success) {
           syncedOrderIds.add(orderId);
           processed++;
+          if (deferNotifications && recRes.balanceEvents?.length) {
+            collectedBalanceEvents.push(...recRes.balanceEvents);
+          }
         } else {
           failed++;
         }
@@ -959,6 +976,7 @@ export async function syncLazadaOrders(options: {
     }
 
     if (!reachedSliceEnd) {
+      await flushEvents();
       return {
         code: 502,
         body: {
@@ -970,6 +988,7 @@ export async function syncLazadaOrders(options: {
     }
   }
 
+  await flushEvents();
   return {
     code: failed > 0 ? 502 : 200,
     body: {

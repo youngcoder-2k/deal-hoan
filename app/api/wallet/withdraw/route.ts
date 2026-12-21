@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
 import {
-  sendWithdrawalCreatedEmails,
+  sendWithdrawalAlertToAdmins,
   awaitEmailWithinBudget,
 } from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
@@ -374,38 +374,22 @@ export async function POST(request: NextRequest) {
         const userRefCode = String(user.user_metadata?.ref_code || `u_${user.id.slice(0, 8)}`);
         const withdrawalNote = typeof createdReq.note === "string" ? createdReq.note : null;
 
-        // Gửi email thông báo cho Admin (ưu tiên trước) + email biên nhận cho User.
+        // Gửi email thông báo lệnh rút mới cho Admin.
         // Chờ trực tiếp trong ngân sách 8s trước khi trả response để tránh Vercel đóng băng Lambda giữa lúc gửi SMTP,
         // đồng thời vẫn đăng ký after() làm dự phòng nếu SMTP chậm hơn 8s.
-        const emailPromise = sendWithdrawalCreatedEmails(
-          {
-            withdrawalId,
-            userId: user.id,
-            userEmail: user.email || undefined,
-            userName,
-            userRefCode,
-            amount,
-            bankName: bank_name,
-            bankAccountNo: bank_account_no,
-            bankAccountName: bank_account_name,
-            createdAt,
-            note: withdrawalNote,
-          },
-          user.email
-            ? {
-                withdrawalId,
-                userId: user.id,
-                userEmail: user.email,
-                userName,
-                amount,
-                bankName: bank_name,
-                bankAccountNo: bank_account_no,
-                bankAccountName: bank_account_name,
-                createdAt,
-                note: withdrawalNote,
-              }
-            : null
-        ).catch((alertErr) => {
+        const emailPromise = sendWithdrawalAlertToAdmins({
+          withdrawalId,
+          userId: user.id,
+          userEmail: user.email || undefined,
+          userName,
+          userRefCode,
+          amount,
+          bankName: bank_name,
+          bankAccountNo: bank_account_no,
+          bankAccountName: bank_account_name,
+          createdAt,
+          note: withdrawalNote,
+        }).catch((alertErr) => {
           console.error("Non-blocking withdrawal email error:", alertErr);
           return null;
         });
@@ -549,36 +533,20 @@ export async function POST(request: NextRequest) {
     const finalUserRefCode = String(user.user_metadata?.ref_code || `u_${user.id.slice(0, 8)}`);
     const finalNote = finalRecord.note || null;
 
-    // Gửi email thông báo cho Admin (ưu tiên trước) + email biên nhận cho User.
-    const emailPromise = sendWithdrawalCreatedEmails(
-      {
-        withdrawalId: finalWithdrawalId,
-        userId: user.id,
-        userEmail: user.email || undefined,
-        userName: finalUserName,
-        userRefCode: finalUserRefCode,
-        amount,
-        bankName: bank_name,
-        bankAccountNo: bank_account_no,
-        bankAccountName: bank_account_name,
-        createdAt: finalCreatedAt,
-        note: finalNote,
-      },
-      user.email
-        ? {
-            withdrawalId: finalWithdrawalId,
-            userId: user.id,
-            userEmail: user.email,
-            userName: finalUserName,
-            amount,
-            bankName: bank_name,
-            bankAccountNo: bank_account_no,
-            bankAccountName: bank_account_name,
-            createdAt: finalCreatedAt,
-            note: finalNote,
-          }
-        : null
-    ).catch((alertErr) => {
+    // Gửi email thông báo lệnh rút mới cho Admin.
+    const emailPromise = sendWithdrawalAlertToAdmins({
+      withdrawalId: finalWithdrawalId,
+      userId: user.id,
+      userEmail: user.email || undefined,
+      userName: finalUserName,
+      userRefCode: finalUserRefCode,
+      amount,
+      bankName: bank_name,
+      bankAccountNo: bank_account_no,
+      bankAccountName: bank_account_name,
+      createdAt: finalCreatedAt,
+      note: finalNote,
+    }).catch((alertErr) => {
       console.error("Non-blocking withdrawal email error:", alertErr);
       return null;
     });

@@ -2,6 +2,10 @@ import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import * as cashbackBooster from "@/lib/deals/cashback-booster";
 import { logAuditEvent } from "@/lib/audit/logger";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
 export interface CashbackOrderRecord {
   id: string;
@@ -41,6 +45,8 @@ export interface RecordCashbackOrderParams {
   /** Optional audit actor fields for wallet_ledger */
   actorType?: "system" | "user" | "admin" | "cron" | "webhook";
   actorId?: string;
+  /** When true, caller collects returned balanceEvents and flushes them in a single batch */
+  deferBalanceNotification?: boolean;
 }
 
 async function resolveLiveBoosterSettings() {
@@ -143,7 +149,10 @@ export async function resolveUserIdFromSubId(
 
 /** The RPC commits the order and wallet delta together; retrying never credits twice. */
 export async function recordCashbackOrder(params: RecordCashbackOrderParams): Promise<{
-  success: boolean; order?: CashbackOrderRecord; error?: string;
+  success: boolean;
+  order?: CashbackOrderRecord;
+  error?: string;
+  balanceEvents?: BalanceAvailableEvent[];
 }> {
   const orderId = params.orderId?.trim();
   if (!orderId || orderId.length > 128) return { success: false, error: "Mã đơn hàng không hợp lệ." };
@@ -174,6 +183,45 @@ export async function recordCashbackOrder(params: RecordCashbackOrderParams): Pr
       : limit === undefined
         ? undefined
         : Math.min(params.cashbackAmount ?? limit, limit);
+
+  // Snapshot trạng thái trước khi cập nhật để phát hiện chính xác chuyển đổi sang số dư khả dụng
+  let prevOrderStatus: string | null = null;
+  let prevRefCommStatus: string | null = null;
+  let prevLockedReferralIds: string[] = [];
+  const canInspectTransitions = status === "completed" && typeof db.from === "function";
+  if (canInspectTransitions) {
+    try {
+      const [prevOrderRes, prevRefCommRes, prevLockedRes] = await Promise.all([
+        db
+          .from("cashback_orders")
+          .select("status")
+          .eq("order_id", orderId)
+          .eq("platform", platform)
+          .maybeSingle(),
+        db
+          .from("referral_order_commissions")
+          .select("status")
+          .eq("order_id", orderId)
+          .eq("platform", platform)
+          .maybeSingle(),
+        db
+          .from("user_referrals")
+          .select("id")
+          .eq("referee_id", userId)
+          .in("status", ["locked", "review_pending"]),
+      ]);
+      prevOrderStatus = typeof prevOrderRes?.data?.status === "string" ? prevOrderRes.data.status : null;
+      prevRefCommStatus = typeof prevRefCommRes?.data?.status === "string" ? prevRefCommRes.data.status : null;
+      if (Array.isArray(prevLockedRes?.data)) {
+        prevLockedReferralIds = prevLockedRes.data
+          .map((r: { id?: unknown }) => String(r?.id || ""))
+          .filter(Boolean);
+      }
+    } catch {
+      // Non-fatal: mock DBs or missing optional tables must never block order recording
+    }
+  }
+
   const { data, error } = await db.rpc("record_cashback_order", { p_order: {
     user_id: userId, order_id: orderId, platform, status,
     product_name: params.productName, product_image: params.productImage,
@@ -220,7 +268,115 @@ export async function recordCashbackOrder(params: RecordCashbackOrderParams): Pr
         : "Chưa lưu được đơn và tiền hoàn. Hệ thống cần đồng bộ lại; không ghi nhận thành công khi ví lỗi.",
     };
   }
-  return { success: true, order: data as CashbackOrderRecord };
+
+  const savedOrder = data as CashbackOrderRecord;
+  const balanceEvents: BalanceAvailableEvent[] = [];
+
+  if (canInspectTransitions && savedOrder.status === "completed") {
+    const creditedAt = savedOrder.confirmed_at || new Date().toISOString();
+    const savedCashback = Math.round(Number(savedOrder.cashback_amount || 0));
+
+    // 1. Tiền hoàn đơn hàng chuyển từ chờ duyệt (hoặc mới duyệt thẳng) vào khả dụng
+    if (savedCashback > 0 && prevOrderStatus !== "completed") {
+      balanceEvents.push({
+        kind: "cashback_approved",
+        userId,
+        creditedAmount: savedCashback,
+        platform,
+        orderId,
+        dedupKey: `cashback:${platform}:${orderId}`,
+        creditedAt,
+      });
+    }
+
+    // 2. Hoa hồng giới thiệu 5% của người mời A vừa chuyển từ chờ duyệt vào khả dụng
+    if (prevRefCommStatus !== "completed") {
+      try {
+        const { data: afterRefComm } = await db
+          .from("referral_order_commissions")
+          .select("referrer_id, status, commission_amount")
+          .eq("order_id", orderId)
+          .eq("platform", platform)
+          .maybeSingle();
+        const refCommAmount = Math.round(Number(afterRefComm?.commission_amount || 0));
+        if (
+          afterRefComm &&
+          afterRefComm.status === "completed" &&
+          refCommAmount > 0 &&
+          typeof afterRefComm.referrer_id === "string" &&
+          afterRefComm.referrer_id
+        ) {
+          balanceEvents.push({
+            kind: "cashback_approved",
+            userId: afterRefComm.referrer_id,
+            creditedAmount: refCommAmount,
+            platform,
+            orderId,
+            isReferralCommission: true,
+            dedupKey: `ref_comm:${platform}:${orderId}`,
+            creditedAt,
+          });
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    // 3. Thưởng giới thiệu đang khóa vừa được SQL tự động mở khóa sang khả dụng bên trong record_cashback_order
+    if (prevLockedReferralIds.length > 0) {
+      try {
+        const { data: unlockedRefs } = await db
+          .from("user_referrals")
+          .select("id, status, referrer_id, referee_id, referrer_reward, referee_reward, unlocked_at")
+          .in("id", prevLockedReferralIds)
+          .eq("status", "unlocked");
+        for (const ref of unlockedRefs || []) {
+          const refId = String(ref.id || "");
+          const unlockedAt = typeof ref.unlocked_at === "string" ? ref.unlocked_at : creditedAt;
+          const refereeReward = Math.round(Number(ref.referee_reward || 0));
+          const referrerReward = Math.round(Number(ref.referrer_reward || 0));
+          if (refereeReward > 0 && ref.referee_id) {
+            balanceEvents.push({
+              kind: "bonus_unlocked",
+              userId: String(ref.referee_id),
+              creditedAmount: refereeReward,
+              referralId: refId,
+              bonusRole: "referee",
+              dedupKey: `bonus_unlock:${refId}:referee`,
+              creditedAt: unlockedAt,
+            });
+          }
+          if (referrerReward > 0 && ref.referrer_id) {
+            balanceEvents.push({
+              kind: "bonus_unlocked",
+              userId: String(ref.referrer_id),
+              creditedAmount: referrerReward,
+              referralId: refId,
+              bonusRole: "referrer",
+              dedupKey: `bonus_unlock:${refId}:referrer`,
+              creditedAt: unlockedAt,
+            });
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+
+    if (!params.deferBalanceNotification && balanceEvents.length > 0) {
+      try {
+        await flushBalanceAvailableNotifications(balanceEvents, {
+          db,
+          actorType: params.actorType || "system",
+          actorId: params.actorId || "recordCashbackOrder",
+        });
+      } catch (notifyErr) {
+        console.warn("[cashback] Non-blocking balance notification error:", notifyErr);
+      }
+    }
+  }
+
+  return { success: true, order: savedOrder, balanceEvents };
 }
 
 export async function getUserCashbackOrders(userId: string): Promise<CashbackOrderRecord[]> {

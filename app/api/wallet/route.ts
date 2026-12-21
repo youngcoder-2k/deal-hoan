@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseJsonBody, handleApiError } from "@/lib/api/response";
 import {
@@ -12,7 +12,9 @@ import {
   getUserReferralSummary,
   reconcileWalletPendingBalance,
 } from "@/lib/referral/service";
+import { flushBalanceAvailableNotifications } from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const WALLET_COLUMNS =
@@ -163,11 +165,29 @@ export async function GET(request: NextRequest) {
       // Chỉ gọi evaluateReferralUnlocks khi user thực sự có số dư đang khóa hoặc referral đang khóa
       if (Number(wallet?.locked_balance ?? 0) > 0 || hasLockedRef) {
         evaluatedUnlocks = true;
-        const evalRes = await evaluateReferralUnlocks(user.id).catch(() => ({
+        const evalRes = await evaluateReferralUnlocks(user.id, { deferNotification: true }).catch(() => ({
           unlocked: 0,
           review_pending: 0,
           expired: 0,
+          unlockedEvents: [],
         }));
+        if (evalRes.unlockedEvents && evalRes.unlockedEvents.length > 0) {
+          const notifyPromise = flushBalanceAvailableNotifications(evalRes.unlockedEvents, {
+            db: adminClient || undefined,
+            actorType: "system",
+            actorId: "wallet_auto_unlock",
+          }).catch((err) => {
+            console.warn("[api/wallet] Non-blocking bonus unlock email error:", err);
+            return null;
+          });
+          try {
+            after(async () => {
+              await notifyPromise;
+            });
+          } catch {
+            void notifyPromise;
+          }
+        }
         if (evalRes.unlocked > 0 || evalRes.expired > 0 || evalRes.review_pending > 0) {
           const [freshWalletRes, freshRefsRes] = await Promise.all([
             readClient.from("user_wallets").select(WALLET_COLUMNS).eq("user_id", user.id).maybeSingle(),

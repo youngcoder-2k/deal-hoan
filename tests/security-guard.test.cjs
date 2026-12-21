@@ -361,7 +361,7 @@ test("POST /api/wallet/withdraw enforces bank destination lock, rapid duplicate 
         },
       },
       "@/lib/email/withdrawal-notification": {
-        sendWithdrawalCreatedEmails: async () => null,
+        sendWithdrawalAlertToAdmins: async () => null,
         awaitEmailWithinBudget: async () => null,
       },
       "@/lib/referral/service": {

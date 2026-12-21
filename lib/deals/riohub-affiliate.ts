@@ -7,6 +7,10 @@ import {
 } from "@/lib/deals/affiliate";
 import { recordCashbackOrder, type RecordCashbackOrderParams } from "@/lib/deals/cashback";
 import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
+import {
   isAddLiveTagConfigured,
   lookupAddLiveTagTikTokProduct,
 } from "@/lib/deals/providers/addlivetag";
@@ -715,6 +719,15 @@ export async function syncRioHubOrders(options: {
   }
 
   const record = options.record ?? recordCashbackOrder;
+  const deferNotifications = !options.record;
+  const collectedBalanceEvents: BalanceAvailableEvent[] = [];
+  const flushEvents = async () => {
+    if (!deferNotifications || collectedBalanceEvents.length === 0) return;
+    await flushBalanceAvailableNotifications(collectedBalanceEvents, {
+      actorType: "cron",
+      actorId: "syncRioHubOrders",
+    }).catch((err) => console.warn("[riohub-sync] Non-blocking balance email error:", err));
+  };
   let processed = 0;
   let scanned = 0;
   let unmatched = 0;
@@ -836,16 +849,22 @@ export async function syncRioHubOrders(options: {
         orderedAt,
         actorType: "cron",
         actorId: "syncRioHubOrders",
+        ...(deferNotifications ? { deferBalanceNotification: true } : {}),
       };
 
       const recRes = await record(params);
-      if (recRes.success) processed++;
-      else failed++;
+      if (recRes.success) {
+        processed++;
+        if (deferNotifications && recRes.balanceEvents?.length) {
+          collectedBalanceEvents.push(...recRes.balanceEvents);
+        }
+      } else failed++;
     }
 
     const pageSize = Number(res.data?.page_size) || 50;
     const total = Number(res.data?.total);
     if (list.length < pageSize || (Number.isFinite(total) && page * pageSize >= total)) {
+      await flushEvents();
       return {
         code: failed > 0 ? 502 : 200,
         body: {
@@ -857,6 +876,7 @@ export async function syncRioHubOrders(options: {
     }
   }
 
+  await flushEvents();
   return {
     code: 502,
     body: {

@@ -1,6 +1,10 @@
 import { recordCashbackOrder, type RecordCashbackOrderParams } from "./cashback";
 import { parseShopeeApiReport, parseShopeeMoney } from "./shopee-import";
 import { loadOrderSyncConfig } from "./order-sync-config";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
 /** Reuse only the Shopee Affiliate cookies from the server's existing Shopee session. */
 export function getOrderSyncCookie(configCookie = "", env = process.env, now = Date.now()): string {
@@ -43,6 +47,15 @@ export async function syncShopeeOrders(options: {
   if (!cookie) return { code: 503, body: { success: false, status: "shopee_session_missing", message: "Chưa có phiên Shopee Affiliate để lấy đơn. Cần cấu hình SHOPEE_AFFILIATE_COOKIE hoặc SHOPEE_STORAGE_STATE trên máy chủ." } };
   const fetcher = options.fetcher || fetch;
   const record = options.record || recordCashbackOrder;
+  const deferNotifications = !options.record;
+  const collectedBalanceEvents: BalanceAvailableEvent[] = [];
+  const flushEvents = async () => {
+    if (!deferNotifications || collectedBalanceEvents.length === 0) return;
+    await flushBalanceAvailableNotifications(collectedBalanceEvents, {
+      actorType: "cron",
+      actorId: options.tenant === 2 ? "syncShopeeFoodOrders" : "syncShopeeOrders",
+    }).catch((err) => console.warn("[shopee-sync] Non-blocking balance email error:", err));
+  };
   const now = Math.floor((options.now ?? Date.now()) / 1000);
   const daysBack = Math.max(1, Math.min(90, Number(options.daysBack) || (options.tenant === 2 ? 60 : 30)));
   const startSec = now - daysBack * 86400;
@@ -108,9 +121,14 @@ export async function syncShopeeOrders(options: {
           note: ord.note || "Đồng bộ từ báo cáo chuyển đổi Shopee Affiliate",
           actorType: "cron",
           actorId: options.tenant === 2 ? "syncShopeeFoodOrders" : "syncShopeeOrders",
+          ...(deferNotifications ? { deferBalanceNotification: true } : {}),
         });
-        if (result.success) processed++;
-        else failed++;
+        if (result.success) {
+          processed++;
+          if (deferNotifications && result.balanceEvents?.length) {
+            collectedBalanceEvents.push(...result.balanceEvents);
+          }
+        } else failed++;
       }
     } else {
       for (const item of list) {
@@ -139,18 +157,26 @@ export async function syncShopeeOrders(options: {
           note: "Đồng bộ từ báo cáo chuyển đổi Shopee Affiliate",
           actorType: "cron",
           actorId: "syncShopeeOrders",
+          ...(deferNotifications ? { deferBalanceNotification: true } : {}),
         };
         const result = await record(params);
-        if (result.success) processed++; else failed++;
+        if (result.success) {
+          processed++;
+          if (deferNotifications && result.balanceEvents?.length) {
+            collectedBalanceEvents.push(...result.balanceEvents);
+          }
+        } else failed++;
       }
     }
     const totalValue = report.data.total ?? report.data.total_count;
     const total = totalValue === undefined || totalValue === null ? NaN : Number(totalValue);
     const more = report.data.has_more;
     if (more === false || (Number.isFinite(total) && total >= 0 && page * pageSize >= total) || (more !== true && list.length < pageSize)) {
+      await flushEvents();
       return { code: failed ? 502 : 200, body: { success: failed === 0, status: failed ? "partial_failure" : "synced", ...counts() } };
     }
   }
+  await flushEvents();
   return { code: 502, body: { success: false, status: "pagination_limit", ...counts() } };
 }
 

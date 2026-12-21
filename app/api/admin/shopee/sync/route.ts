@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import { isAuthorizedBearerCron } from "@/lib/cron/auth";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
@@ -6,7 +6,13 @@ import type { ShopeeSyncConfig } from "@/lib/deals/shopee-sync-config";
 import { loadOrderSyncConfig, saveOrderSyncConfig, publicOrderSyncConfig } from "@/lib/deals/order-sync-config";
 import { syncShopeeOrders, syncShopeeFoodOrders } from "@/lib/deals/order-sync";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { awaitEmailWithinBudget } from "@/lib/email/email-layout";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 
@@ -306,6 +312,7 @@ export async function POST(request: NextRequest) {
       let importedCount = 0;
       const syncedOrders: Array<Record<string, unknown>> = [];
       const failedOrders: Array<{ orderId: string; subId: string; productName: string; commissionAmount: number; error: string }> = [];
+      const collectedBalanceEvents: BalanceAvailableEvent[] = [];
 
       const recordSingleOrder = async (ord: NormalizedImportOrder) => {
         if (!ord.orderId || !ord.subId) return;
@@ -342,9 +349,13 @@ export async function POST(request: NextRequest) {
           preloadedUserIds,
           actorType: isCronIngestion ? "cron" : "admin",
           actorId: isCronIngestion ? cronActorId : (auth.user?.email || "admin_csv_import"),
+          deferBalanceNotification: true,
         });
         if (rec.success) {
           importedCount++;
+          if (rec.balanceEvents && rec.balanceEvents.length > 0) {
+            collectedBalanceEvents.push(...rec.balanceEvents);
+          }
           syncedOrders.push({
             orderId: ord.orderId,
             platform: effectivePlatform,
@@ -380,6 +391,23 @@ export async function POST(request: NextRequest) {
         }
       });
       await Promise.all(workers);
+
+      if (collectedBalanceEvents.length > 0) {
+        const notifyPromise = flushBalanceAvailableNotifications(collectedBalanceEvents, {
+          db: supabaseAdmin,
+          actorType: isCronIngestion ? "cron" : "admin",
+          actorId: isCronIngestion ? cronActorId : (auth.user?.email || "admin_csv_import"),
+        }).catch((err) => {
+          console.warn("[admin/shopee/sync] Non-blocking balance email error:", err);
+          return null;
+        });
+        try {
+          after(async () => {
+            await notifyPromise;
+          });
+        } catch {}
+        await awaitEmailWithinBudget(notifyPromise, 10000);
+      }
 
       const extraNotices: string[] = [];
       if (unmatchedOrders.length > 0) extraNotices.push(`${unmatchedOrders.length} đơn chưa khớp Sub_ID`);

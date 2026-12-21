@@ -7,6 +7,7 @@ import { expireOverdueReferrals } from "@/lib/referral/service";
 import { logAuditEvent } from "@/lib/audit/logger";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 export async function GET(request: NextRequest) { return handleSync(request); }

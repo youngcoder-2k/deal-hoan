@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import {
   AdminUserItem,
   DEMO_ADMIN_USERS,
@@ -12,7 +12,13 @@ import {
 import { updateSharedWallet } from "@/lib/deals/user-wallet-store";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { awaitEmailWithinBudget } from "@/lib/email/email-layout";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // Bộ nhớ tạm in-memory cho môi trường dev/demo
@@ -173,10 +179,43 @@ export async function PATCH(request: NextRequest) {
     let metaSaved = false;
     let walletErrorMsg = "";
     let rpcWallet: Record<string, unknown> | null = null;
+    const balanceEvents: BalanceAvailableEvent[] = [];
 
     if (supabaseAdmin) {
       const hasBalanceChange =
         typeof balance === "number" || typeof pendingBalance === "number" || typeof lockedBalance === "number";
+
+      // Snapshot ví & thưởng đang khóa trước khi cập nhật để phát hiện chuyển tiền từ chờ duyệt/đang khóa → khả dụng
+      let prevWalletSnapshot: { balance: number; pending_balance: number; locked_balance: number } | null = null;
+      let prevLockedReferralIds: string[] = [];
+      if (hasBalanceChange) {
+        try {
+          const [pwRes, lockedRefRes] = await Promise.all([
+            supabaseAdmin
+              .from("user_wallets")
+              .select("balance, pending_balance, locked_balance")
+              .eq("user_id", userId)
+              .maybeSingle(),
+            supabaseAdmin
+              .from("user_referrals")
+              .select("id")
+              .or(`referee_id.eq.${userId},referrer_id.eq.${userId}`)
+              .eq("status", "locked"),
+          ]);
+          if (pwRes?.data) {
+            prevWalletSnapshot = {
+              balance: Math.round(Number(pwRes.data.balance || 0)),
+              pending_balance: Math.round(Number(pwRes.data.pending_balance || 0)),
+              locked_balance: Math.round(Number(pwRes.data.locked_balance || 0)),
+            };
+          }
+          if (Array.isArray(lockedRefRes?.data)) {
+            prevLockedReferralIds = lockedRefRes.data
+              .map((r: { id?: unknown }) => String(r?.id || ""))
+              .filter(Boolean);
+          }
+        } catch {}
+      }
 
       // 1A. Nếu có chỉnh số dư -> ưu tiên gọi RPC admin_adjust_wallet để ghi Sổ cái nguyên tử & kiểm tra mở khóa referral
       let adjustedViaRpc = false;
@@ -281,6 +320,98 @@ export async function PATCH(request: NextRequest) {
         }
       }
 
+      // 1C. Kiểm tra nếu tiền được duyệt từ chờ duyệt hoặc mở khóa từ đang khóa → khả dụng để gửi email thông báo
+      if (hasBalanceChange && walletSaved && prevWalletSnapshot) {
+        try {
+          let autoUnlockedForThisUser = 0;
+          if (prevLockedReferralIds.length > 0) {
+            const { data: unlockedRefs } = await supabaseAdmin
+              .from("user_referrals")
+              .select("id, status, referrer_id, referee_id, referrer_reward, referee_reward, unlocked_at")
+              .in("id", prevLockedReferralIds)
+              .eq("status", "unlocked");
+            for (const ref of unlockedRefs || []) {
+              const refId = String(ref.id || "");
+              const unlockedAt = typeof ref.unlocked_at === "string" ? ref.unlocked_at : new Date().toISOString();
+              const refereeReward = Math.round(Number(ref.referee_reward || 0));
+              const referrerReward = Math.round(Number(ref.referrer_reward || 0));
+              if (refereeReward > 0 && ref.referee_id) {
+                if (String(ref.referee_id) === String(userId)) autoUnlockedForThisUser += refereeReward;
+                balanceEvents.push({
+                  kind: "bonus_unlocked",
+                  userId: String(ref.referee_id),
+                  creditedAmount: refereeReward,
+                  referralId: refId,
+                  bonusRole: "referee",
+                  dedupKey: `bonus_unlock:${refId}:referee`,
+                  creditedAt: unlockedAt,
+                });
+              }
+              if (referrerReward > 0 && ref.referrer_id) {
+                if (String(ref.referrer_id) === String(userId)) autoUnlockedForThisUser += referrerReward;
+                balanceEvents.push({
+                  kind: "bonus_unlocked",
+                  userId: String(ref.referrer_id),
+                  creditedAmount: referrerReward,
+                  referralId: refId,
+                  bonusRole: "referrer",
+                  dedupKey: `bonus_unlock:${refId}:referrer`,
+                  creditedAt: unlockedAt,
+                });
+              }
+            }
+          }
+
+          const afterBal = rpcWallet
+            ? Math.round(Number(rpcWallet.balance ?? prevWalletSnapshot.balance))
+            : typeof balance === "number"
+              ? Math.round(balance)
+              : prevWalletSnapshot.balance;
+          const afterPen = rpcWallet
+            ? Math.round(Number(rpcWallet.pending_balance ?? prevWalletSnapshot.pending_balance))
+            : typeof pendingBalance === "number"
+              ? Math.round(pendingBalance)
+              : prevWalletSnapshot.pending_balance;
+          const afterLoc = rpcWallet
+            ? Math.round(Number(rpcWallet.locked_balance ?? prevWalletSnapshot.locked_balance))
+            : typeof lockedBalance === "number"
+              ? Math.round(lockedBalance)
+              : prevWalletSnapshot.locked_balance;
+
+          const manualBalIncrease = afterBal - prevWalletSnapshot.balance - autoUnlockedForThisUser;
+          const manualLockedDecrease = Math.max(
+            0,
+            prevWalletSnapshot.locked_balance - afterLoc - autoUnlockedForThisUser
+          );
+          const manualPendingDecrease = Math.max(0, prevWalletSnapshot.pending_balance - afterPen);
+
+          if (manualBalIncrease > 0) {
+            const fromLocked = Math.min(manualBalIncrease, manualLockedDecrease);
+            if (fromLocked > 0) {
+              balanceEvents.push({
+                kind: "bonus_unlocked",
+                userId: String(userId),
+                creditedAmount: fromLocked,
+                bonusRole: "manual",
+                newAvailableBalance: afterBal,
+              });
+            }
+            const remainingIncrease = manualBalIncrease - fromLocked;
+            const fromPending = Math.min(remainingIncrease, manualPendingDecrease);
+            if (fromPending > 0) {
+              balanceEvents.push({
+                kind: "cashback_approved",
+                userId: String(userId),
+                creditedAmount: fromPending,
+                newAvailableBalance: afterBal,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("[admin/users PATCH] balance transition inspect warning:", err);
+        }
+      }
+
       // 2. Đồng thời lưu trực tiếp vào user_metadata của auth.users qua Admin API
       // Đảm bảo số dư LUÔN ĐƯỢC LƯU VĨNH VIỄN trên Supabase dù bảng user_wallets chưa tạo
       try {
@@ -361,6 +492,23 @@ export async function PATCH(request: NextRequest) {
         metaSaved,
       },
     });
+
+    if (balanceEvents.length > 0 && supabaseAdmin) {
+      const notifyPromise = flushBalanceAvailableNotifications(balanceEvents, {
+        db: supabaseAdmin,
+        actorType: "admin",
+        actorId: adminEmail,
+      }).catch((err) => {
+        console.warn("[admin/users PATCH] Non-blocking balance email error:", err);
+        return null;
+      });
+      try {
+        after(async () => {
+          await notifyPromise;
+        });
+      } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
+    }
 
     return NextResponse.json({
       success: true,

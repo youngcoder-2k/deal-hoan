@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { isRioHubConfigured, syncRioHubOrders } from "@/lib/deals/riohub-affiliate";
 import { logAuditEvent } from "@/lib/audit/logger";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 

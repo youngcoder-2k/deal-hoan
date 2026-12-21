@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { checkAdminApiAuth, fetchRealAdminUsers } from "@/lib/auth/admin-server";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import {
@@ -9,7 +9,13 @@ import {
 import { getReferralSettings } from "@/lib/referral/config";
 import type { UserReferralRecord } from "@/lib/referral/types";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { awaitEmailWithinBudget } from "@/lib/email/email-layout";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
@@ -261,6 +267,55 @@ export async function PATCH(request: NextRequest) {
       metadata: { referralId, action, note },
     });
 
+    if (action === "approve" && data?.referral) {
+      const ref = data.referral as Partial<UserReferralRecord>;
+      const refId = String(ref.id || referralId);
+      const unlockedAt = typeof ref.unlocked_at === "string" ? ref.unlocked_at : new Date().toISOString();
+      const events: BalanceAvailableEvent[] = [];
+      const refereeReward = Math.round(Number(ref.referee_reward || 0));
+      const referrerReward = Math.round(Number(ref.referrer_reward || 0));
+
+      if (refereeReward > 0 && ref.referee_id) {
+        events.push({
+          kind: "bonus_unlocked",
+          userId: String(ref.referee_id),
+          creditedAmount: refereeReward,
+          referralId: refId,
+          bonusRole: "referee",
+          dedupKey: `bonus_unlock:${refId}:referee`,
+          creditedAt: unlockedAt,
+        });
+      }
+      if (referrerReward > 0 && ref.referrer_id) {
+        events.push({
+          kind: "bonus_unlocked",
+          userId: String(ref.referrer_id),
+          creditedAmount: referrerReward,
+          referralId: refId,
+          bonusRole: "referrer",
+          dedupKey: `bonus_unlock:${refId}:referrer`,
+          creditedAt: unlockedAt,
+        });
+      }
+
+      if (events.length > 0) {
+        const notifyPromise = flushBalanceAvailableNotifications(events, {
+          db,
+          actorType: "admin",
+          actorId: adminEmail,
+        }).catch((err) => {
+          console.warn("[admin/referrals PATCH] Non-blocking bonus unlock email error:", err);
+          return null;
+        });
+        try {
+          after(async () => {
+            await notifyPromise;
+          });
+        } catch {}
+        await awaitEmailWithinBudget(notifyPromise, 8000);
+      }
+    }
+
     return NextResponse.json({
       success: true,
       message:
@@ -297,10 +352,33 @@ export async function POST(request: NextRequest) {
 
     let unlockedCount = 0;
     let reviewCount = 0;
+    const collectedUnlockEvents: BalanceAvailableEvent[] = [];
     for (const row of activeRows || []) {
-      const res = await evaluateReferralUnlocks(String(row.referee_id));
+      const res = await evaluateReferralUnlocks(String(row.referee_id), {
+        deferNotification: true,
+      });
       unlockedCount += res.unlocked;
       reviewCount += res.review_pending;
+      if (res.unlockedEvents && res.unlockedEvents.length > 0) {
+        collectedUnlockEvents.push(...res.unlockedEvents);
+      }
+    }
+
+    if (collectedUnlockEvents.length > 0) {
+      const notifyPromise = flushBalanceAvailableNotifications(collectedUnlockEvents, {
+        db,
+        actorType: "admin",
+        actorId: auth.user?.email || "admin",
+      }).catch((err) => {
+        console.warn("[admin/referrals POST] Non-blocking bonus unlock email error:", err);
+        return null;
+      });
+      try {
+        after(async () => {
+          await notifyPromise;
+        });
+      } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 10000);
     }
 
     void logAuditEvent({

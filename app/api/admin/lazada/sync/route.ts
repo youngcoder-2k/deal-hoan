@@ -7,6 +7,7 @@ import {
 } from "@/lib/deals/lazada-affiliate";
 import { logAuditEvent } from "@/lib/audit/logger";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
 

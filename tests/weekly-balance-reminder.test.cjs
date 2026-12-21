@@ -53,8 +53,11 @@ test("buildWeeklyBalanceReminderEmail escapes HTML, masks bank account, and link
   );
 
   assert.match(mail.subject, /45\.000đ/);
+  assert.match(mail.html, /Số dư có thể rút/);
   assert.match(mail.html, /Huy &lt;Admin&gt;/, "Must escape HTML in user name");
-  assert.match(mail.html, /MB Bank · \*\*\*\*\*\*6789/, "Must mask bank account number");
+  assert.match(mail.html, /Ngân hàng nhận[\s\S]*MB Bank/, "Must render bank name row");
+  assert.match(mail.html, /Số tài khoản[\s\S]*•••• 6789/, "Must render masked bank account row");
+  assert.match(mail.html, /Rút tiền về ngân hàng/);
   assert.match(mail.html, /https:\/\/www\.dealhoan\.com\/\?open=withdraw/);
   assert.ok(!mail.html.includes("chờ duyệt"), "Must NOT display pending balance in HTML");
   assert.ok(!mail.text.includes("chờ duyệt"), "Must NOT display pending balance in plain text");

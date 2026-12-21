@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { recordCashbackOrder } from "@/lib/deals/cashback";
 import {
   buildLazadaOrderId,
@@ -12,7 +12,10 @@ import {
   verifyRioHubWebhookSignature,
 } from "@/lib/deals/riohub-affiliate";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { awaitEmailWithinBudget } from "@/lib/email/email-layout";
+import { flushBalanceAvailableNotifications } from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function validSecret(provided: string | null, expected: string) {
   const a = Buffer.from(provided || ""), b = Buffer.from(expected);
@@ -137,10 +140,27 @@ export async function GET(request: NextRequest) {
     note: `Ghi nhận tự động từ Postback ${platform}`,
     actorType: "webhook",
     actorId: platform,
+    deferBalanceNotification: true,
   });
 
   if (!result.success) {
     return NextResponse.json({ error: result.error }, { status: 400 });
+  }
+
+  if (result.balanceEvents && result.balanceEvents.length > 0) {
+    const notifyPromise = flushBalanceAvailableNotifications(result.balanceEvents, {
+      actorType: "webhook",
+      actorId: platform,
+    }).catch((err) => {
+      console.warn("[affiliate/webhook GET] Non-blocking balance email error:", err);
+      return null;
+    });
+    try {
+      after(async () => {
+        await notifyPromise;
+      });
+    } catch {}
+    await awaitEmailWithinBudget(notifyPromise, 8000);
   }
 
   return NextResponse.json({
@@ -304,6 +324,7 @@ export async function POST(request: NextRequest) {
           : `Ghi nhận qua Webhook ${platform}`,
       actorType: "webhook",
       actorId: platform,
+      deferBalanceNotification: true,
     });
 
     if (!result.success) {
@@ -340,6 +361,22 @@ export async function POST(request: NextRequest) {
         cashbackAmount: result.order?.cashback_amount,
       },
     });
+
+    if (result.balanceEvents && result.balanceEvents.length > 0) {
+      const notifyPromise = flushBalanceAvailableNotifications(result.balanceEvents, {
+        actorType: "webhook",
+        actorId: platform,
+      }).catch((err) => {
+        console.warn("[affiliate/webhook POST] Non-blocking balance email error:", err);
+        return null;
+      });
+      try {
+        after(async () => {
+          await notifyPromise;
+        });
+      } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
+    }
 
     return NextResponse.json({
       success: true,

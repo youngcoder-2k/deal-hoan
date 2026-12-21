@@ -192,8 +192,10 @@ test("notifyUserWithdrawalApproved resolves user email and sends approval email"
     assert.equal(sentMails.length, 1);
     assert.equal(sentMails[0].to, "tranvanb@gmail.com");
     assert.match(sentMails[0].subject, /thành công/i);
-    assert.match(sentMails[0].html, /Vietcombank/);
-    assert.match(sentMails[0].html, /0011223344/);
+    assert.match(sentMails[0].html, /Chuyển tiền thành công/);
+    assert.match(sentMails[0].html, /Vietcombank · •••• 3344/);
+    assert.match(sentMails[0].html, /TRAN VAN B/);
+    assert.ok(!sentMails[0].html.includes("0011223344"), "Raw bank account number must be masked in email HTML");
   } finally {
     if (prevPass === undefined) delete process.env.SMTP_PASS;
     else process.env.SMTP_PASS = prevPass;
@@ -202,7 +204,7 @@ test("notifyUserWithdrawalApproved resolves user email and sends approval email"
   }
 });
 
-test("sendWithdrawalCreatedEmails retries via port 587 STARTTLS on port 465 timeout and sends admin email first", async () => {
+test("sendWithdrawalAlertToAdmins retries via port 587 STARTTLS on port 465 timeout", async () => {
   const attempts = [];
   const closedPorts = [];
   const prevPass = process.env.SMTP_PASS;
@@ -234,39 +236,24 @@ test("sendWithdrawalCreatedEmails retries via port 587 STARTTLS on port 465 time
       },
     });
 
-    const { sendWithdrawalCreatedEmails } = load("lib/email/withdrawal-notification.ts");
-    const res = await sendWithdrawalCreatedEmails(
-      {
-        withdrawalId: "w-retry-1",
-        userId: "user-12345678",
-        userEmail: "buyer@example.com",
-        userName: "Buyer Test",
-        amount: 50000,
-        bankName: "MB Bank",
-        bankAccountNo: "0123456789",
-        bankAccountName: "BUYER TEST",
-      },
-      {
-        withdrawalId: "w-retry-1",
-        userId: "user-12345678",
-        userEmail: "buyer@example.com",
-        userName: "Buyer Test",
-        amount: 50000,
-        bankName: "MB Bank",
-        bankAccountNo: "0123456789",
-        bankAccountName: "BUYER TEST",
-      }
-    );
+    const { sendWithdrawalAlertToAdmins } = load("lib/email/withdrawal-notification.ts");
+    const res = await sendWithdrawalAlertToAdmins({
+      withdrawalId: "w-retry-1",
+      userId: "user-12345678",
+      userEmail: "buyer@example.com",
+      userName: "Buyer Test",
+      amount: 50000,
+      bankName: "MB Bank",
+      bankAccountNo: "0123456789",
+      bankAccountName: "BUYER TEST",
+    });
 
-    assert.equal(res.admin.success, true);
-    assert.equal(res.user.success, true);
-    assert.equal(attempts.length, 4, "Should try 465 then fallback to 587 for each email");
-    assert.match(attempts[0].to, /quangvh\.technical@gmail\.com/, "Admin email must be sent first");
+    assert.equal(res.success, true);
+    assert.equal(attempts.length, 2, "Should try 465 then fallback to 587");
+    assert.match(attempts[0].to, /quangvh\.technical@gmail\.com/, "Admin email must be sent");
     assert.equal(attempts[1].port, 587);
     assert.equal(attempts[1].secure, false);
-    assert.equal(attempts[2].to, "buyer@example.com");
-    assert.equal(attempts[3].port, 587);
-    assert.equal(closedPorts.length, 4, "All SMTP transporters must be closed cleanly");
+    assert.equal(closedPorts.length, 2, "All SMTP transporters must be closed cleanly");
   } finally {
     if (prevPass === undefined) delete process.env.SMTP_PASS;
     else process.env.SMTP_PASS = prevPass;
@@ -277,7 +264,7 @@ test("sendWithdrawalCreatedEmails retries via port 587 STARTTLS on port 465 time
   }
 });
 
-test("Wallet withdrawal route awaits admin alert + user receipt within budget and configures Node runtime", async () => {
+test("Wallet withdrawal route awaits admin alert only (no user receipt email) within budget and configures Node runtime", async () => {
   const routePath = path.join(process.cwd(), "app", "api", "wallet", "withdraw", "route.ts");
   const routeContent = fs.readFileSync(routePath, "utf-8");
 
@@ -288,8 +275,13 @@ test("Wallet withdrawal route awaits admin alert + user receipt within budget an
   );
   assert.match(
     routeContent,
-    /sendWithdrawalCreatedEmails/,
-    "Withdrawal route must call sendWithdrawalCreatedEmails"
+    /sendWithdrawalAlertToAdmins/,
+    "Withdrawal route must call sendWithdrawalAlertToAdmins"
+  );
+  assert.doesNotMatch(
+    routeContent,
+    /sendWithdrawalReceiptToUser|sendWithdrawalCreatedEmails/,
+    "Withdrawal route must not send user receipt email on withdrawal creation"
   );
   assert.match(
     routeContent,

@@ -1,11 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { recordCashbackOrder } from "@/lib/deals/cashback";
 import { isSyntheticTestOrder } from "@/lib/deals/shopee-import";
 import { buildAdminSettlementNote } from "@/lib/deals/shopee-payout";
 import { logAuditEvent } from "@/lib/audit/logger";
+import { awaitEmailWithinBudget } from "@/lib/email/email-layout";
+import {
+  flushBalanceAvailableNotifications,
+  type BalanceAvailableEvent,
+} from "@/lib/email/balance-available-notification";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
@@ -121,6 +127,7 @@ export async function POST(request: NextRequest) {
       note,
       actorType: "admin",
       actorId: auth.user?.email || "admin",
+      deferBalanceNotification: true,
     });
 
     if (!result.success) {
@@ -157,6 +164,22 @@ export async function POST(request: NextRequest) {
         status,
       },
     });
+
+    if (result.balanceEvents && result.balanceEvents.length > 0) {
+      const notifyPromise = flushBalanceAvailableNotifications(result.balanceEvents, {
+        actorType: "admin",
+        actorId: auth.user?.email || "admin",
+      }).catch((err) => {
+        console.warn("[admin/orders POST] Non-blocking balance email error:", err);
+        return null;
+      });
+      try {
+        after(async () => {
+          await notifyPromise;
+        });
+      } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
+    }
 
     return NextResponse.json({
       success: true,
@@ -240,6 +263,7 @@ export async function PATCH(request: NextRequest) {
 
     const updatedOrders = [];
     const failedOrders: Array<{ orderId: string; error: string }> = [];
+    const collectedBalanceEvents: BalanceAvailableEvent[] = [];
 
     for (const row of existingRows) {
       const rowPlatform =
@@ -264,10 +288,14 @@ export async function PATCH(request: NextRequest) {
         note: finalNote,
         actorType: "admin",
         actorId: auth.user?.email || "admin",
+        deferBalanceNotification: true,
       });
 
       if (result.success && result.order) {
         updatedOrders.push(result.order);
+        if (result.balanceEvents && result.balanceEvents.length > 0) {
+          collectedBalanceEvents.push(...result.balanceEvents);
+        }
       } else {
         failedOrders.push({
           orderId: row.order_id,
@@ -323,6 +351,23 @@ export async function PATCH(request: NextRequest) {
         failedOrders: failedOrders.slice(0, 10),
       },
     });
+
+    if (collectedBalanceEvents.length > 0) {
+      const notifyPromise = flushBalanceAvailableNotifications(collectedBalanceEvents, {
+        db,
+        actorType: "admin",
+        actorId: auth.user?.email || "admin",
+      }).catch((err) => {
+        console.warn("[admin/orders PATCH] Non-blocking balance email error:", err);
+        return null;
+      });
+      try {
+        after(async () => {
+          await notifyPromise;
+        });
+      } catch {}
+      await awaitEmailWithinBudget(notifyPromise, 8000);
+    }
 
     return NextResponse.json({
       success: true,
