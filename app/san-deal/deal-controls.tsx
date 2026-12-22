@@ -10,7 +10,7 @@ import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
-import { slotToMinutes, type FlashDealsQueryResult, type FlashDealTier, type FlashDealSort } from "@/lib/deals/flash-deals-shared";
+import { pickNearbySlots, slotToMinutes, type FlashDealsQueryResult, type FlashDealTier, type FlashDealSort } from "@/lib/deals/flash-deals-shared";
 import { useSiteTheme } from "@/app/components/site-theme-provider";
 import s from "./san-deal.module.css";
 
@@ -50,7 +50,11 @@ export function DealSchedule({ state }: { state?: ScheduleState }) {
   const data = state?.data;
   const isViewingToday = state && state.data.activeDate === state.todayDate;
   const populated = data?.availableSlots.filter(key => data.slotCounts[key] > 0 || state?.slot === key);
-  const visibleSlots = populated?.length ? populated : data?.availableSlots ?? ["", "", "", ""];
+  const rawSlots = populated?.length ? populated : data?.availableSlots ?? ["", "", "", ""];
+  const visibleSlots =
+    isViewingToday && data
+      ? pickNearbySlots(rawSlots, state.activeSlot, state.slot)
+      : rawSlots;
   const nowMinutes = state?.nowMinutes ?? (state ? slotToMinutes(state.activeSlot) : 0);
 
   useEffect(() => {
@@ -147,7 +151,7 @@ export function DealToolbar({ state }: { state?: ToolbarState }) {
           <input
             type="search"
             aria-label="Tìm kiếm deal theo tên sản phẩm"
-            placeholder="Tìm sản phẩm đang sale..."
+            placeholder="Tìm deal..."
             value={state?.searchInput ?? ""}
             onChange={(event) => state?.onSearch(event.target.value)}
           />

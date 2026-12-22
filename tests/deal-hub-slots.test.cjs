@@ -52,6 +52,7 @@ test("getFlashSlotSchedule selects active Vietnam slot, handles double-day extra
 
 test("filterAndPaginateFlashDeals resolves slot='auto' to active Vietnam slot and preserves slot='all'", () => {
   const sampleRaw = [
+    { id: 0, title: "Deal 09h cũ", price: 1000, original_price: 20000, amount: 50, sale_date: "16/12", sale_slot: "09:00", shopid: 1, itemid: 10 },
     { id: 1, title: "Deal 17h", price: 1000, original_price: 20000, amount: 50, sale_date: "16/12", sale_slot: "17:00", shopid: 1, itemid: 11 },
     { id: 2, title: "Deal 19h A", price: 1000, original_price: 20000, amount: 50, sale_date: "16/12", sale_slot: "19:00", shopid: 1, itemid: 12 },
     { id: 3, title: "Deal 19h B", price: 9000, original_price: 30000, amount: 50, sale_date: "16/12", sale_slot: "19:00", shopid: 1, itemid: 13 },
@@ -64,12 +65,17 @@ test("filterAndPaginateFlashDeals resolves slot='auto' to active Vietnam slot an
   const autoRes = flashDeals.filterAndPaginateFlashDeals(deals, { date: "today", slot: "auto", nowMs: at2006 });
   assert.equal(autoRes.activeDate, "16/12");
   assert.equal(autoRes.resolvedSlot, "19:00");
+  assert.deepEqual([...autoRes.availableSlots], ["17:00", "19:00", "21:00"]);
   assert.equal(autoRes.total, 2);
   assert.ok(autoRes.items.every((x) => x.saleSlot === "19:00"));
 
+  // "all" on today keeps ONLY [prev, current, upcoming] (drops expired 09:00 deal!)
   const allRes = flashDeals.filterAndPaginateFlashDeals(deals, { date: "today", slot: "all", nowMs: at2006 });
   assert.equal(allRes.resolvedSlot, "all");
+  assert.deepEqual([...allRes.availableSlots], ["17:00", "19:00", "21:00"]);
   assert.equal(allRes.total, 4);
+  assert.equal(allRes.totalForDate, 4);
+  assert.ok(allRes.items.every((x) => x.saleSlot !== "09:00"));
 
   const tomorrowAuto = flashDeals.filterAndPaginateFlashDeals(deals, { date: "17/12", slot: "auto", nowMs: at2006 });
   assert.equal(tomorrowAuto.activeDate, "17/12");
@@ -106,14 +112,20 @@ test("inferVoucherSlot and buildVoucherSlotTimeline group real Shopee alerts int
     { date: "17/12", slot: "00:00" }
   );
 
-  // At 20:06 VN -> auto-selects 20:00 (3 posts) and shows slots 18:00, 19:00, 20:00, 21:00
+  // At 20:06 VN -> keeps ONLY [prev 19:00, current 20:00, next 21:00], dropping expired 18:00
   const at2006 = Date.parse("2026-12-16T13:06:00Z");
   const tl = voucherSlots.buildVoucherSlotTimeline(posts, at2006, "auto");
   assert.equal(tl.schedule.activeSlot, "20:00");
   assert.equal(tl.schedule.nextSlot, "21:00");
   assert.equal(tl.resolvedSlot, "20:00");
-  assert.deepEqual([...tl.visibleSlots], ["18:00", "19:00", "20:00", "21:00"]);
+  assert.deepEqual([...tl.visibleSlots], ["19:00", "20:00", "21:00"]);
   assert.equal(tl.slotCounts["20:00"], 3);
   assert.equal(tl.slotCounts["19:00"], 1);
   assert.equal(tl.filteredItems.length, 3);
+
+  // "all" shows ONLY items in [19:00, 20:00, 21:00] (4 items, excluding expired 18:00)
+  const tlAll = voucherSlots.buildVoucherSlotTimeline(posts, at2006, "all");
+  assert.equal(tlAll.todayTotal, 4);
+  assert.equal(tlAll.filteredItems.length, 4);
+  assert.ok(tlAll.filteredItems.every((p) => p.id !== "p5"));
 });

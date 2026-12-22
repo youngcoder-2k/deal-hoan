@@ -111,6 +111,53 @@ export function slotToMinutes(slot: string): number {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
+/**
+ * Keeps ONLY the 3-slot window [previous, current, upcoming] around `activeSlot`
+ * so users immediately see the relevant slots without scrolling past expired ones.
+ */
+export function pickNearbySlots(
+  slots: readonly string[],
+  activeSlot: string,
+  extraSlot?: string
+): string[] {
+  const valid = Array.from(
+    new Set(slots.filter((s) => slotToMinutes(s) < 9999))
+  ).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+  if (valid.length === 0) return [];
+
+  const activeMin = slotToMinutes(activeSlot);
+  let curIdx = valid.indexOf(activeSlot);
+  if (curIdx === -1) {
+    for (let i = valid.length - 1; i >= 0; i--) {
+      if (slotToMinutes(valid[i]) <= activeMin) {
+        curIdx = i;
+        break;
+      }
+    }
+  }
+
+  const picked = new Set<string>();
+  if (curIdx === -1) {
+    for (const s of valid.slice(0, 2)) picked.add(s);
+  } else {
+    if (curIdx > 0) picked.add(valid[curIdx - 1]);
+    picked.add(valid[curIdx]);
+    if (curIdx + 1 < valid.length) picked.add(valid[curIdx + 1]);
+  }
+
+  if (
+    extraSlot &&
+    extraSlot !== "all" &&
+    extraSlot !== "auto" &&
+    slotToMinutes(extraSlot) < 9999 &&
+    valid.includes(extraSlot)
+  ) {
+    picked.add(extraSlot);
+  }
+
+  return Array.from(picked).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+}
+
 export interface FlashSlotSchedule {
   activeSlot: string;
   defaultSelectedSlot: string;

@@ -17,8 +17,8 @@ import s from "./ma-giam-gia.module.css";
 
 const filters = [
   { key: "all", label: "Tất cả", Icon: HandbagSimpleIcon },
-  { key: "back", label: "Mã mới về", Icon: LightningIcon },
-  { key: "voucher", label: "Theo khung giờ", Icon: ClockIcon },
+  { key: "back", label: "Mã mới", Icon: LightningIcon },
+  { key: "voucher", label: "Khung giờ", Icon: ClockIcon },
   { key: "deal", label: "Deal hời", Icon: TagIcon },
 ] as const;
 
@@ -94,15 +94,18 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
 
       <div className={s.guideStrip} aria-label="Cách dùng mã giảm giá">
         <span className={s.guideStep}>
-          <b>1</b> Chọn mã
+          <b>1</b>
+          <span>Chọn mã</span>
         </span>
         <span className={s.guideArrow} aria-hidden="true">→</span>
         <span className={s.guideStep}>
-          <b>2</b> Bấm <strong>Lưu trên Shopee</strong> hoặc <strong>Chép mã</strong> dán lúc thanh toán
+          <b>2</b>
+          <span>Bấm <strong>Lưu trên Shopee</strong> hoặc <strong>Chép mã</strong></span>
         </span>
         <span className={s.guideArrow} aria-hidden="true">→</span>
         <span className={s.guideStep}>
-          <b>3</b> Chốt đơn nhận hoàn
+          <b>3</b>
+          <span>Chốt đơn nhận hoàn</span>
         </span>
       </div>
 
@@ -113,7 +116,10 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
               const selected = (tl?.selectedSlot ?? "all") === slotKey;
               const live = Boolean(tl && slotKey === tl.activeSlot);
               const upcoming = Boolean(
-                tl && slotKey !== "all" && slotToMinutes(slotKey) > tl.nowMinutes
+                tl &&
+                  slotKey !== "all" &&
+                  (slotToMinutes(slotKey) > tl.nowMinutes ||
+                    (tl.nowMinutes >= 22 * 60 && slotKey === "00:00"))
               );
               const count = slotKey === "all" ? tl?.totalCount : tl ? (tl.slotCounts[slotKey] || 0) : undefined;
               return (

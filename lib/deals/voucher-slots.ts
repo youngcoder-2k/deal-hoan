@@ -3,7 +3,7 @@
  * voucher drops (`/ma-giam-gia`). Client-safe and deterministic for SSR/hydration.
  */
 
-import { getVietnamNowParts, slotToMinutes } from "@/lib/deals/flash-deals-shared";
+import { getVietnamNowParts, pickNearbySlots, slotToMinutes } from "@/lib/deals/flash-deals-shared";
 import {
   isPeakVoucherBurstWindow,
   PEAK_VOUCHER_HOURS_VN,
@@ -180,55 +180,62 @@ export function buildVoucherSlotTimeline(
     .filter((k) => slotCounts[k] > 0)
     .sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
 
-  const visibleSlotSet = new Set<string>(populatedSlots);
-  visibleSlotSet.add(schedule.activeSlot);
-  if (slotToMinutes(schedule.nextSlot) > slotToMinutes(schedule.activeSlot)) {
-    visibleSlotSet.add(schedule.nextSlot);
-  }
-  if (requestedSlot !== "all" && requestedSlot !== "auto" && slotToMinutes(requestedSlot) < 9999) {
-    visibleSlotSet.add(requestedSlot);
-  }
+  // Keep ONLY [previous, current, upcoming] slots so mobile never scrolls past expired morning slots
+  const candidateSlots = Array.from(new Set([...VOUCHER_PEAK_SLOTS, ...populatedSlots]));
+  const nearby = pickNearbySlots(candidateSlots, schedule.activeSlot, requestedSlot);
 
-  const visibleSlots = Array.from(visibleSlotSet).sort(
-    (a, b) => slotToMinutes(a) - slotToMinutes(b)
-  );
+  // Late-night (22:00+): append tomorrow's 00:00 preview at the end (after 22:00)
+  const visibleSlots =
+    schedule.nowMinutes >= 22 * 60 && !nearby.includes("00:00")
+      ? [...nearby, "00:00"]
+      : nearby;
+  const visibleSlotSet = new Set(visibleSlots);
 
-  // Resolve "auto" to the current active slot if populated, else upcoming preview slot, else latest populated slot today, else "all"
+  const belongsToVisibleSlot = (post: LiveVoucherPost, targetSlot?: string) => {
+    const info = postSlots[post.id];
+    if (!info) return false;
+    if (targetSlot) {
+      if (info.slot !== targetSlot) return false;
+    } else if (!visibleSlotSet.has(info.slot)) {
+      return false;
+    }
+    if (info.date === schedule.today) return true;
+    return (
+      schedule.nowMinutes >= 22 * 60 &&
+      info.date === tomorrowDate &&
+      info.slot === "00:00"
+    );
+  };
+
+  // Resolve "auto" to the current active slot if populated, else upcoming preview slot, else previous slot, else "all"
   let resolvedSlot = requestedSlot;
   if (requestedSlot === "auto") {
     if ((slotCounts[schedule.activeSlot] || 0) > 0) {
       resolvedSlot = schedule.activeSlot;
     } else if ((slotCounts[schedule.nextSlot] || 0) > 0) {
       resolvedSlot = schedule.nextSlot;
-    } else if (populatedSlots.length > 0) {
-      const latestStarted = [...populatedSlots]
-        .reverse()
-        .find((s) => slotToMinutes(s) <= schedule.nowMinutes);
-      resolvedSlot = latestStarted ?? populatedSlots[populatedSlots.length - 1];
     } else {
-      resolvedSlot = "all";
+      const populatedVisible = visibleSlots.filter((s) => (slotCounts[s] || 0) > 0);
+      resolvedSlot =
+        populatedVisible.length > 0
+          ? populatedVisible[populatedVisible.length - 1]
+          : "all";
     }
   }
 
+  const windowItems = posts.filter((post) => belongsToVisibleSlot(post));
+  const effectiveAllItems = windowItems.length > 0 ? windowItems : posts;
+
   const filteredItems =
     resolvedSlot === "all"
-      ? posts
-      : posts.filter((post) => {
-          const info = postSlots[post.id];
-          if (!info || info.slot !== resolvedSlot) return false;
-          if (info.date === schedule.today) return true;
-          return (
-            schedule.nowMinutes >= 22 * 60 &&
-            info.date === tomorrowDate &&
-            info.slot === "00:00"
-          );
-        });
+      ? effectiveAllItems
+      : posts.filter((post) => belongsToVisibleSlot(post, resolvedSlot));
 
   return {
     schedule,
     visibleSlots,
     slotCounts,
-    todayTotal,
+    todayTotal: effectiveAllItems.length,
     resolvedSlot,
     postSlots,
     filteredItems,

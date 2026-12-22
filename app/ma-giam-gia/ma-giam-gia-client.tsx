@@ -402,7 +402,7 @@ export default function MaGiamGiaClient({
           slotTimeline: {
             visibleSlots: slotTimeline.visibleSlots,
             slotCounts: slotTimeline.slotCounts,
-            totalCount: data.items.length,
+            totalCount: slotTimeline.todayTotal,
             selectedSlot: slotTimeline.resolvedSlot,
             activeSlot: countdown.activeSlot,
             nowMinutes: countdown.nowMinutes,

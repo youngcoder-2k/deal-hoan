@@ -6,6 +6,7 @@ import {
   getFlashSlotSchedule,
   getVietnamNowParts,
   normalizeVietnameseSearch,
+  pickNearbySlots,
   slotToMinutes,
   type FlashDealItem,
   type FlashDealSort,
@@ -351,7 +352,9 @@ export function filterAndPaginateFlashDeals(
     slotSet.add(item.saleSlot);
     slotCounts[item.saleSlot] = (slotCounts[item.saleSlot] || 0) + 1;
   }
-  const availableSlots = Array.from(slotSet).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+  const allAvailableSlots = Array.from(slotSet).sort((a, b) => slotToMinutes(a) - slotToMinutes(b));
+  const isViewingToday = activeDate === todayDate;
+  const schedule = getFlashSlotSchedule(allAvailableSlots, slotCounts, nowMs, isViewingToday);
 
   // Filter by slot ("auto" resolves to current active Vietnam time slot with deals), minAmount, keyword search
   const rawSlot = (params.slot || "all").trim();
@@ -359,14 +362,29 @@ export function filterAndPaginateFlashDeals(
     rawSlot === "auto"
       ? activeDate === "all"
         ? "all"
-        : getFlashSlotSchedule(availableSlots, slotCounts, nowMs, activeDate === todayDate)
-            .defaultSelectedSlot
+        : schedule.defaultSelectedSlot
       : rawSlot;
+
+  // On today's view, keep ONLY [previous, current, upcoming] slots (drop expired morning/far-future slots)
+  const populatedSlots = allAvailableSlots.filter((s) => (slotCounts[s] || 0) > 0);
+  const availableSlots = isViewingToday
+    ? pickNearbySlots(
+        populatedSlots.length > 0 ? populatedSlots : allAvailableSlots,
+        schedule.activeSlot,
+        requestedSlot
+      )
+    : allAvailableSlots;
+  const nearbySlotSet = new Set(availableSlots);
+  const scopedDateSlice =
+    isViewingToday && nearbySlotSet.size > 0
+      ? dateSlice.filter((item) => nearbySlotSet.has(item.saleSlot))
+      : dateSlice;
+
   const minAmount = Math.max(0, Number(params.minAmount || 0));
   const queryNorm = normalizeVietnameseSearch(params.q || "");
   const queryTokens = queryNorm ? queryNorm.split(" ").filter(Boolean) : [];
 
-  const preTierSlice = dateSlice.filter((item) => {
+  const preTierSlice = (requestedSlot === "all" ? scopedDateSlice : dateSlice).filter((item) => {
     if (requestedSlot !== "all" && item.saleSlot !== requestedSlot) return false;
     if (minAmount > 0 && item.amount < minAmount) return false;
     if (queryTokens.length > 0) {
@@ -473,7 +491,7 @@ export function filterAndPaginateFlashDeals(
     items: pageItems,
     total,
     totalInFeed: indexed.length,
-    totalForDate: dateSlice.length,
+    totalForDate: scopedDateSlice.length,
     page,
     limit,
     totalPages,

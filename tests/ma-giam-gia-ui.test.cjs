@@ -63,7 +63,7 @@ test("voucher page and loading shell share the site header and active voucher ta
     assert.match(header, /Đăng nhập/);
     assert.match(html, /class="banner".*voucher-ticket.webp.*Mã giảm giá Shopee.*role="timer"/);
     assert.match(html, /class="guideStrip".*Chọn mã.*Lưu trên Shopee.*Chốt đơn nhận hoàn/);
-    assert.match(html, /class="toolbar".*Loại mã.*Mã mới về.*Theo khung giờ.*Deal hời/);
+    assert.match(html, /class="toolbar".*Loại mã.*Mã mới.*Khung giờ.*Deal hời/);
     const tabs = html.match(/<nav [^>]*aria-label="Chuyển mục Săn Deal và Mã giảm giá".*?<\/nav>/)?.[0];
     assert.ok(tabs, "Missing deal hub tabs");
     assert.match(tabs, /href="\/ma-giam-gia"[^>]*aria-current="page"/);
@@ -98,7 +98,7 @@ test("Vietnam slot clock, date and filter state match the feed; handles midnight
   assert.match(html, /Hôm nay, 10\/12/);
   assert.match(html, /Khung 22:00/);
   assert.match(html, /<span>00<\/span>:<span>42<\/span>:<span>18<\/span>/);
-  assert.match(html, /aria-pressed="true">Theo khung giờ/);
+  assert.match(html, /aria-pressed="true">Khung giờ/);
   assert.equal((html.match(/aria-pressed=/g) || []).length, 4);
   assert.match(html, /Chưa có mã phù hợp/);
   assert.match(html, /Xem tất cả/);

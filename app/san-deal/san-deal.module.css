@@ -1594,15 +1594,20 @@
 @media (max-width: 640px) {
   .filterToolbar {
     flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 6px;
   }
 
   .mobileSearch {
     display: flex;
     align-items: center;
-    flex-basis: 100%;
-    gap: 8px;
-    padding: 0 11px;
-    min-height: 38px;
+    flex: 1 1 0;
+    min-width: 120px;
+    order: 1;
+    gap: 6px;
+    padding: 0 10px;
+    min-height: 36px;
+    height: 36px;
     background: #f6f6f7;
     border-radius: 10px;
   }
@@ -1613,19 +1618,32 @@
     border: 0;
     outline: none;
     background: transparent;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--ink);
   }
 
   .mobileSearch input::placeholder {
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--muted);
+  }
+
+  .update {
+    order: 2;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  .filters {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 4px;
   }
 
   .sortSelect {
     font-size: 12px;
     padding: 0 4px 0 8px;
-    max-width: 112px;
+    max-width: 104px;
   }
 
   .panelMobileSort {
@@ -1647,8 +1665,8 @@
   }
 
   .scheduleArt {
-    width: 50px;
-    height: 50px;
+    width: 48px;
+    height: 48px;
   }
 
   .scheduleTitle {
@@ -1660,14 +1678,15 @@
   }
 
   .timelineScroll {
-    padding-top: 8px;
-    margin-top: 8px;
+    padding-top: 7px;
+    margin-top: 7px;
   }
 
   .timelineSlot {
     --line-y: 27px;
     grid-template-rows: 17px 18px 13px;
-    min-width: 56px;
+    min-width: 0;
+    flex: 1;
     padding: 1px 4px;
   }
 
@@ -1678,20 +1697,23 @@
 
   .filterToolbar {
     border-radius: 12px;
-    padding: 5px;
-    gap: 4px;
+    padding: 6px;
+    row-gap: 6px;
+    column-gap: 5px;
   }
 
   .filters {
-    gap: 2px;
+    gap: 3px;
     justify-content: space-between;
   }
 
   .filters button {
+    flex: 1 1 auto;
+    justify-content: center;
     border-radius: 9px;
-    font-size: clamp(11px, 3vw, 12.5px);
-    min-height: 36px;
-    padding: 0 7px;
+    font-size: clamp(11.5px, 3vw, 12.5px);
+    min-height: 34px;
+    padding: 0 6px;
   }
 
   .filters svg,
@@ -1700,7 +1722,15 @@
   }
 
   .update {
-    gap: 2px;
+    gap: 3px;
+  }
+
+  .sortSelect {
+    max-width: 96px;
+    height: 34px;
+    min-height: 34px;
+    font-size: 11.5px;
+    padding: 0 2px 0 6px;
   }
 
   .favToolbarLabel,
@@ -1710,16 +1740,18 @@
 
   .favToolbarBtn {
     width: auto;
-    min-width: 36px;
-    padding: 0 8px;
-    gap: 4px;
-    border-color: transparent;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 7px;
+    gap: 3px;
+    border-color: var(--line);
     border-radius: 9px;
   }
 
   .moreFilters > summary {
     position: relative;
-    width: 36px;
+    width: 34px;
     padding: 0;
     border-color: transparent;
     border-radius: 9px;
@@ -1732,9 +1764,11 @@
   }
 
   .refreshToolbarBtn {
-    width: 36px;
+    width: 34px;
+    height: 34px;
+    min-height: 34px;
     padding: 0;
-    border-color: transparent;
+    border-color: var(--line);
     border-radius: 9px;
   }
 }
