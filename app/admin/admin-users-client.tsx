@@ -113,6 +113,34 @@ function formatDateShort(iso: string) {
   }
 }
 
+function formatSyncTimeShort(value: string | number | null | undefined): string {
+  if (!value) return "";
+  try {
+    const d = typeof value === "number" ? new Date(value) : new Date(value);
+    if (isNaN(d.getTime())) return "";
+    const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+    if (diffSec >= 0 && diffSec < 60) return "Vừa xong";
+    const nowDay = new Date().toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    const targetDay = d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
+    if (nowDay === targetDay) {
+      return d.toLocaleTimeString("vi-VN", {
+        timeZone: "Asia/Ho_Chi_Minh",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return d.toLocaleString("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+    });
+  } catch {
+    return "";
+  }
+}
+
 // Tạo danh sách trang thông minh với dấu ba chấm
 function getPageNumbers(current: number, total: number): (number | string)[] {
   if (total <= 5) {
@@ -576,7 +604,7 @@ export default function AdminUsersClient({
     success: boolean;
     message: string;
   } | null>(null);
-  const [showFoodSync, setShowFoodSync] = useState(false);
+  const [showManualSync, setShowManualSync] = useState(false);
   const [foodJsonText, setFoodJsonText] = useState("");
   const [isSyncingFoodJson, setIsSyncingFoodJson] = useState(false);
   const [extSyncStatus, setExtSyncStatus] = useState<{
@@ -586,6 +614,7 @@ export default function AdminUsersClient({
     status: string;
     lastSyncAt: string | null;
     lastMessage: string;
+    nextAlarmAt: number | null;
   } | null>(null);
   const [isTriggeringExtSync, setIsTriggeringExtSync] = useState(false);
   const [extSyncResult, setExtSyncResult] = useState<{
@@ -596,6 +625,9 @@ export default function AdminUsersClient({
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const pingExtension = () => {
+      window.postMessage({ source: "dealhoan-admin-page", type: "DH_EXT_PING" }, window.location.origin);
+    };
     const onMessage = (event: MessageEvent) => {
       if (event.source !== window || event.origin !== window.location.origin) return;
       const msg = event.data as {
@@ -606,6 +638,7 @@ export default function AdminUsersClient({
           ok?: boolean;
           syncing?: boolean;
           message?: string;
+          nextAlarmAt?: number | null;
           config?: { intervalMinutes?: number };
           state?: { status?: string; lastSyncAt?: string | null; lastMessage?: string };
         };
@@ -620,6 +653,7 @@ export default function AdminUsersClient({
           status: String(msg.data.state?.status || "idle"),
           lastSyncAt: msg.data.state?.lastSyncAt || null,
           lastMessage: String(msg.data.state?.lastMessage || ""),
+          nextAlarmAt: typeof msg.data.nextAlarmAt === "number" ? msg.data.nextAlarmAt : null,
         });
         return;
       }
@@ -641,9 +675,21 @@ export default function AdminUsersClient({
       }
     };
 
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        pingExtension();
+      }
+    };
+
     window.addEventListener("message", onMessage);
-    window.postMessage({ source: "dealhoan-admin-page", type: "DH_EXT_PING" }, window.location.origin);
-    return () => window.removeEventListener("message", onMessage);
+    window.addEventListener("focus", pingExtension);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    pingExtension();
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("focus", pingExtension);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+    };
   }, []);
 
   const handleTriggerExtSync = () => {
@@ -3411,445 +3457,552 @@ export default function AdminUsersClient({
               </div>
             </div>
 
-            {/* 2. THANH ĐỒNG BỘ GỌN 4 SÀN (SHOPEE · SHOPEEFOOD · TIKTOK SHOP · LAZADA) */}
-            <div className="flex flex-col gap-2.5">
-              <input
-                ref={csvFileInputRef}
-                type="file"
-                accept=".csv,.txt,.json"
-                onChange={handleCsvUpload}
-                className="hidden"
-              />
+            {/* 2. ĐỒNG BỘ TỰ ĐỘNG 4 SÀN (SHOPEE & SHOPEEFOOD · TIKTOK SHOP · LAZADA) + DỰ PHÒNG THỦ CÔNG */}
+            {(() => {
+              const extInstalled = Boolean(extSyncStatus?.installed);
+              const extLoginRequired = extInstalled && extSyncStatus?.status === "shopee_login_required";
+              const extSyncing = isTriggeringExtSync || Boolean(extSyncStatus?.syncing);
+              const extInterval = extSyncStatus?.intervalMinutes ?? 30;
+              const latestShopeeAt = extSyncStatus?.lastSyncAt || lastSyncAt;
+              const latestShopeeTime = formatSyncTimeShort(latestShopeeAt);
+              const nextShopeeTime =
+                extInstalled && extInterval > 0 && extSyncStatus?.nextAlarmAt
+                  ? formatSyncTimeShort(extSyncStatus.nextAlarmAt)
+                  : "";
+              const latestShopeeSummary = extSyncStatus?.lastMessage || lastSyncResult || "";
 
-              {/* Thanh 1-Click Extension DealHoàn Sync (tự hiện khi đã cài Chrome Extension) */}
-              {extSyncStatus?.installed && (
-                <div className="bg-gradient-to-r from-orange-50/90 via-white to-emerald-50/60 rounded-xl border border-orange-200/80 px-4 py-2.5 shadow-xs flex items-center justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shrink-0">
-                      <Lightning size={16} weight="fill" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold text-stone-900">
-                          Extension DealHoàn Sync (Shopee + ShopeeFood)
-                        </span>
-                        <span
-                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
-                            extSyncStatus.status === "shopee_login_required"
-                              ? "bg-red-100 text-red-700"
-                              : extSyncStatus.intervalMinutes > 0
-                                ? "bg-emerald-100 text-emerald-700"
-                                : "bg-stone-100 text-stone-600"
+              return (
+                <div className="flex flex-col gap-2.5">
+                  <input
+                    ref={csvFileInputRef}
+                    type="file"
+                    accept=".csv,.txt,.json"
+                    onChange={handleCsvUpload}
+                    className="hidden"
+                  />
+
+                  {/* 3 thẻ đồng bộ tự động gọn gàng, đồng nhất chiều cao & trạng thái */}
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    {/* Shopee & ShopeeFood */}
+                    <div
+                      className={`rounded-xl border px-4 py-3.5 shadow-xs flex items-center justify-between gap-3 transition-colors ${
+                        extLoginRequired
+                          ? "bg-red-50/40 border-red-200"
+                          : "bg-white border-stone-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            extLoginRequired
+                              ? "bg-red-50 border-red-200 text-red-600"
+                              : "bg-orange-50 border-orange-200 text-orange-600"
                           }`}
                         >
-                          {extSyncStatus.status === "shopee_login_required"
-                            ? "Hết phiên Shopee"
-                            : extSyncStatus.intervalMinutes > 0
-                              ? `Tự động · ${extSyncStatus.intervalMinutes}p/lần`
-                              : "Chế độ thủ công"}
-                        </span>
+                          {extSyncing ? (
+                            <ArrowClockwise size={17} weight="bold" className="animate-spin" />
+                          ) : (
+                            <Lightning size={17} weight="fill" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-stone-900 leading-tight truncate">
+                            Shopee &amp; ShopeeFood
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
+                            {extLoginRequired ? (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />
+                                <span className="font-semibold text-red-600 truncate">Hết phiên Shopee</span>
+                              </>
+                            ) : extInstalled ? (
+                              extInterval > 0 ? (
+                                <>
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                                  <span className="font-medium text-emerald-700 truncate">
+                                    Tự động · {extInterval}p
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="w-1.5 h-1.5 rounded-full bg-stone-400 shrink-0" />
+                                  <span className="font-medium text-stone-500 truncate">Extension · Thủ công</span>
+                                </>
+                              )
+                            ) : (
+                              <>
+                                <span className="w-1.5 h-1.5 rounded-full bg-stone-300 shrink-0" />
+                                <span className="font-medium text-stone-400 truncate">Chrome Extension · 30p</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-stone-500 truncate mt-0.5">
-                        {extSyncStatus.lastMessage || "Sẵn sàng đồng bộ tự động cả Shopee và ShopeeFood"}
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {extLoginRequired && (
+                          <a
+                            href="https://affiliate.shopee.vn/report/conversion_report"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-red-200 text-red-700 text-xs font-semibold transition-colors"
+                            title="Mở Shopee Affiliate để đăng nhập lại"
+                          >
+                            <ArrowSquareOut size={13} />
+                            <span>Đăng nhập</span>
+                          </a>
+                        )}
+
+                        {extInstalled ? (
+                          <button
+                            type="button"
+                            onClick={handleTriggerExtSync}
+                            disabled={extSyncing}
+                            className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <ArrowClockwise
+                              size={14}
+                              weight="bold"
+                              className={extSyncing ? "animate-spin" : ""}
+                            />
+                            <span>{extSyncing ? "Đang tải..." : "Đồng bộ"}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setShowManualSync((prev) => !prev)}
+                            className="bg-orange-600 hover:bg-orange-700 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <CloudArrowUp size={14} weight="bold" />
+                            <span>{showManualSync ? "Đóng" : "Nạp đơn"}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    {extSyncStatus.status === "shopee_login_required" && (
-                      <a
-                        href="https://affiliate.shopee.vn/report/conversion_report"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-xs font-semibold"
-                      >
-                        <ArrowSquareOut size={13} />
-                        <span>Đăng nhập Shopee</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={handleTriggerExtSync}
-                      disabled={isTriggeringExtSync || extSyncStatus.syncing}
-                      className="bg-orange-600 hover:bg-orange-700 disabled:opacity-55 text-white font-semibold py-1.5 px-3.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <ArrowClockwise
-                        size={14}
-                        weight="bold"
-                        className={isTriggeringExtSync || extSyncStatus.syncing ? "animate-spin" : ""}
-                      />
-                      <span>
-                        {isTriggeringExtSync || extSyncStatus.syncing
-                          ? "Đang đồng bộ..."
-                          : "Đồng bộ Shopee + Food"}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              )}
+                    {/* TikTok Shop */}
+                    <div className="bg-white rounded-xl border border-stone-200 px-4 py-3.5 shadow-xs flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-stone-900 text-white flex items-center justify-center shrink-0">
+                          <ArrowClockwise size={17} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-stone-900 leading-tight truncate">TikTok Shop</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="font-medium text-emerald-700 truncate">Tự động · 15p</span>
+                          </div>
+                        </div>
+                      </div>
 
-              {extSyncResult && (
-                <div
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
-                    extSyncResult.success
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                      : "bg-red-50 text-red-900 border border-red-200"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    {extSyncResult.success ? (
-                      <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
-                    ) : (
-                      <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
-                    )}
-                    <span>{extSyncResult.message}</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setExtSyncResult(null)}
-                    className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
-                    aria-label="Đóng thông báo Extension"
-                  >
-                    <X size={14} />
-                  </button>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                {/* Shopee */}
-                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
-                      <CloudArrowUp size={17} weight="bold" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Shopee</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">File CSV</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => csvFileInputRef.current?.click()}
-                    disabled={isUploadingCsv}
-                    className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    {isUploadingCsv ? (
-                      <>
-                        <ArrowClockwise size={14} weight="bold" className="animate-spin" />
-                        <span>{csvUploadProgress ? "Đang nạp..." : "Đang nạp"}</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileCsv size={15} weight="bold" />
-                        <span>Import CSV</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {/* ShopeeFood */}
-                <div
-                  className={`bg-white rounded-xl border px-4 py-3 shadow-xs flex items-center justify-between gap-3 transition-colors ${
-                    showFoodSync ? "border-rose-300 bg-rose-50/20" : "border-stone-200"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
-                      <CloudArrowUp size={17} weight="bold" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">ShopeeFood</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Báo cáo JSON</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowFoodSync((prev) => !prev)}
-                    className="bg-rose-600 hover:bg-rose-700 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    <CloudArrowUp size={15} weight="bold" />
-                    <span>{showFoodSync ? "Đóng" : "Nạp đơn"}</span>
-                  </button>
-                </div>
-
-                {/* TikTok Shop */}
-                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-stone-900 text-white flex items-center justify-center shrink-0">
-                      <ArrowClockwise size={16} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">TikTok Shop</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Tự động · 15p</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isSyncingTikTok}
-                    onClick={async () => {
-                      setIsSyncingTikTok(true);
-                      setTikTokSyncResult(null);
-                      try {
-                        const res = await fetch("/api/admin/tiktok/sync", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data.success) {
-                          setTikTokSyncResult({
-                            success: true,
-                            message: `TikTok Shop: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
-                          });
-                          void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
-                        } else {
-                          setTikTokSyncResult({
-                            success: false,
-                            message: data.message || data.error || "Đồng bộ TikTok Shop thất bại.",
-                          });
-                        }
-                      } catch {
-                        setTikTokSyncResult({
-                          success: false,
-                          message: "Lỗi kết nối khi đồng bộ TikTok Shop.",
-                        });
-                      } finally {
-                        setIsSyncingTikTok(false);
-                      }
-                    }}
-                    className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    <ArrowClockwise size={14} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
-                    <span>{isSyncingTikTok ? "Đang tải..." : "Đồng bộ"}</span>
-                  </button>
-                </div>
-
-                {/* Lazada */}
-                <div className="bg-white rounded-xl border border-stone-200 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
-                      <ArrowClockwise size={16} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-stone-900 leading-tight truncate">Lazada</div>
-                      <div className="text-[11px] text-stone-400 leading-tight mt-0.5">Tự động · 15p</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isSyncingLazada}
-                    onClick={async () => {
-                      setIsSyncingLazada(true);
-                      setLazadaSyncResult(null);
-                      try {
-                        const res = await fetch("/api/admin/lazada/sync", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ daysBack: 30 }),
-                        });
-                        const data = await res.json().catch(() => ({}));
-                        if (res.ok && data.success) {
-                          setLazadaSyncResult({
-                            success: true,
-                            message: `Lazada: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
-                          });
-                          void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
-                        } else {
-                          setLazadaSyncResult({
-                            success: false,
-                            message: data.message || data.error || "Đồng bộ Lazada thất bại.",
-                          });
-                        }
-                      } catch {
-                        setLazadaSyncResult({
-                          success: false,
-                          message: "Lỗi kết nối khi đồng bộ Lazada.",
-                        });
-                      } finally {
-                        setIsSyncingLazada(false);
-                      }
-                    }}
-                    className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                  >
-                    <ArrowClockwise size={14} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
-                    <span>{isSyncingLazada ? "Đang tải..." : "Đồng bộ"}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Khung nạp đơn ShopeeFood */}
-              {showFoodSync && (
-                <div className="bg-white border border-rose-200 rounded-xl p-3.5 flex flex-col gap-2.5 shadow-xs">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2.5 flex-wrap">
-                      <span className="text-xs font-bold text-stone-900">Nạp đơn ShopeeFood</span>
                       <button
                         type="button"
-                        onClick={openShopeeFoodReportTab}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold cursor-pointer"
+                        disabled={isSyncingTikTok}
+                        onClick={async () => {
+                          setIsSyncingTikTok(true);
+                          setTikTokSyncResult(null);
+                          try {
+                            const res = await fetch("/api/admin/tiktok/sync", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok && data.success) {
+                              setTikTokSyncResult({
+                                success: true,
+                                message: `TikTok Shop: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
+                              });
+                              void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
+                            } else {
+                              setTikTokSyncResult({
+                                success: false,
+                                message: data.message || data.error || "Đồng bộ TikTok Shop thất bại.",
+                              });
+                            }
+                          } catch {
+                            setTikTokSyncResult({
+                              success: false,
+                              message: "Lỗi kết nối khi đồng bộ TikTok Shop.",
+                            });
+                          } finally {
+                            setIsSyncingTikTok(false);
+                          }
+                        }}
+                        className="bg-stone-900 hover:bg-stone-800 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                       >
-                        <ArrowSquareOut size={13} />
-                        <span>Mở JSON ShopeeFood</span>
+                        <ArrowClockwise size={14} weight="bold" className={isSyncingTikTok ? "animate-spin" : ""} />
+                        <span>{isSyncingTikTok ? "Đang tải..." : "Đồng bộ"}</span>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowFoodSync(false)}
-                      className="p-1 text-stone-400 hover:text-stone-700 cursor-pointer shrink-0"
-                      aria-label="Đóng"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                  <div className="flex items-stretch gap-2">
-                    <textarea
-                      rows={2}
-                      value={foodJsonText}
-                      onChange={(e) => setFoodJsonText(e.target.value)}
-                      placeholder="Dán JSON báo cáo ShopeeFood vào đây..."
-                      className="flex-1 rounded-lg border border-stone-200 px-3 py-2 text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-rose-400 resize-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSyncFoodJson()}
-                      disabled={isSyncingFoodJson || !foodJsonText.trim()}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold shrink-0 cursor-pointer"
-                    >
-                      <CloudArrowUp size={15} />
-                      <span>{isSyncingFoodJson ? "Đang nạp..." : "Đồng bộ"}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
 
-              {/* Thông báo kết quả đồng bộ gọn (chỉ hiện khi có thao tác) */}
-              {foodSyncResult && (
-                <div className="flex flex-col gap-2">
-                  <div
-                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
-                      foodSyncResult.success
-                        ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                        : "bg-red-50 text-red-900 border border-red-200"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      {foodSyncResult.success ? (
-                        <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
-                      ) : (
-                        <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
-                      )}
-                      <span>{foodSyncResult.message}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setFoodSyncResult(null)}
-                      className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
-                      aria-label="Đóng thông báo ShopeeFood"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-
-                  {((foodSyncResult.unmatchedOrders?.length || 0) > 0 || (foodSyncResult.failedOrders?.length || 0) > 0) && (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
-                      <div className="font-bold flex items-center gap-1.5 text-amber-900">
-                        <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
-                        <span>Đơn ShopeeFood chưa khớp ví khách:</span>
+                    {/* Lazada */}
+                    <div className="bg-white rounded-xl border border-stone-200 px-4 py-3.5 shadow-xs flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                          <ArrowClockwise size={17} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-stone-900 leading-tight truncate">Lazada</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="font-medium text-emerald-700 truncate">Tự động · 15p</span>
+                          </div>
+                        </div>
                       </div>
-                      <ul className="m-0 pl-5 flex flex-col gap-0.5">
-                        {foodSyncResult.unmatchedOrders?.map((u) => (
-                          <li key={`food-unmatched-${u.orderId}`}>
-                            <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
-                          </li>
-                        ))}
-                        {foodSyncResult.failedOrders?.map((f) => (
-                          <li key={`food-failed-${f.orderId}`}>
-                            <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
 
-              {csvUploadResult && (
-                <div className="flex flex-col gap-2">
-                  <div
-                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                      csvUploadResult.success
-                        ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                        : "bg-red-50 text-red-900 border border-red-200"
-                    }`}
-                  >
-                    {csvUploadResult.success ? (
-                      <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
-                    ) : (
-                      <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                      <button
+                        type="button"
+                        disabled={isSyncingLazada}
+                        onClick={async () => {
+                          setIsSyncingLazada(true);
+                          setLazadaSyncResult(null);
+                          try {
+                            const res = await fetch("/api/admin/lazada/sync", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ daysBack: 30 }),
+                            });
+                            const data = await res.json().catch(() => ({}));
+                            if (res.ok && data.success) {
+                              setLazadaSyncResult({
+                                success: true,
+                                message: `Lazada: khớp ${data.processed ?? 0}/${data.scanned ?? 0} đơn${(data.unmatched ?? 0) > 0 ? ` (${data.unmatched} thiếu mã)` : ""}.`,
+                              });
+                              void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
+                            } else {
+                              setLazadaSyncResult({
+                                success: false,
+                                message: data.message || data.error || "Đồng bộ Lazada thất bại.",
+                              });
+                            }
+                          } catch {
+                            setLazadaSyncResult({
+                              success: false,
+                              message: "Lỗi kết nối khi đồng bộ Lazada.",
+                            });
+                          } finally {
+                            setIsSyncingLazada(false);
+                          }
+                        }}
+                        className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                      >
+                        <ArrowClockwise size={14} weight="bold" className={isSyncingLazada ? "animate-spin" : ""} />
+                        <span>{isSyncingLazada ? "Đang tải..." : "Đồng bộ"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Thanh trạng thái đồng bộ Shopee/ShopeeFood + ngăn nạp thủ công dự phòng (thu gọn mặc định) */}
+                  <div className="rounded-xl border border-stone-200 bg-white overflow-hidden">
+                    <div className="px-4 py-2 flex items-center justify-between gap-3 flex-wrap text-xs">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap text-stone-600">
+                        {extLoginRequired ? (
+                          <>
+                            <WarningCircle size={15} weight="fill" className="text-red-500 shrink-0" />
+                            <span className="font-semibold text-red-700">
+                              Phiên Shopee Affiliate đã hết hạn — đăng nhập lại trên Chrome để tiếp tục tự đồng bộ.
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Clock size={14} weight="bold" className="text-stone-400 shrink-0" />
+                            <span className="font-semibold text-stone-700">Shopee + Food:</span>
+                            <span className="text-stone-500 truncate max-w-[460px]" title={latestShopeeSummary}>
+                              {latestShopeeSummary ||
+                                (extInstalled
+                                  ? "Sẵn sàng tự động đồng bộ Shopee & ShopeeFood qua Chrome Extension"
+                                  : "Tự đồng bộ mỗi 30p khi mở Chrome có cài DealHoàn Sync")}
+                            </span>
+                            {latestShopeeTime && (
+                              <span className="text-[11px] text-stone-400 whitespace-nowrap">
+                                · Gần nhất: <b className="font-semibold text-stone-600">{latestShopeeTime}</b>
+                              </span>
+                            )}
+                            {nextShopeeTime && (
+                              <span className="text-[11px] text-stone-400 whitespace-nowrap">
+                                · Kế tiếp: <b className="font-semibold text-emerald-700">{nextShopeeTime}</b>
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowManualSync((prev) => !prev)}
+                        aria-expanded={showManualSync}
+                        className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-stone-500 hover:text-stone-900 transition-colors cursor-pointer shrink-0"
+                      >
+                        {showManualSync ? (
+                          <CaretDown size={13} weight="bold" />
+                        ) : (
+                          <CaretRight size={13} weight="bold" />
+                        )}
+                        <span>{showManualSync ? "Thu gọn nạp thủ công" : "Nạp thủ công (CSV / JSON)"}</span>
+                      </button>
+                    </div>
+
+                    {showManualSync && (
+                      <div className="border-t border-stone-100 bg-stone-50/70 p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        {/* Dự phòng 1: Import CSV Shopee / ShopeeFood */}
+                        <div className="bg-white rounded-xl border border-stone-200/90 p-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                              <FileCsv size={15} weight="bold" className="text-orange-600 shrink-0" />
+                              <span>Nạp file CSV Shopee</span>
+                            </div>
+                            <p className="text-[11px] text-stone-500 mt-1 mb-0 leading-relaxed">
+                              Dùng khi cần nạp lại báo cáo lịch sử hoặc khi mở Admin trên thiết bị không có Extension.
+                            </p>
+                            {csvUploadProgress && (
+                              <div className="text-[11px] font-semibold text-orange-700 mt-1.5">
+                                {csvUploadProgress}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => csvFileInputRef.current?.click()}
+                            disabled={isUploadingCsv}
+                            className="bg-orange-50 hover:bg-orange-100 border border-orange-200 text-orange-700 disabled:opacity-50 font-semibold py-1.5 px-3 rounded-lg text-xs flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+                          >
+                            {isUploadingCsv ? (
+                              <>
+                                <ArrowClockwise size={14} weight="bold" className="animate-spin" />
+                                <span>Đang nạp...</span>
+                              </>
+                            ) : (
+                              <>
+                                <FileCsv size={15} weight="bold" />
+                                <span>Import CSV</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+
+                        {/* Dự phòng 2: Dán JSON ShopeeFood */}
+                        <div className="bg-white rounded-xl border border-stone-200/90 p-3.5 flex flex-col gap-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
+                              <CloudArrowUp size={15} weight="bold" className="text-rose-600 shrink-0" />
+                              <span>Nạp JSON ShopeeFood (dự phòng)</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={openShopeeFoodReportTab}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-semibold cursor-pointer transition-colors"
+                            >
+                              <ArrowSquareOut size={12} />
+                              <span>Mở JSON ShopeeFood</span>
+                            </button>
+                          </div>
+                          <div className="flex items-stretch gap-2">
+                            <textarea
+                              rows={2}
+                              value={foodJsonText}
+                              onChange={(e) => setFoodJsonText(e.target.value)}
+                              placeholder="Dán JSON báo cáo ShopeeFood (tenant=2) vào đây..."
+                              className="flex-1 rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs font-mono text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-rose-400 resize-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleSyncFoodJson()}
+                              disabled={isSyncingFoodJson || !foodJsonText.trim()}
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                            >
+                              <CloudArrowUp size={14} weight="bold" />
+                              <span>{isSyncingFoodJson ? "Đang nạp..." : "Nạp đơn"}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     )}
-                    <span>{csvUploadResult.message}</span>
                   </div>
 
-                  {((csvUploadResult.unmatchedOrders?.length || 0) > 0 || (csvUploadResult.failedOrders?.length || 0) > 0) && (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
-                      <div className="font-bold flex items-center gap-1.5 text-amber-900">
-                        <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
-                        <span>Đơn chưa khớp ví khách:</span>
+                  {/* Thông báo kết quả đồng bộ gọn (chỉ hiện khi có thao tác, đều có nút đóng) */}
+                  {extSyncResult && (
+                    <div
+                      className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                        extSyncResult.success
+                          ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                          : "bg-red-50 text-red-900 border border-red-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {extSyncResult.success ? (
+                          <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                        ) : (
+                          <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                        )}
+                        <span>{extSyncResult.message}</span>
                       </div>
-                      <ul className="m-0 pl-5 flex flex-col gap-0.5">
-                        {csvUploadResult.unmatchedOrders?.map((u) => (
-                          <li key={`unmatched-${u.orderId}`}>
-                            <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
-                          </li>
-                        ))}
-                        {csvUploadResult.failedOrders?.map((f) => (
-                          <li key={`failed-${f.orderId}`}>
-                            <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
-                          </li>
-                        ))}
-                      </ul>
+                      <button
+                        type="button"
+                        onClick={() => setExtSyncResult(null)}
+                        className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                        aria-label="Đóng thông báo Extension"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  {foodSyncResult && (
+                    <div className="flex flex-col gap-2">
+                      <div
+                        className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                          foodSyncResult.success
+                            ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                            : "bg-red-50 text-red-900 border border-red-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          {foodSyncResult.success ? (
+                            <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                          ) : (
+                            <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                          )}
+                          <span>{foodSyncResult.message}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setFoodSyncResult(null)}
+                          className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                          aria-label="Đóng thông báo ShopeeFood"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+
+                      {((foodSyncResult.unmatchedOrders?.length || 0) > 0 || (foodSyncResult.failedOrders?.length || 0) > 0) && (
+                        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
+                          <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                            <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
+                            <span>Đơn ShopeeFood chưa khớp ví khách:</span>
+                          </div>
+                          <ul className="m-0 pl-5 flex flex-col gap-0.5">
+                            {foodSyncResult.unmatchedOrders?.map((u) => (
+                              <li key={`food-unmatched-${u.orderId}`}>
+                                <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
+                              </li>
+                            ))}
+                            {foodSyncResult.failedOrders?.map((f) => (
+                              <li key={`food-failed-${f.orderId}`}>
+                                <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {csvUploadResult && (
+                    <div className="flex flex-col gap-2">
+                      <div
+                        className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                          csvUploadResult.success
+                            ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                            : "bg-red-50 text-red-900 border border-red-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          {csvUploadResult.success ? (
+                            <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                          ) : (
+                            <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                          )}
+                          <span>{csvUploadResult.message}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCsvUploadResult(null)}
+                          className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                          aria-label="Đóng thông báo CSV"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+
+                      {((csvUploadResult.unmatchedOrders?.length || 0) > 0 || (csvUploadResult.failedOrders?.length || 0) > 0) && (
+                        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col gap-1">
+                          <div className="font-bold flex items-center gap-1.5 text-amber-900">
+                            <WarningCircle size={15} weight="fill" className="text-amber-600 shrink-0" />
+                            <span>Đơn chưa khớp ví khách:</span>
+                          </div>
+                          <ul className="m-0 pl-5 flex flex-col gap-0.5">
+                            {csvUploadResult.unmatchedOrders?.map((u) => (
+                              <li key={`unmatched-${u.orderId}`}>
+                                <b className="font-mono">{u.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{u.subId}</code> · {u.productName} · {formatVnd(u.commissionAmount)} ({u.orderedAt ? formatDate(u.orderedAt) : "—"})
+                              </li>
+                            ))}
+                            {csvUploadResult.failedOrders?.map((f) => (
+                              <li key={`failed-${f.orderId}`}>
+                                <b className="font-mono">{f.orderId}</b> · Sub_ID: <code className="bg-amber-100 px-1 rounded">{f.subId}</code> · Lỗi: {f.error}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {tikTokSyncResult && (
+                    <div
+                      className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                        tikTokSyncResult.success
+                          ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                          : "bg-red-50 text-red-900 border border-red-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {tikTokSyncResult.success ? (
+                          <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                        ) : (
+                          <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                        )}
+                        <span>{tikTokSyncResult.message}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTikTokSyncResult(null)}
+                        className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                        aria-label="Đóng thông báo TikTok Shop"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  {lazadaSyncResult && (
+                    <div
+                      className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                        lazadaSyncResult.success
+                          ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                          : "bg-red-50 text-red-900 border border-red-200"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {lazadaSyncResult.success ? (
+                          <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                        ) : (
+                          <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                        )}
+                        <span>{lazadaSyncResult.message}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLazadaSyncResult(null)}
+                        className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                        aria-label="Đóng thông báo Lazada"
+                      >
+                        <X size={14} />
+                      </button>
                     </div>
                   )}
                 </div>
-              )}
-
-              {tikTokSyncResult && (
-                <div
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                    tikTokSyncResult.success
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                      : "bg-red-50 text-red-900 border border-red-200"
-                  }`}
-                >
-                  {tikTokSyncResult.success ? (
-                    <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
-                  ) : (
-                    <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
-                  )}
-                  <span>{tikTokSyncResult.message}</span>
-                </div>
-              )}
-
-              {lazadaSyncResult && (
-                <div
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                    lazadaSyncResult.success
-                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                      : "bg-red-50 text-red-900 border border-red-200"
-                  }`}
-                >
-                  {lazadaSyncResult.success ? (
-                    <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
-                  ) : (
-                    <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
-                  )}
-                  <span>{lazadaSyncResult.message}</span>
-                </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* 1b. KIỂM TOÁN TOÀN BỘ LỊCH SỬ ĐƠN HÀNG (PHÁT HIỆN & SỬA LỖI NHÂN ×1.000) */}
             {orderAudit && (
