@@ -1013,7 +1013,7 @@ export function parseShopeeApiReport(
       : [];
     const firstOrder = ordersArr[0] || null;
 
-    const orderSn = String(
+    const checkoutOrderSn = String(
       checkout.order_sn ?? firstOrder?.order_sn ?? ""
     ).trim();
     const checkoutId = String(
@@ -1024,26 +1024,22 @@ export function parseShopeeApiReport(
     // ShopeeFood `tenant=2` JSON rows omit `"tenant": 2` and ALWAYS leave `order_sn` empty while
     // setting numeric `checkout_id` (= `orders[0].order_id`) and `checkout_cap` / `is_shopee_capped`.
     const looksLikeShopeeFoodV3 =
-      !orderSn &&
+      !checkoutOrderSn &&
       /^\d{7,15}$/.test(checkoutId) &&
       (checkout.checkout_cap !== undefined ||
         checkout.is_shopee_capped !== undefined ||
         (firstOrderId !== "" && firstOrderId === checkoutId));
     const isFood =
-      options?.forcePlatform === "ShopeeFood" ||
-      Number(checkout.tenant) === 2 ||
-      String(checkout.platform || "").toLowerCase() === "shopeefood" ||
-      String(checkout.order_type || "").toLowerCase() === "food" ||
-      utmMediumStr.includes("food") ||
-      looksLikeShopeeFoodV3;
+      options?.forcePlatform === "ShopeeFood"
+        ? true
+        : options?.forcePlatform === "Shopee"
+          ? Number(checkout.tenant) === 2
+          : Number(checkout.tenant) === 2 ||
+            String(checkout.platform || "").toLowerCase() === "shopeefood" ||
+            String(checkout.order_type || "").toLowerCase() === "food" ||
+            utmMediumStr.includes("food") ||
+            looksLikeShopeeFoodV3;
     const platform: "Shopee" | "ShopeeFood" = isFood ? "ShopeeFood" : "Shopee";
-
-    const orderId = orderSn || checkoutId;
-    if (!orderId || orderId.length < 3) continue;
-
-    const dedupKey = `${platform}:${orderId.toUpperCase()}`;
-    if (seenKeys.has(dedupKey)) continue;
-    seenKeys.add(dedupKey);
 
     const { subId, userId } = extractSubIdFromUtmContent(checkout.utm_content, [
       checkout.sub_id,
@@ -1056,173 +1052,266 @@ export function parseShopeeApiReport(
       checkout.sub_1,
     ]);
 
-    // Flatten items from orders[] (Shopee v3 nests orders[].items[])
-    const allItems: Record<string, unknown>[] = [];
-    for (const ord of ordersArr) {
-      if (Array.isArray(ord?.items)) {
-        for (const it of ord.items as Record<string, unknown>[]) {
-          if (it && typeof it === "object") allItems.push(it);
+    // Multi-shop Shopee (`tenant=0`) checkouts can contain multiple distinct `order_sn` entries in `orders[]`.
+    // Split those into individual orders so every shop order is tracked accurately instead of dropping orders[1..N].
+    const distinctShopeeSubOrders = !isFood
+      ? ordersArr.filter((ord) => ord && typeof ord === "object" && String(ord.order_sn || "").trim().length >= 3)
+      : [];
+    const distinctOrderSnSet = new Set(
+      distinctShopeeSubOrders.map((ord) => String(ord.order_sn || "").trim().toUpperCase())
+    );
+    const splitBySubOrder = distinctShopeeSubOrders.length > 1 && distinctOrderSnSet.size > 1;
+
+    const totalCheckoutItemsCommRaw = splitBySubOrder
+      ? distinctShopeeSubOrders.reduce((sum, ord) => {
+          const items = Array.isArray(ord.items) ? (ord.items as Record<string, unknown>[]) : [];
+          return (
+            sum +
+            items.reduce((s, it) => {
+              if (!it || typeof it !== "object") return s;
+              if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) return s;
+              const c = Number(it.item_commission ?? 0);
+              return s + (Number.isFinite(c) && c > 0 ? c : 0);
+            }, 0)
+          );
+        }, 0)
+      : 0;
+
+    const checkoutCapRaw = (() => {
+      for (const rawField of [
+        checkout.capped_commission,
+        checkout.affiliate_net_commission,
+        checkout.estimated_total_commission,
+        checkout.estimated_total_commission_with_mcn,
+      ]) {
+        const n = Number(rawField);
+        if (rawField !== undefined && rawField !== null && rawField !== "" && Number.isFinite(n) && n >= 0) {
+          return n;
         }
       }
-    }
+      return null;
+    })();
 
-    const conversionStatus = Number(checkout.conversion_status ?? 0);
-    const displayOrderStatus = Number(firstOrder?.display_order_status ?? 0);
-    const allItemsFraudOrRejected =
-      allItems.length > 0 &&
-      allItems.every(
-        (it) =>
-          Number(it.is_fraud ?? 0) === 1 ||
-          Number(it.fraud_status ?? 0) === 3 ||
-          Number(it.affiliate_item_status ?? 0) === 3
-      );
-    const isRejected =
-      conversionStatus === 3 ||
-      displayOrderStatus === 3 ||
-      allItemsFraudOrRejected;
+    const units: Array<{
+      orderId: string;
+      unitOrder: Record<string, unknown> | null;
+      unitItems: Record<string, unknown>[];
+      isSplitSubOrder: boolean;
+    }> = splitBySubOrder
+      ? distinctShopeeSubOrders.map((ord) => ({
+          orderId: String(ord.order_sn || "").trim(),
+          unitOrder: ord,
+          unitItems: Array.isArray(ord.items)
+            ? (ord.items as Record<string, unknown>[]).filter((it) => Boolean(it && typeof it === "object"))
+            : [],
+          isSplitSubOrder: true,
+        }))
+      : [
+          {
+            orderId: checkoutOrderSn || checkoutId,
+            unitOrder: firstOrder,
+            unitItems: ordersArr.flatMap((ord) =>
+              Array.isArray(ord?.items)
+                ? (ord.items as Record<string, unknown>[]).filter((it) => Boolean(it && typeof it === "object"))
+                : []
+            ),
+            isSplitSubOrder: false,
+          },
+        ];
 
-    // Order value = sum of raw actual_amount across items (already includes qty & voucher discounts)
-    const rawItemsActualSum = allItems.reduce((sum, it) => {
-      const a = Number(it.actual_amount ?? 0);
-      return sum + (Number.isFinite(a) && a > 0 ? a : 0);
-    }, 0);
-    const orderValue =
-      rawItemsActualSum > 0
-        ? toShopeeVnd(rawItemsActualSum, moneyScale)
-        : toShopeeVnd(checkout.actual_amount ?? checkout.gmv ?? checkout.order_amount, moneyScale);
+    for (const unit of units) {
+      const orderId = unit.orderId;
+      if (!orderId || orderId.length < 3) continue;
 
-    // Commission = capped_commission / affiliate_net_commission / estimated_total_commission / sum(item_commission)
-    let commissionAmount = 0;
-    if (!isRejected) {
-      const cappedRaw = Number(checkout.capped_commission);
-      const netAffRaw = Number(checkout.affiliate_net_commission);
-      const estTotalRaw = Number(checkout.estimated_total_commission);
-      const estMcnRaw = Number(checkout.estimated_total_commission_with_mcn);
-      const itemsCommRaw = allItems.reduce((sum, it) => {
-        if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) {
-          return sum;
-        }
-        const c = Number(it.item_commission ?? 0);
-        return sum + (Number.isFinite(c) && c > 0 ? c : 0);
+      const dedupKey = `${platform}:${orderId.toUpperCase()}`;
+      if (seenKeys.has(dedupKey)) continue;
+      seenKeys.add(dedupKey);
+
+      const allItems = unit.unitItems;
+      const unitOrder = unit.unitOrder;
+
+      const conversionStatus = Number(checkout.conversion_status ?? 0);
+      const displayOrderStatus = Number(unitOrder?.display_order_status ?? 0);
+      const unitOrderStatusStr = String(unitOrder?.order_status ?? "").toUpperCase();
+      const isUnitOrderCancelled =
+        unitOrderStatusStr.includes("CANCEL") ||
+        unitOrderStatusStr.includes("INVALID") ||
+        unitOrderStatusStr.includes("REJECT") ||
+        unitOrderStatusStr.includes("RETURN") ||
+        unitOrderStatusStr.includes("REFUND");
+      const allItemsFraudOrRejected =
+        allItems.length > 0 &&
+        allItems.every(
+          (it) =>
+            Number(it.is_fraud ?? 0) === 1 ||
+            Number(it.fraud_status ?? 0) === 3 ||
+            Number(it.affiliate_item_status ?? 0) === 3
+        );
+      const isRejected =
+        conversionStatus === 3 ||
+        displayOrderStatus === 3 ||
+        isUnitOrderCancelled ||
+        allItemsFraudOrRejected;
+
+      // Order value = sum of raw actual_amount across items (already includes qty & voucher discounts)
+      const rawItemsActualSum = allItems.reduce((sum, it) => {
+        const a = Number(it.actual_amount ?? 0);
+        return sum + (Number.isFinite(a) && a > 0 ? a : 0);
       }, 0);
+      const orderValue =
+        rawItemsActualSum > 0
+          ? toShopeeVnd(rawItemsActualSum, moneyScale)
+          : unit.isSplitSubOrder
+            ? toShopeeVnd(unitOrder?.actual_amount ?? unitOrder?.order_amount, moneyScale)
+            : toShopeeVnd(checkout.actual_amount ?? checkout.gmv ?? checkout.order_amount, moneyScale);
 
-      if (Number.isFinite(cappedRaw) && cappedRaw >= 0 && checkout.capped_commission !== undefined && checkout.capped_commission !== null && checkout.capped_commission !== "") {
-        commissionAmount = toShopeeVnd(cappedRaw, moneyScale);
-      } else if (Number.isFinite(netAffRaw) && netAffRaw >= 0 && checkout.affiliate_net_commission !== undefined && checkout.affiliate_net_commission !== null && checkout.affiliate_net_commission !== "") {
-        commissionAmount = toShopeeVnd(netAffRaw, moneyScale);
-      } else if (Number.isFinite(estTotalRaw) && estTotalRaw >= 0 && checkout.estimated_total_commission !== undefined && checkout.estimated_total_commission !== null && checkout.estimated_total_commission !== "") {
-        commissionAmount = toShopeeVnd(estTotalRaw, moneyScale);
-      } else if (Number.isFinite(estMcnRaw) && estMcnRaw >= 0 && checkout.estimated_total_commission_with_mcn !== undefined && checkout.estimated_total_commission_with_mcn !== null && checkout.estimated_total_commission_with_mcn !== "") {
-        commissionAmount = toShopeeVnd(estMcnRaw, moneyScale);
-      } else if (itemsCommRaw > 0) {
-        commissionAmount = toShopeeVnd(itemsCommRaw, moneyScale);
+      // Commission = capped_commission / affiliate_net_commission / estimated_total_commission / sum(item_commission)
+      let commissionAmount = 0;
+      if (!isRejected) {
+        const itemsCommRaw = allItems.reduce((sum, it) => {
+          if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) {
+            return sum;
+          }
+          const c = Number(it.item_commission ?? 0);
+          return sum + (Number.isFinite(c) && c > 0 ? c : 0);
+        }, 0);
+
+        if (unit.isSplitSubOrder) {
+          if (itemsCommRaw > 0) {
+            // If checkout-level cap reduced total commission below sum of items, scale proportionally
+            const scaledRaw =
+              checkoutCapRaw !== null && totalCheckoutItemsCommRaw > 0 && checkoutCapRaw < totalCheckoutItemsCommRaw
+                ? Math.round((itemsCommRaw * checkoutCapRaw) / totalCheckoutItemsCommRaw)
+                : itemsCommRaw;
+            commissionAmount = toShopeeVnd(scaledRaw, moneyScale);
+          } else {
+            commissionAmount = toShopeeVnd(unitOrder?.order_commission ?? unitOrder?.commission, moneyScale);
+          }
+        } else {
+          const cappedRaw = Number(checkout.capped_commission);
+          const netAffRaw = Number(checkout.affiliate_net_commission);
+          const estTotalRaw = Number(checkout.estimated_total_commission);
+          const estMcnRaw = Number(checkout.estimated_total_commission_with_mcn);
+
+          if (Number.isFinite(cappedRaw) && cappedRaw >= 0 && checkout.capped_commission !== undefined && checkout.capped_commission !== null && checkout.capped_commission !== "") {
+            commissionAmount = toShopeeVnd(cappedRaw, moneyScale);
+          } else if (Number.isFinite(netAffRaw) && netAffRaw >= 0 && checkout.affiliate_net_commission !== undefined && checkout.affiliate_net_commission !== null && checkout.affiliate_net_commission !== "") {
+            commissionAmount = toShopeeVnd(netAffRaw, moneyScale);
+          } else if (Number.isFinite(estTotalRaw) && estTotalRaw >= 0 && checkout.estimated_total_commission !== undefined && checkout.estimated_total_commission !== null && checkout.estimated_total_commission !== "") {
+            commissionAmount = toShopeeVnd(estTotalRaw, moneyScale);
+          } else if (Number.isFinite(estMcnRaw) && estMcnRaw >= 0 && checkout.estimated_total_commission_with_mcn !== undefined && checkout.estimated_total_commission_with_mcn !== null && checkout.estimated_total_commission_with_mcn !== "") {
+            commissionAmount = toShopeeVnd(estMcnRaw, moneyScale);
+          } else if (itemsCommRaw > 0) {
+            commissionAmount = toShopeeVnd(itemsCommRaw, moneyScale);
+          }
+        }
       }
-    }
 
-    // Build descriptive product / restaurant name
-    const sortedItems = [...allItems].sort(
-      (a, b) => (Number(b.item_commission ?? 0) || Number(b.actual_amount ?? 0)) - (Number(a.item_commission ?? 0) || Number(a.actual_amount ?? 0))
-    );
-    const primaryItem = sortedItems[0] || null;
-    const shopName = String(primaryItem?.shop_name ?? checkout.shop_name ?? "").trim();
-    const primaryItemName = String(primaryItem?.item_name ?? checkout.item_name ?? "").trim();
-    const distinctItemNames = Array.from(
-      new Set(allItems.map((it) => String(it.item_name || "").trim()).filter(Boolean))
-    );
-    let productName: string;
-    if (isFood) {
-      const baseDish =
-        distinctItemNames.length > 1 && primaryItemName
-          ? `${primaryItemName} (+${distinctItemNames.length - 1} món)`
-          : primaryItemName;
-      if (shopName && baseDish && !baseDish.toLowerCase().includes(shopName.toLowerCase())) {
-        productName = `${shopName} · ${baseDish}`;
+      // Build descriptive product / restaurant name
+      const sortedItems = [...allItems].sort(
+        (a, b) => (Number(b.item_commission ?? 0) || Number(b.actual_amount ?? 0)) - (Number(a.item_commission ?? 0) || Number(a.actual_amount ?? 0))
+      );
+      const primaryItem = sortedItems[0] || null;
+      const shopName = String(primaryItem?.shop_name ?? unitOrder?.shop_name ?? checkout.shop_name ?? "").trim();
+      const primaryItemName = String(primaryItem?.item_name ?? checkout.item_name ?? "").trim();
+      const distinctItemNames = Array.from(
+        new Set(allItems.map((it) => String(it.item_name || "").trim()).filter(Boolean))
+      );
+      let productName: string;
+      if (isFood) {
+        const baseDish =
+          distinctItemNames.length > 1 && primaryItemName
+            ? `${primaryItemName} (+${distinctItemNames.length - 1} món)`
+            : primaryItemName;
+        if (shopName && baseDish && !baseDish.toLowerCase().includes(shopName.toLowerCase())) {
+          productName = `${shopName} · ${baseDish}`;
+        } else {
+          productName = shopName || baseDish || "Đơn ShopeeFood";
+        }
       } else {
-        productName = shopName || baseDish || "Đơn ShopeeFood";
+        productName =
+          distinctItemNames.length > 1 && primaryItemName
+            ? `${primaryItemName} (+${distinctItemNames.length - 1} sp)`
+            : primaryItemName || shopName || "Sản phẩm Shopee";
       }
-    } else {
-      productName =
-        distinctItemNames.length > 1 && primaryItemName
-          ? `${primaryItemName} (+${distinctItemNames.length - 1} sp)`
-          : primaryItemName || shopName || "Sản phẩm Shopee";
-    }
 
-    // Timestamps (unix seconds; 0 = not yet occurred)
-    const orderedDate =
-      parseUnixSec(checkout.purchase_time) ||
-      parseUnixSec(checkout.click_time) ||
-      new Date();
-    const completedDate =
-      parseUnixSec(checkout.checkout_complete_time) ||
-      parseUnixSec(firstOrder?.complete_time) ||
-      null;
+      // Timestamps (unix seconds; 0 = not yet occurred)
+      const orderedDate =
+        parseUnixSec(checkout.purchase_time) ||
+        parseUnixSec(checkout.click_time) ||
+        new Date();
+      const completedDate =
+        parseUnixSec(unitOrder?.complete_time) ||
+        parseUnixSec(checkout.checkout_complete_time) ||
+        null;
 
-    // Payment validation check — only mark 'completed' when Shopee confirms payment settlement
-    const valInfo =
-      checkout.report_payment_validation_info &&
-      typeof checkout.report_payment_validation_info === "object"
-        ? (checkout.report_payment_validation_info as Record<string, unknown>)
-        : null;
-    const valStatusStr = String(
-      valInfo?.validation_status ?? valInfo?.payment_status ?? checkout.commission_status ?? ""
-    ).toLowerCase();
-    const isPaid =
-      valStatusStr.includes("paid") ||
-      valStatusStr.includes("đã thanh toán") ||
-      (valInfo?.paid_time !== undefined && Number(valInfo.paid_time) > 0);
+      // Payment validation check — only mark 'completed' when Shopee confirms payment settlement
+      const valInfo =
+        checkout.report_payment_validation_info &&
+        typeof checkout.report_payment_validation_info === "object"
+          ? (checkout.report_payment_validation_info as Record<string, unknown>)
+          : null;
+      const valStatusStr = String(
+        valInfo?.validation_status ?? valInfo?.payment_status ?? checkout.commission_status ?? ""
+      ).toLowerCase();
+      const isPaid =
+        valStatusStr.includes("paid") ||
+        valStatusStr.includes("đã thanh toán") ||
+        (valInfo?.paid_time !== undefined && Number(valInfo.paid_time) > 0);
 
-    const completedLabel = formatVnDateShort(completedDate);
-    const platformLabel = isFood ? "ShopeeFood" : "Shopee";
-    const completedTag = completedLabel ? `${platformLabel} HT ${completedLabel}` : "";
+      const completedLabel = formatVnDateShort(completedDate);
+      const platformLabel = isFood ? "ShopeeFood" : "Shopee";
+      const completedTag = completedLabel ? `${platformLabel} HT ${completedLabel}` : "";
 
-    let status: "pending" | "completed" | "rejected" = "pending";
-    let note: string | undefined;
-    if (isRejected) {
-      status = "rejected";
-      note = isFood
-        ? "ShopeeFood đã hủy hoặc từ chối hoa hồng đơn hàng này"
-        : "Shopee đã hủy hoặc từ chối hoa hồng đơn hàng này";
-    } else if (isPaid) {
-      status = "completed";
-      note = completedTag || undefined;
-    } else if (conversionStatus === 2 || displayOrderStatus === 2) {
-      status = "pending";
-      note = completedTag
-        ? `${completedTag} · Chờ Shopee đối soát`
-        : `${platformLabel} hoàn tất · Chờ Shopee đối soát`;
-    } else {
-      status = "pending";
-      note = isFood ? "Đơn ShopeeFood · Chờ Shopee đối soát" : "Chờ Shopee đối soát";
-    }
+      let status: "pending" | "completed" | "rejected" = "pending";
+      let note: string | undefined;
+      if (isRejected) {
+        status = "rejected";
+        note = isFood
+          ? "ShopeeFood đã hủy hoặc từ chối hoa hồng đơn hàng này"
+          : "Shopee đã hủy hoặc từ chối hoa hồng đơn hàng này";
+      } else if (isPaid) {
+        status = "completed";
+        note = completedTag || undefined;
+      } else if (conversionStatus === 2 || displayOrderStatus === 2) {
+        status = "pending";
+        note = completedTag
+          ? `${completedTag} · Chờ Shopee đối soát`
+          : `${platformLabel} hoàn tất · Chờ Shopee đối soát`;
+      } else {
+        status = "pending";
+        note = isFood ? "Đơn ShopeeFood · Chờ Shopee đối soát" : "Chờ Shopee đối soát";
+      }
 
-    const netCommission = isRejected ? 0 : Math.round(commissionAmount * 0.89);
-    const cashbackAmount = isRejected ? 0 : Math.round(netCommission * safeMultiplier);
+      const netCommission = isRejected ? 0 : Math.round(commissionAmount * 0.89);
+      const cashbackAmount = isRejected ? 0 : Math.round(netCommission * safeMultiplier);
 
-    const parsedOrder: ParsedShopeeOrder = {
-      orderId,
-      platform,
-      subId,
-      userId,
-      productName,
-      orderValue,
-      commissionAmount,
-      netCommission,
-      cashbackAmount,
-      status,
-      orderedAt: orderedDate.toISOString(),
-      completedAt: completedDate ? completedDate.toISOString() : undefined,
-      rawStatus: String(checkout.conversion_status ?? firstOrder?.order_status ?? "pending"),
-      rawCommissionStatus: valStatusStr || undefined,
-      note,
-    };
+      const parsedOrder: ParsedShopeeOrder = {
+        orderId,
+        platform,
+        subId,
+        userId,
+        productName,
+        orderValue,
+        commissionAmount,
+        netCommission,
+        cashbackAmount,
+        status,
+        orderedAt: orderedDate.toISOString(),
+        completedAt: completedDate ? completedDate.toISOString() : undefined,
+        rawStatus: String(checkout.conversion_status ?? unitOrder?.order_status ?? "pending"),
+        rawCommissionStatus: valStatusStr || undefined,
+        note,
+      };
 
-    if (userId) {
-      validOrders.push(parsedOrder);
-      totalCommission += commissionAmount;
-      totalNetCommission += netCommission;
-      totalCashback += cashbackAmount;
-    } else {
-      unmatchedOrders.push(parsedOrder);
+      if (userId) {
+        validOrders.push(parsedOrder);
+        totalCommission += commissionAmount;
+        totalNetCommission += netCommission;
+        totalCashback += cashbackAmount;
+      } else {
+        unmatchedOrders.push(parsedOrder);
+      }
     }
   }
 

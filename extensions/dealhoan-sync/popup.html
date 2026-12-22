@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DealHoàn Sync</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="card">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon-48.png" width="26" height="26" alt="DealHoàn" />
+        <div>
+          <div class="brand-name">DealHoàn Sync</div>
+          <div class="brand-sub">Shopee + ShopeeFood</div>
+        </div>
+      </div>
+      <span id="status-pill" class="pill pill-idle">Đang tải...</span>
+    </header>
+
+    <section class="status-box">
+      <div class="status-msg" id="last-message">Đang kiểm tra trạng thái...</div>
+      <div class="status-meta">
+        <span>Gần nhất: <strong id="last-sync-time">—</strong></span>
+        <span>Kế tiếp: <strong id="next-sync-time">—</strong></span>
+      </div>
+    </section>
+
+    <button id="btn-sync-now" class="btn-primary" type="button">
+      Đồng bộ Shopee + ShopeeFood ngay
+    </button>
+
+    <section class="interval-section">
+      <div class="section-label">Tự đồng bộ ngầm khi mở Chrome</div>
+      <div class="segmented" role="group" aria-label="Chu kỳ đồng bộ">
+        <button type="button" class="seg-btn" data-interval="30">30 phút</button>
+        <button type="button" class="seg-btn" data-interval="60">60 phút</button>
+        <button type="button" class="seg-btn" data-interval="0">Tắt</button>
+      </div>
+    </section>
+
+    <div class="quick-links">
+      <a href="https://affiliate.shopee.vn/report/conversion_report" target="_blank" rel="noopener noreferrer">
+        Mở Shopee Affiliate ↗
+      </a>
+      <a id="link-admin" href="https://www.dealhoan.com/admin" target="_blank" rel="noopener noreferrer">
+        Mở Admin DealHoàn ↗
+      </a>
+    </div>
+
+    <details class="advanced">
+      <summary>Cài đặt nâng cao</summary>
+      <div class="adv-body">
+        <label class="field">
+          <span>URL DealHoàn</span>
+          <input id="input-site-url" type="url" placeholder="https://www.dealhoan.com" />
+        </label>
+        <label class="field">
+          <span>Mã CRON_SECRET (tùy chọn — không bắt buộc nếu đã đăng nhập Admin)</span>
+          <input id="input-cron-secret" type="password" placeholder="Để trống = dùng phiên Admin Chrome" />
+        </label>
+        <button id="btn-save-adv" class="btn-secondary" type="button">Lưu cài đặt</button>
+        <div id="adv-feedback" class="adv-feedback"></div>
+      </div>
+    </details>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

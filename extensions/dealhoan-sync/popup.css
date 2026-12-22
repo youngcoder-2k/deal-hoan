@@ -1,0 +1,265 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 340px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: #f5f3f0;
+  color: #20242e;
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.card {
+  background: #ffffff;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand img {
+  display: block;
+  border-radius: 7px;
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #1c1917;
+  line-height: 1.2;
+}
+
+.brand-sub {
+  font-size: 11px;
+  color: #78716c;
+  font-weight: 500;
+}
+
+.pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.pill-idle {
+  background: #f5f5f4;
+  color: #57534e;
+}
+
+.pill-ok {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.pill-syncing {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.pill-warn {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.pill-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.status-box {
+  background: #fcfaf8;
+  border: 1px solid #ece7e1;
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.status-msg {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #292524;
+  word-break: break-word;
+}
+
+.status-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: #78716c;
+  border-top: 1px dashed #e7e5e4;
+  padding-top: 7px;
+}
+
+.status-meta strong {
+  color: #44403c;
+  font-weight: 600;
+}
+
+.btn-primary {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  background: #f24919;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.btn-primary:hover {
+  background: #dc3c0f;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.interval-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.section-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #57534e;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: #f5f5f4;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  border-radius: 7px;
+  padding: 7px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #57534e;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.seg-btn.active {
+  background: #ffffff;
+  color: #ea580c;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.quick-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.quick-links a {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ea580c;
+  text-decoration: none;
+}
+
+.quick-links a:hover {
+  text-decoration: underline;
+}
+
+.advanced {
+  border-top: 1px solid #f0ece7;
+  padding-top: 10px;
+}
+
+.advanced summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: #78716c;
+  cursor: pointer;
+  user-select: none;
+}
+
+.adv-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field span {
+  font-size: 11px;
+  color: #57534e;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  border: 1px solid #d6d3d1;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  color: #1c1917;
+  outline: none;
+}
+
+.field input:focus {
+  border-color: #f24919;
+}
+
+.btn-secondary {
+  border: 1px solid #e7e5e4;
+  background: #fafaf9;
+  color: #292524;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-secondary:hover {
+  background: #f5f5f4;
+}
+
+.adv-feedback {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #047857;
+  min-height: 15px;
+}

@@ -1,0 +1,24 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "modifyHeaders",
+      "requestHeaders": [
+        {
+          "header": "Referer",
+          "operation": "set",
+          "value": "https://affiliate.shopee.vn/report/conversion_report"
+        },
+        {
+          "header": "Origin",
+          "operation": "remove"
+        }
+      ]
+    },
+    "condition": {
+      "urlFilter": "||affiliate.shopee.vn/api/v3/report/list",
+      "resourceTypes": ["xmlhttprequest", "other"]
+    }
+  }
+]

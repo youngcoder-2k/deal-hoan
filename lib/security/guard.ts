@@ -35,6 +35,8 @@ export interface RequestSecurityContext {
   ip: string;
   country: string | null;
   city: string | null;
+  authorization?: string | null;
+  extensionSyncClient?: string | null;
 }
 
 export interface SecurityDecision {
@@ -151,6 +153,29 @@ export function isTripwirePath(pathname: string): boolean {
 
 export function isServerToServerApi(pathname: string): boolean {
   return SERVER_TO_SERVER_API_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+const CHROME_EXTENSION_ORIGIN_RE = /^chrome-extension:\/\/[a-z]{32}$/i;
+
+/**
+ * Allows the private DealHoàn Chrome Extension (or Bearer-authenticated VPS worker)
+ * to POST orders exclusively to `/api/admin/shopee/sync`.
+ * Every foreign web origin (`http://` / `https://`) remains strictly blocked.
+ */
+export function isAllowedShopeeSyncIngestionRequest(ctx: RequestSecurityContext): boolean {
+  if (ctx.pathname !== "/api/admin/shopee/sync" || ctx.method.toUpperCase() !== "POST") {
+    return false;
+  }
+  const auth = (ctx.authorization || "").trim();
+  if (/^Bearer\s+\S{8,}$/i.test(auth)) {
+    return true;
+  }
+  const rawOrigin = (ctx.origin || "").trim();
+  const extHeader = (ctx.extensionSyncClient || "").trim();
+  if (extHeader === "chrome-ext-v1" && (!rawOrigin || CHROME_EXTENSION_ORIGIN_RE.test(rawOrigin))) {
+    return true;
+  }
+  return false;
 }
 
 export function isAllowedSeoBot(userAgent: string): boolean {
@@ -307,6 +332,31 @@ export function evaluateRequestSecurity(ctx: RequestSecurityContext): SecurityDe
 
   // 4. API-specific strict origin, cross-site, scraper, and rate-limit enforcement
   if (isApi) {
+    if (isAllowedShopeeSyncIngestionRequest(ctx)) {
+      // Still block explicit foreign http/https origins or referers even if headers are spoofed
+      if (origin && /^https?:\/\//i.test(origin.trim()) && originHost && !isFirstPartyHost(originHost, host)) {
+        return {
+          blocked: true,
+          status: 403,
+          action: "foreign_origin_blocked",
+          reason: `Domain lạ (${originHost}) gọi API ${pathname}`,
+          level: "error",
+          foreignHost: originHost,
+        };
+      }
+      if (refererHost && !isFirstPartyHost(refererHost, host)) {
+        return {
+          blocked: true,
+          status: 403,
+          action: "foreign_origin_blocked",
+          reason: `Referer lạ (${refererHost}) gọi API ${pathname}`,
+          level: "error",
+          foreignHost: refererHost,
+        };
+      }
+      return { blocked: false };
+    }
+
     if (originHost && !isFirstPartyHost(originHost, host)) {
       return {
         blocked: true,

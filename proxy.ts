@@ -60,6 +60,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     ip,
     country,
     city,
+    authorization: request.headers.get("authorization"),
+    extensionSyncClient: request.headers.get("x-dealhoan-sync-client"),
   });
 
   if (decision.action) {

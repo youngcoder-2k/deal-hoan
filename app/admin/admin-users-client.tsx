@@ -579,6 +579,90 @@ export default function AdminUsersClient({
   const [showFoodSync, setShowFoodSync] = useState(false);
   const [foodJsonText, setFoodJsonText] = useState("");
   const [isSyncingFoodJson, setIsSyncingFoodJson] = useState(false);
+  const [extSyncStatus, setExtSyncStatus] = useState<{
+    installed: boolean;
+    syncing: boolean;
+    intervalMinutes: number;
+    status: string;
+    lastSyncAt: string | null;
+    lastMessage: string;
+  } | null>(null);
+  const [isTriggeringExtSync, setIsTriggeringExtSync] = useState(false);
+  const [extSyncResult, setExtSyncResult] = useState<{
+    success: boolean;
+    message: string;
+  } | null>(null);
+  const extSyncReqRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      const msg = event.data as {
+        source?: string;
+        type?: string;
+        requestId?: string;
+        data?: {
+          ok?: boolean;
+          syncing?: boolean;
+          message?: string;
+          config?: { intervalMinutes?: number };
+          state?: { status?: string; lastSyncAt?: string | null; lastMessage?: string };
+        };
+      };
+      if (!msg || msg.source !== "dealhoan-sync-ext") return;
+
+      if (msg.type === "DH_EXT_STATUS" && msg.data?.ok) {
+        setExtSyncStatus({
+          installed: true,
+          syncing: Boolean(msg.data.syncing),
+          intervalMinutes: Number(msg.data.config?.intervalMinutes ?? 30),
+          status: String(msg.data.state?.status || "idle"),
+          lastSyncAt: msg.data.state?.lastSyncAt || null,
+          lastMessage: String(msg.data.state?.lastMessage || ""),
+        });
+        return;
+      }
+
+      if (msg.type === "DH_EXT_SYNC_RESULT" && (!extSyncReqRef.current || msg.requestId === extSyncReqRef.current)) {
+        extSyncReqRef.current = null;
+        setIsTriggeringExtSync(false);
+        const ok = Boolean(msg.data?.ok);
+        const message = String(
+          msg.data?.message ||
+            (ok ? "Đã đồng bộ Shopee + ShopeeFood thành công." : "Đồng bộ qua Extension thất bại.")
+        );
+        setExtSyncResult({ success: ok, message });
+        setToastMsg(ok ? `✓ ${message}` : `⚠️ ${message}`);
+        setTimeout(() => setToastMsg(null), 4500);
+        if (ok) {
+          void Promise.allSettled([reloadUsers(), loadShopeeSyncConfig()]);
+        }
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: "dealhoan-admin-page", type: "DH_EXT_PING" }, window.location.origin);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  const handleTriggerExtSync = () => {
+    if (typeof window === "undefined" || isTriggeringExtSync) return;
+    const reqId = `ext_${Date.now()}`;
+    extSyncReqRef.current = reqId;
+    setIsTriggeringExtSync(true);
+    setExtSyncResult(null);
+    window.postMessage(
+      { source: "dealhoan-admin-page", type: "DH_EXT_SYNC_NOW", requestId: reqId },
+      window.location.origin
+    );
+    setTimeout(() => {
+      if (extSyncReqRef.current === reqId) {
+        extSyncReqRef.current = null;
+        setIsTriggeringExtSync(false);
+      }
+    }, 90_000);
+  };
   const [foodSyncResult, setFoodSyncResult] = useState<{
     success: boolean;
     message: string;
@@ -3336,6 +3420,100 @@ export default function AdminUsersClient({
                 onChange={handleCsvUpload}
                 className="hidden"
               />
+
+              {/* Thanh 1-Click Extension DealHoàn Sync (tự hiện khi đã cài Chrome Extension) */}
+              {extSyncStatus?.installed && (
+                <div className="bg-gradient-to-r from-orange-50/90 via-white to-emerald-50/60 rounded-xl border border-orange-200/80 px-4 py-2.5 shadow-xs flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shrink-0">
+                      <Lightning size={16} weight="fill" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-stone-900">
+                          Extension DealHoàn Sync (Shopee + ShopeeFood)
+                        </span>
+                        <span
+                          className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
+                            extSyncStatus.status === "shopee_login_required"
+                              ? "bg-red-100 text-red-700"
+                              : extSyncStatus.intervalMinutes > 0
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-stone-100 text-stone-600"
+                          }`}
+                        >
+                          {extSyncStatus.status === "shopee_login_required"
+                            ? "Hết phiên Shopee"
+                            : extSyncStatus.intervalMinutes > 0
+                              ? `Tự động · ${extSyncStatus.intervalMinutes}p/lần`
+                              : "Chế độ thủ công"}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-stone-500 truncate mt-0.5">
+                        {extSyncStatus.lastMessage || "Sẵn sàng đồng bộ tự động cả Shopee và ShopeeFood"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {extSyncStatus.status === "shopee_login_required" && (
+                      <a
+                        href="https://affiliate.shopee.vn/report/conversion_report"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 text-xs font-semibold"
+                      >
+                        <ArrowSquareOut size={13} />
+                        <span>Đăng nhập Shopee</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleTriggerExtSync}
+                      disabled={isTriggeringExtSync || extSyncStatus.syncing}
+                      className="bg-orange-600 hover:bg-orange-700 disabled:opacity-55 text-white font-semibold py-1.5 px-3.5 rounded-lg text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <ArrowClockwise
+                        size={14}
+                        weight="bold"
+                        className={isTriggeringExtSync || extSyncStatus.syncing ? "animate-spin" : ""}
+                      />
+                      <span>
+                        {isTriggeringExtSync || extSyncStatus.syncing
+                          ? "Đang đồng bộ..."
+                          : "Đồng bộ Shopee + Food"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {extSyncResult && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                    extSyncResult.success
+                      ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                      : "bg-red-50 text-red-900 border border-red-200"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {extSyncResult.success ? (
+                      <CheckCircle size={16} weight="fill" className="text-emerald-600 shrink-0" />
+                    ) : (
+                      <WarningCircle size={16} weight="fill" className="text-red-600 shrink-0" />
+                    )}
+                    <span>{extSyncResult.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExtSyncResult(null)}
+                    className="p-0.5 opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                    aria-label="Đóng thông báo Extension"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                 {/* Shopee */}

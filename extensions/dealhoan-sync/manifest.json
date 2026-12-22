@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "DealHoàn Sync — Shopee & ShopeeFood",
+  "version": "1.0.0",
+  "description": "Tự động đồng bộ ngầm đơn Shopee và ShopeeFood Affiliate về DealHoàn mỗi 30 phút bằng phiên Chrome có sẵn.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "DealHoàn Sync",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "permissions": [
+    "alarms",
+    "storage",
+    "notifications",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "https://affiliate.shopee.vn/*",
+    "https://www.dealhoan.com/*",
+    "https://dealhoan.com/*",
+    "http://localhost:3000/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "shopee_native_headers",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.dealhoan.com/admin*",
+        "https://dealhoan.com/admin*",
+        "http://localhost:3000/admin*"
+      ],
+      "js": ["content-admin.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
