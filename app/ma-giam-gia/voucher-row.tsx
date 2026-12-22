@@ -26,11 +26,17 @@ function isBannerOnly(post: LiveVoucherPost) {
     !post.links.some(({ cleanShopeeUrl }) => /shopee\.vn\/user\/voucher-wallet/i.test(cleanShopeeUrl));
 }
 
+const SHOPEE_VOUCHER_WALLET_LINK: LiveVoucherLink = {
+  label: "Mở Kho Voucher Shopee",
+  cleanShopeeUrl: "https://shopee.vn/user/voucher-wallet",
+  isProduct: false,
+};
+
 function actionLabel(link: LiveVoucherLink) {
   if (link.isProduct) return "Săn ngay";
-  if (/list/i.test(link.label)) return "Xem sản phẩm";
-  if (/kho voucher/i.test(link.label)) return "Kho voucher";
-  if (/nhập mã/i.test(link.label)) return "Nhập mã";
+  if (/list/i.test(link.label)) return "Xem món áp mã";
+  if (/kho voucher/i.test(link.label)) return "Mở Kho Voucher";
+  if (/nhập mã/i.test(link.label)) return "Nhập mã Shopee";
   return "Lưu trên Shopee";
 }
 
@@ -51,10 +57,13 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
   const codes = isBannerOnly(post) ? [] : post.codes;
   const code = codes[0];
   const primary = post.links[0];
+  const targetShopeeLink = primary || SHOPEE_VOUCHER_WALLET_LINK;
   const copied = (value: string) => copiedKey === `${post.id}:${value}`;
+  const isPrimaryCodeCopied = Boolean(code && copied(code));
   const posted = getVietnamNowParts(Date.parse(post.postedAt));
   const timestamp = [posted.hour, posted.minute].map(n => String(n).padStart(2, "0")).join(":");
   const toggle = () => setExpanded(!expanded);
+  const multiLinksNoCode = !code && post.links.length > 1;
   const moreActions = post.links.length + codes.length > 1;
   const bodyDifferent = Boolean(post.body && post.body.trim() !== post.title.trim());
 
@@ -62,7 +71,7 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
     <article className={s.item}>
       <div className={s.row}>
         <button type="button" className={s.summary} aria-expanded={expanded}
-          aria-controls={detailsId} onClick={toggle} title={expanded ? "Thu gọn" : "Xem chi tiết"}>
+          aria-controls={detailsId} onClick={toggle} title={expanded ? "Thu gọn" : "Xem hướng dẫn & chi tiết"}>
           <span className={s.tile}><Icon weight="light" aria-hidden="true" /></span>
           <span className={s.copy}>
             <span className={s.titleLine}>
@@ -77,12 +86,17 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
           </span>
         </button>
         {code ? (
-          <button type="button" className={s.action} data-copied={copied(code)}
+          <button type="button" className={s.action} data-copied={isPrimaryCodeCopied}
             onClick={() => {
-              void onCopy(post.id, code, Boolean(primary));
-              if (moreActions) setExpanded(true);
+              void onCopy(post.id, code, true);
+              setExpanded(true);
             }}>
-            {copied(code) ? <><CheckIcon aria-hidden="true" />Đã chép</> : "Chép mã"}
+            {isPrimaryCodeCopied ? <><CheckIcon aria-hidden="true" />Đã chép</> : "Chép mã"}
+          </button>
+        ) : multiLinksNoCode ? (
+          <button type="button" className={s.action} aria-expanded={expanded}
+            aria-controls={detailsId} onClick={toggle}>
+            {expanded ? "Thu gọn" : `Xem ${post.links.length} link`}
           </button>
         ) : primary ? (
           <button type="button" className={s.action} onClick={() => onOpen(post, primary)}>
@@ -96,27 +110,51 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
       <div id={detailsId} className={s.details} hidden={!expanded}>
         {expanded && (
           <>
-            {(post.links.length > 0 || codes.length > 1) && (
-              <div className={s.moreActions}>
-                {post.links.map((link, i) => (
-                  (code || i > 0) && (
-                    <button
-                      key={link.cleanShopeeUrl}
-                      type="button"
-                      className={code && i === 0 ? s.primaryFollowup : undefined}
-                      onClick={() => onOpen(post, link)}
-                    >
-                      {code && i === 0 ? "Mở Shopee dùng mã" : (link.label || actionLabel(link))} <ArrowUpRightIcon aria-hidden="true" />
-                    </button>
-                  )
-                ))}
-                {codes.slice(1).map(value => (
-                  <button key={value} type="button" onClick={() => void onCopy(post.id, value, Boolean(primary))}>
-                    {value}{copied(value) ? <CheckIcon /> : <CopyIcon />}
-                  </button>
-                ))}
+            {code ? (
+              <div className={s.useHint}>
+                <span>
+                  Dán mã <strong>{code}</strong> vào mục <strong>Shopee Voucher</strong> khi thanh toán hoặc trong Kho Voucher.
+                </span>
               </div>
-            )}
+            ) : primary ? (
+              <div className={s.useHint}>
+                <span>
+                  {primary.isProduct
+                    ? "Bấm mở Shopee để xem & mua trực tiếp sản phẩm đang ưu đãi."
+                    : "Bấm mở Shopee → nhấn nút Lưu trên trang ưu đãi để tự áp khi thanh toán."}
+                </span>
+              </div>
+            ) : null}
+
+            <div className={s.moreActions}>
+              {code && (
+                <button
+                  type="button"
+                  className={s.primaryFollowup}
+                  onClick={() => onOpen(post, targetShopeeLink)}
+                >
+                  Mở Shopee dùng mã <ArrowUpRightIcon aria-hidden="true" />
+                </button>
+              )}
+              {post.links.map((link, i) => (
+                ((code && i > 0) || multiLinksNoCode) && (
+                  <button
+                    key={link.cleanShopeeUrl}
+                    type="button"
+                    className={multiLinksNoCode && i === 0 ? s.primaryFollowup : undefined}
+                    onClick={() => onOpen(post, link)}
+                  >
+                    {link.label || actionLabel(link)} <ArrowUpRightIcon aria-hidden="true" />
+                  </button>
+                )
+              ))}
+              {codes.slice(1).map(value => (
+                <button key={value} type="button" onClick={() => void onCopy(post.id, value, true)}>
+                  Chép {value} {copied(value) ? <CheckIcon /> : <CopyIcon />}
+                </button>
+              ))}
+            </div>
+
             <p className={s.meta}>
               <time dateTime={post.postedAt}>
                 {slotLabel ? `Khung ${slotLabel} · ` : ""}

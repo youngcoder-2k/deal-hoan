@@ -73,6 +73,48 @@
   border-radius: .45em;
 }
 
+/* Compact 1-line usage guide right below the banner */
+.guideStrip {
+  margin-top: 10px;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  background: #fff;
+  border: 1px solid #f0e3da;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.guideStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.guideStep b {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--peach);
+  color: var(--brand-dark);
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.guideStep strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.guideArrow {
+  color: #d6b8a7;
+  font-weight: 700;
+}
+
 /* Hourly voucher slot timeline — aligned with Săn Deal 1K timeline */
 .slotBar {
   margin-top: 10px;
@@ -311,6 +353,17 @@
 }
 .details[hidden] { display: none; }
 .meta { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+.useHint {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff9f5;
+  border: 1px solid #f5dfd2;
+  color: #4b5563;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.useHint strong { color: var(--ink); font-weight: 700; }
 .thumb { float: right; width: min(156px, 26%); border-radius: 10px; margin: 0 0 10px 14px; }
 .moreActions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .moreActions button {
@@ -520,6 +573,8 @@
   .slot strong { font-size: 13px; }
   .slot span { font-size: 11px; }
   .toolbar { border-radius: 12px; padding: 5px; gap: 4px; }
+  .guideStrip { justify-content: flex-start; padding: 8px 10px; gap: 5px 8px; font-size: 12px; border-radius: 11px; margin-top: 8px; }
+  .guideArrow { display: none; }
   .slotBar { padding: 6px 8px; border-radius: 12px; margin-top: 8px; }
   .slotBtn { min-width: 68px; padding: 2px 5px; }
   .slotTime { font-size: 13px; }

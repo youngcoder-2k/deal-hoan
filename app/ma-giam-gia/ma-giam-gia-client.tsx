@@ -72,7 +72,7 @@ export default function MaGiamGiaClient({
   initialNowMs,
   initialCategory = "all",
   initialQuery = "",
-  initialSlot = "auto",
+  initialSlot = "all",
 }: {
   initialData: LiveVouchersQueryResult;
   initialNowMs?: number;
@@ -412,7 +412,7 @@ export default function MaGiamGiaClient({
           onSearch: setSearchInput,
           onCategory: (nextCat) => {
             setCategory(nextCat);
-            setSelectedSlot("auto");
+            setSelectedSlot("all");
           },
           onRefresh: () => void loadFeed("refresh"),
         }} />

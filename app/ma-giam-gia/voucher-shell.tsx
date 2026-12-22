@@ -92,6 +92,20 @@ export function VoucherControls({ state }: { state?: VoucherControlState }) {
         </div>
       </section>
 
+      <div className={s.guideStrip} aria-label="Cách dùng mã giảm giá">
+        <span className={s.guideStep}>
+          <b>1</b> Chọn mã
+        </span>
+        <span className={s.guideArrow} aria-hidden="true">→</span>
+        <span className={s.guideStep}>
+          <b>2</b> Bấm <strong>Lưu trên Shopee</strong> hoặc <strong>Chép mã</strong> dán lúc thanh toán
+        </span>
+        <span className={s.guideArrow} aria-hidden="true">→</span>
+        <span className={s.guideStep}>
+          <b>3</b> Chốt đơn nhận hoàn
+        </span>
+      </div>
+
       <div className={s.slotBar} inert={!state}>
         <div className={s.slotScroll} ref={slotScrollRef}>
           <div className={s.slotTimeline} role="tablist" aria-label="Khung giờ mã giảm giá">

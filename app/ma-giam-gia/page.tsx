@@ -67,7 +67,7 @@ export default async function MaGiamGiaPage() {
         initialNowMs={getDealHubTime()}
         initialCategory="all"
         initialQuery=""
-        initialSlot="auto"
+        initialSlot="all"
       />
       <HelpFooter />
     </>
