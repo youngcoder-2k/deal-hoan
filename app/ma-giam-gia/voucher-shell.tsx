@@ -17,8 +17,8 @@ import s from "./ma-giam-gia.module.css";
 
 const filters = [
   { key: "all", label: "Tất cả", Icon: HandbagSimpleIcon },
-  { key: "back", label: "Mã Back", Icon: LightningIcon },
-  { key: "voucher", label: "Khung giờ", Icon: ClockIcon },
+  { key: "back", label: "Mã mới về", Icon: LightningIcon },
+  { key: "voucher", label: "Theo khung giờ", Icon: ClockIcon },
   { key: "deal", label: "Deal hời", Icon: TagIcon },
 ] as const;
 

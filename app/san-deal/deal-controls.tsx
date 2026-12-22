@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type FormEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, type FormEventHandler } from "react";
 import Image from "next/image";
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { CalendarBlankIcon } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { HandbagSimpleIcon } from "@phosphor-icons/react/dist/csr/HandbagSimple";
+import { HeartIcon } from "@phosphor-icons/react/dist/csr/Heart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
-import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/csr/MagnifyingGlass";
-import { SlidersHorizontalIcon } from "@phosphor-icons/react/dist/csr/SlidersHorizontal";
-import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { TagIcon } from "@phosphor-icons/react/dist/csr/Tag";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { slotToMinutes, type FlashDealsQueryResult, type FlashDealTier, type FlashDealSort } from "@/lib/deals/flash-deals-shared";
@@ -31,10 +29,8 @@ export const tierChips: {
 
 export const sortOptions: { value: FlashDealSort; label: string }[] = [
   { value: "hot", label: "Nổi bật" },
-  { value: "price_asc", label: "Giá rẻ" },
-  { value: "discount_desc", label: "Giảm sâu" },
-  { value: "stock_desc", label: "SL nhiều" },
-  { value: "random", label: "Ngẫu nhiên" },
+  { value: "price_asc", label: "Giá rẻ nhất" },
+  { value: "discount_desc", label: "Giảm nhiều nhất" },
 ];
 
 type ScheduleState = {
@@ -121,39 +117,27 @@ export function DealSchedule({ state }: { state?: ScheduleState }) {
 }
 
 type ToolbarState = {
-  viewMode: "live" | "favorites" | "hidden";
+  viewMode: "live" | "favorites";
   tier: FlashDealTier;
   tierCounts?: Record<string, number>;
   sort: FlashDealSort;
-  layout: "grid" | "list";
+  favoritesCount: number;
   searchInput: string;
   loading: boolean;
   failed: boolean;
   status: string;
-  filtered: boolean;
   onSubmit: FormEventHandler<HTMLFormElement>;
   onSearch: (value: string) => void;
   onClearSearch: () => void;
   onTier: (tier: FlashDealTier) => void;
   onSort: (sort: FlashDealSort) => void;
-  onLayout: (layout: "grid" | "list") => void;
+  onToggleFavorites: () => void;
   onRefresh: () => void;
 };
 
-export function DealToolbar({ state, children }: { state?: ToolbarState; children?: ReactNode }) {
+export function DealToolbar({ state }: { state?: ToolbarState }) {
   const loading = state?.loading ?? true;
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-
-  useEffect(() => {
-    const handlePointerDown = (event: PointerEvent) => {
-      const el = detailsRef.current;
-      if (el?.open && event.target instanceof Node && !el.contains(event.target)) {
-        el.open = false;
-      }
-    };
-    document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, []);
+  const favActive = state?.viewMode === "favorites";
 
   return (
     <section className={s.filterSection} aria-label="Bộ lọc deal" inert={!state}>
@@ -163,7 +147,7 @@ export function DealToolbar({ state, children }: { state?: ToolbarState; childre
           <input
             type="search"
             aria-label="Tìm kiếm deal theo tên sản phẩm"
-            placeholder="Tìm sản phẩm, deal hoàn tiền"
+            placeholder="Tìm sản phẩm đang sale..."
             value={state?.searchInput ?? ""}
             onChange={(event) => state?.onSearch(event.target.value)}
           />
@@ -223,42 +207,20 @@ export function DealToolbar({ state, children }: { state?: ToolbarState; childre
             ))}
           </select>
 
-          <details
-            ref={detailsRef}
-            className={s.moreFilters}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.currentTarget.open = false;
-                e.currentTarget.querySelector("summary")?.focus();
-              }
-            }}
+          <button
+            type="button"
+            className={`${s.favToolbarBtn} ${favActive ? s.favToolbarBtnActive : ""}`}
+            aria-pressed={favActive}
+            onClick={state?.onToggleFavorites}
+            aria-label="Deal yêu thích"
+            title="Deal yêu thích"
           >
-            <summary aria-label="Bộ lọc" title="Tùy chọn lọc">
-              <SlidersHorizontalIcon aria-hidden="true" />
-              <span className={s.moreFiltersLabel}>Bộ lọc</span>
-              {state?.filtered && <span className={s.filterIndicator} />}
-            </summary>
-            {children}
-          </details>
-
-          <div className={s.layoutSwitch} role="group" aria-label="Cách hiển thị deal">
-            <button
-              type="button"
-              aria-label="Hiển thị danh sách"
-              aria-pressed={state?.layout === "list"}
-              onClick={() => state?.onLayout("list")}
-            >
-              <ListIcon aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label="Hiển thị lưới"
-              aria-pressed={state?.layout !== "list"}
-              onClick={() => state?.onLayout("grid")}
-            >
-              <SquaresFourIcon aria-hidden="true" />
-            </button>
-          </div>
+            <HeartIcon size={16} weight={favActive ? "fill" : "regular"} aria-hidden="true" />
+            <span className={s.favToolbarLabel}>Yêu thích</span>
+            {(state?.favoritesCount ?? 0) > 0 && (
+              <span className={s.favToolbarCount}>{state?.favoritesCount}</span>
+            )}
+          </button>
 
           <button
             type="button"

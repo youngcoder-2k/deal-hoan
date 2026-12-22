@@ -269,6 +269,20 @@
   -webkit-line-clamp: 1;
 }
 .expired { color: #9a441d; }
+.codeTag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #fff4ec;
+  border: 1px solid #ffd5be;
+  color: #c63a12;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: baseline;
+}
 .summary:hover .title, .summary:focus-visible .title { color: var(--brand-dark); }
 .action {
   display: inline-flex;
@@ -298,14 +312,14 @@
 .details[hidden] { display: none; }
 .meta { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
 .thumb { float: right; width: min(156px, 26%); border-radius: 10px; margin: 0 0 10px 14px; }
-.moreActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.moreActions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .moreActions button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 36px;
   padding: 5px 12px;
-  margin-top: 8px;
+  margin-top: 2px;
   border-radius: 9px;
   background: #fff4ec;
   color: var(--brand-dark);
@@ -313,6 +327,15 @@
   font-weight: 650;
   text-align: left;
   max-width: 100%;
+}
+.moreActions button.primaryFollowup {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 750;
+}
+.moreActions button.primaryFollowup:hover {
+  background: var(--brand-dark);
+  color: #fff;
 }
 
 .empty { text-align: center; padding: 44px 14px; }

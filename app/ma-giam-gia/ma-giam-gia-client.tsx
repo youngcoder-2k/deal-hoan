@@ -364,14 +364,18 @@ export default function MaGiamGiaClient({
     openShopeeLink(link);
   };
 
-  const handleCopyCode = async (postId: string, code: string) => {
+  const handleCopyCode = async (postId: string, code: string, hasLink = false) => {
     const ok = await copyTextWithFallback(code);
     if (ok) {
       const k = `${postId}:${code}`;
       setCopiedKey(k);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedKey(null), 1600);
-      notify(`Đã sao chép ${code}`);
+      copyTimerRef.current = setTimeout(() => setCopiedKey(null), 2200);
+      notify(
+        hasLink
+          ? `Đã chép mã ${code} — bấm "Mở Shopee" để dán khi thanh toán`
+          : `Đã sao chép mã ${code}`
+      );
     } else {
       notify("Không sao chép được mã");
     }
@@ -394,7 +398,7 @@ export default function MaGiamGiaClient({
           searchInput,
           loading,
           failed,
-          status: failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang back mã" : freshness,
+          status: failed ? "Chưa cập nhật" : countdown.isBurst ? "Đang lên mã mới" : freshness,
           slotTimeline: {
             visibleSlots: slotTimeline.visibleSlots,
             slotCounts: slotTimeline.slotCounts,
@@ -404,7 +408,12 @@ export default function MaGiamGiaClient({
             nowMinutes: countdown.nowMinutes,
             onSlot: setSelectedSlot,
           },
-          onSubmit: handleHeaderSearchSubmit, onSearch: setSearchInput, onCategory: setCategory,
+          onSubmit: handleHeaderSearchSubmit,
+          onSearch: setSearchInput,
+          onCategory: (nextCat) => {
+            setCategory(nextCat);
+            setSelectedSlot("auto");
+          },
           onRefresh: () => void loadFeed("refresh"),
         }} />
         {failed && (

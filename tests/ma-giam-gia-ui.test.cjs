@@ -62,7 +62,7 @@ test("voucher page and loading shell share the site header and active voucher ta
     assert.match(header, /href="\/san-deal"[^>]*>\s*Săn Deal &amp; Mã/);
     assert.match(header, /Đăng nhập/);
     assert.match(html, /class="banner".*voucher-ticket.webp.*Mã giảm giá Shopee.*role="timer"/);
-    assert.match(html, /class="toolbar".*Loại mã.*Mã Back.*Khung giờ.*Deal hời/);
+    assert.match(html, /class="toolbar".*Loại mã.*Mã mới về.*Theo khung giờ.*Deal hời/);
     const tabs = html.match(/<nav [^>]*aria-label="Chuyển mục Săn Deal và Mã giảm giá".*?<\/nav>/)?.[0];
     assert.ok(tabs, "Missing deal hub tabs");
     assert.match(tabs, /href="\/ma-giam-gia"[^>]*aria-current="page"/);
@@ -97,7 +97,7 @@ test("Vietnam slot clock, date and filter state match the feed; handles midnight
   assert.match(html, /Hôm nay, 10\/12/);
   assert.match(html, /Khung 22:00/);
   assert.match(html, /<span>00<\/span>:<span>42<\/span>:<span>18<\/span>/);
-  assert.match(html, /aria-pressed="true">Khung giờ/);
+  assert.match(html, /aria-pressed="true">Theo khung giờ/);
   assert.equal((html.match(/aria-pressed=/g) || []).length, 4);
   assert.match(html, /Chưa có mã phù hợp/);
   assert.match(html, /Xem tất cả/);
@@ -114,8 +114,8 @@ test("banner-only alerts never expose a manual copy action or internal code", ()
   assert.match(html, /Giảm 50% cho Shopee VIP/);
   assert.match(html, /Tối đa 500K · Đơn từ 0đ/);
   assert.match(html, /Lưu trên Shopee/);
-  assert.doesNotMatch(html, /Sao chép mã|INTERNAL/);
-  assert.match(render([sample], "back", "2026-12-10T14:40:00Z"), /Qua khung/);
+  assert.doesNotMatch(html, /Chép mã|INTERNAL/);
+  assert.match(render([sample], "back", "2026-12-10T14:40:00Z"), /Có thể đã hết/);
 });
 
 test("manual codes, product links and information-only posts have distinct actions", () => {
@@ -124,7 +124,8 @@ test("manual codes, product links and information-only posts have distinct actio
     { ...sample, id: "2", category: "deal", codes: [], links: [{ ...sample.links[0], isProduct: true }] },
     { ...sample, id: "3", codes: [], links: [] },
   ]);
-  assert.match(html, /Sao chép mã/);
+  assert.match(html, /Chép mã/);
+  assert.match(html, /NHACUAXINH/);
   assert.match(html, /Săn ngay/);
   assert.match(html, /Chi tiết/);
   assert.equal((html.match(/<article/g) || []).length, 3);

@@ -39,7 +39,7 @@ type RowProps = {
   slotLabel?: string;
   expired: boolean;
   copiedKey: string | null;
-  onCopy: (id: string, code: string) => Promise<void>;
+  onCopy: (id: string, code: string, hasLink?: boolean) => Promise<void>;
   onOpen: (post: LiveVoucherPost, link: LiveVoucherLink) => void;
 };
 
@@ -56,6 +56,7 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
   const timestamp = [posted.hour, posted.minute].map(n => String(n).padStart(2, "0")).join(":");
   const toggle = () => setExpanded(!expanded);
   const moreActions = post.links.length + codes.length > 1;
+  const bodyDifferent = Boolean(post.body && post.body.trim() !== post.title.trim());
 
   return (
     <article className={s.item}>
@@ -66,10 +67,11 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
           <span className={s.copy}>
             <span className={s.titleLine}>
               <span className={s.title}>{title}</span>
-              {moreActions && <CaretDownIcon size={14} aria-hidden="true" />}
+              {(moreActions || bodyDifferent) && <CaretDownIcon size={14} aria-hidden="true" />}
             </span>
             <span className={s.terms}>
-              {expired && <span className={s.expired}>Qua khung · </span>}
+              {expired && <span className={s.expired}>Có thể đã hết · </span>}
+              {code && <span className={s.codeTag}>{code}</span>}
               {subtitle || (post.usedPercent !== null ? `Đã dùng ${post.usedPercent}%` : `Đăng lúc ${timestamp}`)}
             </span>
           </span>
@@ -77,10 +79,10 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
         {code ? (
           <button type="button" className={s.action} data-copied={copied(code)}
             onClick={() => {
-              void onCopy(post.id, code);
+              void onCopy(post.id, code, Boolean(primary));
               if (moreActions) setExpanded(true);
             }}>
-            {copied(code) ? <><CheckIcon aria-hidden="true" />Đã sao chép</> : "Sao chép mã"}
+            {copied(code) ? <><CheckIcon aria-hidden="true" />Đã chép</> : "Chép mã"}
           </button>
         ) : primary ? (
           <button type="button" className={s.action} onClick={() => onOpen(post, primary)}>
@@ -94,6 +96,27 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
       <div id={detailsId} className={s.details} hidden={!expanded}>
         {expanded && (
           <>
+            {(post.links.length > 0 || codes.length > 1) && (
+              <div className={s.moreActions}>
+                {post.links.map((link, i) => (
+                  (code || i > 0) && (
+                    <button
+                      key={link.cleanShopeeUrl}
+                      type="button"
+                      className={code && i === 0 ? s.primaryFollowup : undefined}
+                      onClick={() => onOpen(post, link)}
+                    >
+                      {code && i === 0 ? "Mở Shopee dùng mã" : (link.label || actionLabel(link))} <ArrowUpRightIcon aria-hidden="true" />
+                    </button>
+                  )
+                ))}
+                {codes.slice(1).map(value => (
+                  <button key={value} type="button" onClick={() => void onCopy(post.id, value, Boolean(primary))}>
+                    {value}{copied(value) ? <CheckIcon /> : <CopyIcon />}
+                  </button>
+                ))}
+              </div>
+            )}
             <p className={s.meta}>
               <time dateTime={post.postedAt}>
                 {slotLabel ? `Khung ${slotLabel} · ` : ""}
@@ -106,22 +129,7 @@ export function VoucherRow({ post, slotLabel, expired, copiedKey, onCopy, onOpen
               <img className={s.thumb} alt="" src={post.imageUrl} loading="lazy"
                 referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />
             )}
-            <p>{post.title}</p>
-            {post.body && post.body !== post.title && <p>{post.body}</p>}
-            <div className={s.moreActions}>
-              {codes.map(value => (
-                <button key={value} type="button" onClick={() => void onCopy(post.id, value)}>
-                  {value}{copied(value) ? <CheckIcon /> : <CopyIcon />}
-                </button>
-              ))}
-              {post.links.map((link, i) => (
-                (code || i > 0) && (
-                  <button key={link.cleanShopeeUrl} type="button" onClick={() => onOpen(post, link)}>
-                    {link.label || actionLabel(link)} <ArrowUpRightIcon aria-hidden="true" />
-                  </button>
-                )
-              ))}
-            </div>
+            {bodyDifferent ? <p>{post.body}</p> : <p>{post.title}</p>}
           </>
         )}
       </div>

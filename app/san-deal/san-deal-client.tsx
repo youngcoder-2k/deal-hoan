@@ -6,17 +6,10 @@ import { DealHubShell } from "@/app/components/deal-hub-shell";
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/csr/ArrowRight";
-import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { ClockIcon } from "@phosphor-icons/react/dist/csr/Clock";
-import { CopyIcon } from "@phosphor-icons/react/dist/csr/Copy";
-import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
-import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { HeartIcon } from "@phosphor-icons/react/dist/csr/Heart";
 import { LightningIcon } from "@phosphor-icons/react/dist/csr/Lightning";
-import { ListIcon } from "@phosphor-icons/react/dist/csr/List";
 import { ShoppingCartIcon } from "@phosphor-icons/react/dist/csr/ShoppingCart";
-import { ShuffleIcon } from "@phosphor-icons/react/dist/csr/Shuffle";
-import { SquaresFourIcon } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import {
   clearAccountCache,
@@ -39,13 +32,12 @@ import {
 } from "@/lib/deals/affiliate";
 import { formatPrice } from "@/lib/deals/format";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { DealSchedule, DealSkeleton, DealToolbar, sortOptions } from "./deal-controls";
+import { DealSchedule, DealSkeleton, DealToolbar } from "./deal-controls";
 import s from "./san-deal.module.css";
 
 const FAV_STORAGE_KEY = "dealhoan_flash_favs_v1";
-const HIDDEN_STORAGE_KEY = "dealhoan_flash_hidden_v1";
 
-type ViewMode = "live" | "favorites" | "hidden";
+type ViewMode = "live" | "favorites";
 
 function getTierBadgeLabel(price: number): string | null {
   if (price <= 1500) return "DEAL 1K";
@@ -55,35 +47,10 @@ function getTierBadgeLabel(price: number): string | null {
 }
 
 function getStockTone(amount: number): { className: string; label: string } {
-  if (amount >= 50) return { className: s.stockHigh, label: `SL: ${amount}` };
-  if (amount >= 10) return { className: s.stockMid, label: `SL: ${amount}` };
-  if (amount > 0) return { className: s.stockLow, label: `Còn ${amount}` };
+  if (amount >= 50) return { className: s.stockHigh, label: `Còn ${amount} suất` };
+  if (amount >= 10) return { className: s.stockMid, label: `Còn ${amount} suất` };
+  if (amount > 0) return { className: s.stockLow, label: `Còn ${amount} suất` };
   return { className: s.stockLow, label: "Sắp mở" };
-}
-
-async function copyTextWithFallback(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below
-  }
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(textarea);
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 const AccountModal = dynamic(() => import("@/app/components/account-modal"), {
@@ -116,10 +83,8 @@ export default function SanDealClient({
   const autoFollowSlotRef = useRef<boolean>(initialSlotAuto);
   const [tier, setTier] = useState<FlashDealTier>(initialTier);
   const [sort, setSort] = useState<FlashDealSort>("hot");
-  const [minAmount, setMinAmount] = useState<number>(0);
   const [searchInput, setSearchInput] = useState<string>(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState<string>(initialQuery);
-  const [seed, setSeed] = useState<number>(0);
 
   // Sync deep-link query params (?q=&tier=&slot=) on client so /san-deal HTML stays CDN-cached via ISR
   useEffect(() => {
@@ -143,10 +108,8 @@ export default function SanDealClient({
 
   // Loading & UI state
   const [loading, setLoading] = useState<boolean>(false);
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [fetchError, setFetchError] = useState("");
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string>("");
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -160,10 +123,7 @@ export default function SanDealClient({
   const [accountInitialTab, setAccountInitialTab] = useState<"orders" | "referral" | "withdraw">("orders");
   const [userBalance, setUserBalance] = useState<number | null>(null);
   const [isReferredUser, setIsReferredUser] = useState<boolean | null>(null);
-  const [authModalDeal, setAuthModalDeal] = useState<{
-    deal: FlashDealItem;
-    intent: "hunt" | "copy";
-  } | null>(null);
+  const [authModalDeal, setAuthModalDeal] = useState<FlashDealItem | null>(null);
 
   const openAccountDialog = (tab: "orders" | "referral" | "withdraw" = "orders") => {
     setAccountInitialTab(tab);
@@ -188,9 +148,8 @@ export default function SanDealClient({
     [userId, applyAccountSnapshot]
   );
 
-  // LocalStorage favorites & hidden
+  // LocalStorage favorites
   const [favorites, setFavorites] = useState<FlashDealItem[]>([]);
-  const [hiddenMap, setHiddenMap] = useState<Record<string, FlashDealItem>>({});
 
   // Live Vietnam clock tick (initialized deterministically from SSR timestamp to avoid hydration mismatch)
   const [nowTickMs, setNowTickMs] = useState<number>(() => {
@@ -213,7 +172,6 @@ export default function SanDealClient({
     slot === "auto" ? (data.resolvedSlot ?? countdown.defaultSelectedSlot) : slot;
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const notify = useCallback((msg: string) => {
@@ -322,10 +280,6 @@ export default function SanDealClient({
       try {
         const saved = JSON.parse(localStorage.getItem(FAV_STORAGE_KEY) ?? "null");
         if (Array.isArray(saved)) setFavorites(saved);
-      } catch { /* Missing or malformed favorites do not affect hidden deals. */ }
-      try {
-        const hidden = JSON.parse(localStorage.getItem(HIDDEN_STORAGE_KEY) ?? "null");
-        if (hidden && typeof hidden === "object" && !Array.isArray(hidden)) setHiddenMap(hidden);
       } catch { /* Storage may be unavailable in private browsing. */ }
     });
     return () => { mounted = false; };
@@ -358,8 +312,6 @@ export default function SanDealClient({
           limit: "24",
         });
         if (debouncedQuery) qs.set("q", debouncedQuery);
-        if (minAmount > 0) qs.set("minAmount", String(minAmount));
-        if (sort === "random" && seed > 0) qs.set("seed", String(seed));
 
         const res = await fetch(`/api/flash-deals?${qs.toString()}`, {
           signal: controller.signal,
@@ -384,7 +336,7 @@ export default function SanDealClient({
         }
       }
     },
-    [date, slot, tier, sort, debouncedQuery, minAmount, seed, notify]
+    [date, slot, tier, sort, debouncedQuery, notify]
   );
 
   // Server data already matches the initial filters, even if Strict Mode replays effects.
@@ -399,7 +351,6 @@ export default function SanDealClient({
     return () => {
       abortRef.current?.abort();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
   }, []);
 
@@ -485,43 +436,13 @@ export default function SanDealClient({
 
   const handleHuntClick = (deal: FlashDealItem) => {
     if (!user) {
-      setAuthModalDeal({ deal, intent: "hunt" });
+      setAuthModalDeal(deal);
       return;
     }
     openAffiliateDestination(buildTrackedUrl(deal));
   };
 
-  const handleCopyDealLink = async (deal: FlashDealItem) => {
-    if (!user) {
-      setAuthModalDeal({ deal, intent: "copy" });
-      return;
-    }
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://dealhoan.com";
-    let tracked = `${origin}${buildTrackedUrl(deal)}`;
-    try {
-      const res = await fetch("/api/affiliate/convert", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: deal.productUrl, title: deal.title }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.shortUrl) tracked = data.shortUrl;
-      }
-    } catch {}
-    const ok = await copyTextWithFallback(tracked);
-    if (ok) {
-      setCopiedId(deal.id);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopiedId(null), 1600);
-      notify("✓ Đã copy link hoàn tiền");
-    } else {
-      notify("Không thể sao chép link trên trình duyệt này");
-    }
-  };
-
   const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
-  const hiddenList = useMemo(() => Object.values(hiddenMap), [hiddenMap]);
 
   const toggleFavorite = (deal: FlashDealItem) => {
     setFavorites((prev) => {
@@ -537,40 +458,11 @@ export default function SanDealClient({
     });
   };
 
-  const toggleHidden = (deal: FlashDealItem) => {
-    setHiddenMap((prev) => {
-      const next = { ...prev };
-      const wasHidden = Boolean(next[deal.id]);
-      if (wasHidden) {
-        delete next[deal.id];
-        notify("Đã hiện lại deal");
-      } else {
-        const keys = Object.keys(next);
-        if (keys.length >= 300) {
-          delete next[keys[0]];
-        }
-        next[deal.id] = deal;
-        notify("Đã ẩn deal khỏi danh sách");
-      }
-      try {
-        localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-
-  const handleRandomShuffle = () => {
-    setViewMode("live");
-    setSort("random");
-    setSeed(Math.floor(Date.now() % 1_000_000_000) + Math.floor(Math.random() * 10000));
-  };
-
   const resetAllFilters = () => {
     autoFollowSlotRef.current = false;
     setViewMode("live");
     setSlot("all");
     setTier("all");
-    setMinAmount(0);
     setSearchInput("");
     setDebouncedQuery("");
     setSort("hot");
@@ -578,17 +470,14 @@ export default function SanDealClient({
 
   const displayedItems = useMemo(() => {
     if (viewMode === "favorites") return favorites;
-    if (viewMode === "hidden") return hiddenList;
-    return items.filter((item) => !hiddenMap[item.id]);
-  }, [viewMode, favorites, hiddenList, items, hiddenMap]);
+    return items;
+  }, [viewMode, favorites, items]);
 
   const statusText = fetchError
     ? "Chưa cập nhật"
     : viewMode === "favorites"
       ? `${favorites.length} yêu thích`
-      : viewMode === "hidden"
-        ? `${hiddenList.length} đã ẩn`
-        : `${data.total.toLocaleString("vi-VN")} deal${effectiveSlot !== "all" ? ` · ${effectiveSlot}` : ""}`;
+      : `${data.total.toLocaleString("vi-VN")} deal${effectiveSlot !== "all" ? ` · ${effectiveSlot}` : ""}`;
 
   return (
     <div className={s.page}>
@@ -630,12 +519,11 @@ export default function SanDealClient({
           tier,
           tierCounts: data.tierCounts,
           sort,
-          layout,
+          favoritesCount: favorites.length,
           searchInput,
           loading,
           failed: Boolean(fetchError),
           status: statusText,
-          filtered: minAmount > 0 || viewMode !== "live" || sort === "random",
           onSubmit: handleHeaderSearchSubmit,
           onSearch: handleSearchChange,
           onClearSearch: () => {
@@ -643,117 +531,10 @@ export default function SanDealClient({
             setDebouncedQuery("");
           },
           onTier: (next) => { setViewMode("live"); setTier(next); },
-          onSort: (next) => {
-            setViewMode("live");
-            setSort(next);
-            if (next === "random" && seed === 0) setSeed(Math.floor(Date.now() % 1_000_000_000));
-          },
-          onLayout: setLayout,
+          onSort: (next) => { setViewMode("live"); setSort(next); },
+          onToggleFavorites: () => setViewMode((m) => (m === "favorites" ? "live" : "favorites")),
           onRefresh: () => void fetchDeals({ page: 1, append: false }),
-        }}>
-          <div className={s.filterPanel}>
-            <div className={s.panelHeading}>
-              <strong>Tùy chọn lọc</strong>
-              <button type="button" onClick={resetAllFilters}>Đặt lại</button>
-            </div>
-
-            <div className={s.panelMobileSort}>
-              <span className={s.panelSectionLabel}>Sắp xếp</span>
-              <div className={s.chipRow}>
-                {sortOptions.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`${s.chip} ${viewMode === "live" && sort === opt.value ? s.chipActive : ""}`}
-                    onClick={() => {
-                      if (opt.value === "random") {
-                        handleRandomShuffle();
-                      } else {
-                        setViewMode("live");
-                        setSort(opt.value);
-                      }
-                    }}
-                  >
-                    <span>{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className={s.panelTabletLayout}>
-              <span className={s.panelSectionLabel}>Hiển thị</span>
-              <div className={s.chipRow}>
-                <button
-                  type="button"
-                  className={`${s.chip} ${layout !== "list" ? s.chipActive : ""}`}
-                  onClick={() => setLayout("grid")}
-                >
-                  <SquaresFourIcon size={14} aria-hidden="true" />
-                  <span>Lưới</span>
-                </button>
-                <button
-                  type="button"
-                  className={`${s.chip} ${layout === "list" ? s.chipActive : ""}`}
-                  onClick={() => setLayout("list")}
-                >
-                  <ListIcon size={14} aria-hidden="true" />
-                  <span>Danh sách</span>
-                </button>
-              </div>
-            </div>
-
-            <div className={s.chipRow}>
-              <button
-                type="button"
-                className={`${s.chip} ${viewMode === "live" && minAmount >= 50 ? s.chipActive : ""}`}
-                onClick={() => {
-                  setViewMode("live");
-                  setMinAmount((prev) => (prev >= 50 ? 0 : 50));
-                }}
-                title="Chỉ hiện deal còn từ 50 suất trở lên"
-              >
-                <span>SL ≥ 50</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${s.chip} ${s.panelDesktopShuffle} ${viewMode === "live" && sort === "random" ? s.chipActive : ""}`}
-                onClick={handleRandomShuffle}
-                title="Xáo trộn ngẫu nhiên"
-              >
-                <ShuffleIcon size={14} weight="bold" aria-hidden="true" />
-                <span>Ngẫu nhiên</span>
-              </button>
-
-              <button
-                type="button"
-                className={`${s.chip} ${viewMode === "favorites" ? s.chipSavedActive : ""}`}
-                onClick={() => setViewMode((m) => (m === "favorites" ? "live" : "favorites"))}
-              >
-                <HeartIcon
-                  size={14}
-                  weight={viewMode === "favorites" ? "fill" : "bold"}
-                  aria-hidden="true"
-                />
-                <span>Yêu thích</span>
-                {favorites.length > 0 && (
-                  <span className={s.chipCount}>{favorites.length}</span>
-                )}
-              </button>
-
-              {hiddenList.length > 0 && (
-                <button
-                  type="button"
-                  className={`${s.chip} ${viewMode === "hidden" ? s.chipActive : ""}`}
-                  onClick={() => setViewMode((m) => (m === "hidden" ? "live" : "hidden"))}
-                >
-                  <EyeSlashIcon size={14} aria-hidden="true" />
-                  <span>Đã ẩn ({hiddenList.length})</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </DealToolbar>
+        }} />
 
         {(viewMode !== "live" || data.stale) && (
           <div className={s.summaryRow}>
@@ -761,10 +542,6 @@ export default function SanDealClient({
               {viewMode === "favorites" ? (
                 <>
                   <span className={s.summaryStrong}>{favorites.length} deal</span> yêu thích
-                </>
-              ) : viewMode === "hidden" ? (
-                <>
-                  <span className={s.summaryStrong}>{hiddenList.length} deal</span> đã ẩn
                 </>
               ) : null}
             </div>
@@ -798,9 +575,7 @@ export default function SanDealClient({
             <h3>
               {viewMode === "favorites"
                 ? "Chưa có deal yêu thích nào"
-                : viewMode === "hidden"
-                  ? "Chưa có deal nào bị ẩn"
-                  : "Không tìm thấy deal phù hợp"}
+                : "Không tìm thấy deal phù hợp"}
             </h3>
             <p>
               {viewMode === "favorites"
@@ -813,18 +588,20 @@ export default function SanDealClient({
           </div>
         ) : (
           <>
-            <div className={`${s.grid} ${layout === "list" ? s.listView : ""}`}>
+            <div className={s.grid}>
               {displayedItems.map((deal) => {
                 const isFav = favoriteIdSet.has(deal.id);
-                const isHidden = Boolean(hiddenMap[deal.id]);
                 const tierLabel = getTierBadgeLabel(deal.price);
                 const stock = getStockTone(deal.amount);
-                const isCopied = copiedId === deal.id;
                 const imgBroken = Boolean(brokenImages[deal.id]);
+                const slotText =
+                  deal.saleDate && deal.saleDate !== countdown.todayDate
+                    ? `${deal.saleSlot} · ${deal.saleDate}`
+                    : deal.saleSlot;
 
                 return (
                   <article key={deal.id} className={s.card}>
-                    <div className={s.thumbWrap}>
+                    <div className={s.thumbWrap} onClick={() => handleHuntClick(deal)}>
                       {deal.imageUrl && !imgBroken ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -852,35 +629,29 @@ export default function SanDealClient({
                         <button
                           type="button"
                           className={`${s.thumbIconBtn} ${isFav ? s.thumbIconBtnFav : ""}`}
-                          onClick={() => toggleFavorite(deal)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(deal);
+                          }}
                           aria-label={isFav ? "Bỏ yêu thích" : "Lưu yêu thích"}
                           title={isFav ? "Bỏ yêu thích" : "Lưu vào Yêu thích"}
                         >
                           <HeartIcon size={16} weight={isFav ? "fill" : "bold"} aria-hidden="true" />
                         </button>
-                        <button
-                          type="button"
-                          className={s.thumbIconBtn}
-                          onClick={() => toggleHidden(deal)}
-                          aria-label={isHidden ? "Hiện lại deal" : "Ẩn deal này"}
-                          title={isHidden ? "Hiện lại deal" : "Ẩn deal này"}
-                        >
-                          {isHidden ? (
-                            <EyeIcon size={16} weight="bold" aria-hidden="true" />
-                          ) : (
-                            <EyeSlashIcon size={16} aria-hidden="true" />
-                          )}
-                        </button>
                       </div>
 
                       <span className={s.slotOverlay}>
                         <ClockIcon size={11} weight="bold" aria-hidden="true" />
-                        {deal.saleSlot} · {deal.saleDate}
+                        {slotText}
                       </span>
                     </div>
 
                     <div className={s.cardBody}>
-                      <h2 className={s.cardTitle} title={deal.title}>
+                      <h2
+                        className={s.cardTitle}
+                        title={deal.title}
+                        onClick={() => handleHuntClick(deal)}
+                      >
                         {deal.title}
                       </h2>
 
@@ -904,19 +675,6 @@ export default function SanDealClient({
                         >
                           <LightningIcon size={15} weight="fill" aria-hidden="true" />
                           <span>Săn ngay</span>
-                        </button>
-                        <button
-                          type="button"
-                          className={`${s.copyBtn} ${isCopied ? s.copyBtnCopied : ""}`}
-                          onClick={() => void handleCopyDealLink(deal)}
-                          aria-label="Copy link hoàn tiền"
-                          title="Copy link hoàn tiền DealHoàn"
-                        >
-                          {isCopied ? (
-                            <CheckIcon size={16} weight="bold" aria-hidden="true" />
-                          ) : (
-                            <CopyIcon size={16} aria-hidden="true" />
-                          )}
                         </button>
                       </div>
                     </div>
@@ -967,19 +725,17 @@ export default function SanDealClient({
               Đăng nhập để nhận hoàn tiền
             </h2>
             <p className={s.modalDesc}>
-              {authModalDeal.intent === "copy"
-                ? "Đăng nhập Google để link copy được gắn mã hoàn tiền về ví DealHoàn của riêng bạn."
-                : "Đăng nhập Google 1 chạm để đơn săn deal này được tự động ghi nhận tiền hoàn về ví của bạn."}
+              Đăng nhập Google 1 chạm để đơn săn deal này được tự động ghi nhận tiền hoàn về ví của bạn.
             </p>
             <div className={s.modalPreview}>
-              {authModalDeal.deal.imageUrl && (
+              {authModalDeal.imageUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={authModalDeal.deal.imageUrl} alt="" referrerPolicy="no-referrer" />
+                <img src={authModalDeal.imageUrl} alt="" referrerPolicy="no-referrer" />
               )}
               <div>
-                <div className={s.modalPreviewTitle}>{authModalDeal.deal.title}</div>
+                <div className={s.modalPreviewTitle}>{authModalDeal.title}</div>
                 <div className={s.modalPreviewPrice}>
-                  {formatPrice(authModalDeal.deal.price)} · Khung {authModalDeal.deal.saleSlot}
+                  {formatPrice(authModalDeal.price)} · Khung {authModalDeal.saleSlot}
                 </div>
               </div>
             </div>
@@ -994,20 +750,18 @@ export default function SanDealClient({
               {authPending ? "Đang mở Google…" : "Đăng nhập Google · Nhận hoàn tiền"}
             </button>
 
-            {authModalDeal.intent === "hunt" && (
-              <button
-                type="button"
-                className={s.modalSecondaryLink}
-                onClick={() => {
-                  const target = buildTrackedUrl(authModalDeal.deal);
-                  setAuthModalDeal(null);
-                  openAffiliateDestination(target);
-                }}
-              >
-                <span>Mở Shopee ngay (không nhận hoàn tiền)</span>
-                <ArrowRightIcon size={14} aria-hidden="true" />
-              </button>
-            )}
+            <button
+              type="button"
+              className={s.modalSecondaryLink}
+              onClick={() => {
+                const target = buildTrackedUrl(authModalDeal);
+                setAuthModalDeal(null);
+                openAffiliateDestination(target);
+              }}
+            >
+              <span>Mở Shopee ngay (không nhận hoàn tiền)</span>
+              <ArrowRightIcon size={14} aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}

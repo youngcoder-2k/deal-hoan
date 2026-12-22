@@ -59,32 +59,30 @@ test("the shared site header omits search and hamburger menu, and selects only t
   assert.match(tabs, /href="\/ma-giam-gia"/);
   assert.equal((tabs.match(/aria-current="page"/g) || []).length, 1);
 });
-test("schedule renders accessible real-data filters, selected grid and a collapsed filter panel", () => {
+test("schedule renders accessible real-data filters, direct favorites button and streamlined sort", () => {
   const html = render("19:00", "1k", [deal]);
   assert.match(html, /Săn deal theo giờ/);
   assert.match(html, /Hôm nay, 10\/12/);
   assert.match(html, /role="group" aria-label="Mức giá"/);
   assert.match(html, /aria-pressed="true"><span>1K<\/span>/);
   assert.match(html, /aria-label="Sắp xếp deal"/);
-  assert.match(html, /aria-label="Hiển thị lưới" aria-pressed="true"/);
-  assert.match(html, /<details class="moreFilters">/);
+  assert.match(html, /aria-label="Deal yêu thích"/);
   assert.match(html, /1 deal · 19:00/);
   assert.match(html, /class="mobileSearch"/);
-  assert.doesNotMatch(html, /class="heroBanner"|class="controlsCard"/);
+  assert.doesNotMatch(html, /class="heroBanner"|class="controlsCard"|<details class="moreFilters">|Hiển thị danh sách/);
 });
-test("product card contract remains intact below the new filters", () => {
+test("product card stays clean and actionable without redundant hide/copy controls", () => {
   const html = render("all", "all", [deal]);
-  for (const text of ["Bông tắm thử nghiệm", "1.000đ", "15.000đ", "SL: 12", "Shopee", "Săn ngay",
-    "Copy link hoàn tiền", "Lưu yêu thích", "Ẩn deal này", "DEAL 1K"]) assert.ok(html.includes(text), text);
-  assert.match(html, /<div class="grid "><article class="card">/);
-  assert.match(html, /aria-label="Hiển thị danh sách" aria-pressed="false"/);
+  for (const text of ["Bông tắm thử nghiệm", "1.000đ", "15.000đ", "Còn 12 suất", "Shopee", "Săn ngay",
+    "Lưu yêu thích", "DEAL 1K"]) assert.ok(html.includes(text), text);
+  assert.match(html, /<div class="grid"><article class="card">/);
+  assert.doesNotMatch(html, /Ẩn deal này|Copy link hoàn tiền/);
 });
-test("empty result keeps the reset action and favorites remain accessible in expanded filters", () => {
+test("empty result keeps the reset action and favorites remain directly accessible on toolbar", () => {
   const html = render();
   assert.match(html, /Không tìm thấy deal phù hợp/);
   assert.match(html, /Xem tất cả deal hôm nay/);
   assert.match(html, /Yêu thích/);
-  assert.match(html, /SL ≥ 50/);
   assert.match(html, /Làm mới danh sách/);
 });
 
@@ -95,7 +93,7 @@ test("first paint uses the real schedule, toolbar and product grid, not the old 
     assert.equal((html.match(/<header\b/g) || []).length, 1);
     assert.match(html, /<main [^>]*>.*aria-current="page".*Săn Deal 1K/);
     assert.match(html, /class="scheduleBanner".*deal-clock.png.*Săn deal theo giờ.*Khung giờ Flash Sale/);
-    assert.match(html, /class="filterToolbar".*Mức giá.*Sắp xếp deal.*Bộ lọc.*Hiển thị lưới.*Làm mới danh sách/);
+    assert.match(html, /class="filterToolbar".*Mức giá.*Sắp xếp deal.*Deal yêu thích.*Làm mới danh sách/);
     assert.doesNotMatch(html, /Săn Deal Flash Sale 1K|Bản Tin Mã Back/);
   }
   assert.match(shell, /aria-busy="true"/);

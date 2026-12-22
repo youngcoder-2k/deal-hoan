@@ -216,6 +216,7 @@
   aspect-ratio: 1 / 1;
   background: #f8f4f1;
   overflow: hidden;
+  cursor: pointer;
 }
 
 .thumbImg {
@@ -348,6 +349,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   min-height: 38px;
+  cursor: pointer;
+}
+
+.cardTitle:hover {
+  color: var(--brand-dark);
 }
 
 .priceRow {
@@ -1173,6 +1179,53 @@
   color: #dc390c;
 }
 
+.favToolbarBtn {
+  min-height: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 11px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #fff;
+  white-space: nowrap;
+}
+
+.favToolbarBtn:hover {
+  background: #fff4ec;
+  color: var(--brand-dark);
+  border-color: #ffc7a8;
+}
+
+.favToolbarBtnActive {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #be123c;
+  font-weight: 700;
+}
+
+.favToolbarBtnActive:hover {
+  background: #ffe4e6;
+  color: #9f1239;
+  border-color: #fb7185;
+}
+
+.favToolbarCount {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.12);
+  color: #be123c;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .refreshToolbarBtn {
   display: inline-flex;
   align-items: center;
@@ -1389,6 +1442,7 @@
   }
 
   .sortSelect,
+  .favToolbarBtn,
   .moreFilters > summary {
     padding-inline: 9px;
     font-size: 12.5px;
@@ -1485,6 +1539,7 @@
   }
 
   .sortSelect,
+  .favToolbarBtn,
   .moreFilters > summary,
   .refreshToolbarBtn {
     min-height: 36px;
@@ -1568,7 +1623,9 @@
   }
 
   .sortSelect {
-    display: none;
+    font-size: 12px;
+    padding: 0 4px 0 8px;
+    max-width: 112px;
   }
 
   .panelMobileSort {
@@ -1646,8 +1703,18 @@
     gap: 2px;
   }
 
+  .favToolbarLabel,
   .moreFiltersLabel {
     display: none;
+  }
+
+  .favToolbarBtn {
+    width: auto;
+    min-width: 36px;
+    padding: 0 8px;
+    gap: 4px;
+    border-color: transparent;
+    border-radius: 9px;
   }
 
   .moreFilters > summary {
