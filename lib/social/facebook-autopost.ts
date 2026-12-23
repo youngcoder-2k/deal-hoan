@@ -530,6 +530,31 @@ function extractJsonObject(raw: string): { caption?: string; commentIntro?: stri
   return null;
 }
 
+function formatFbVoucherLine(title: string, codes: string[]): string {
+  const stripped = title
+    .replace(/^[^\p{L}\p{N}]+/u, "")
+    .replace(/\s*[.,\-–—|]*\s*đã\s+dùng\s+\d+%?.*$/i, "")
+    .replace(/\s*\(?\s*đã\s+dùng.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const maxLen = 78;
+  let cleanTitle = stripped;
+  if (cleanTitle.length > maxLen) {
+    const sliced = cleanTitle.slice(0, maxLen);
+    const lastSpace = sliced.lastIndexOf(" ");
+    cleanTitle = (lastSpace >= 45 ? sliced.slice(0, lastSpace) : sliced)
+      .replace(/[,.;:(\-–—]+$/, "")
+      .trim();
+  }
+  const primaryCode = (codes || []).find((c) => c && c.trim())?.trim() || "";
+  const alreadyHasCode =
+    primaryCode.length > 0 &&
+    cleanTitle.toUpperCase().includes(primaryCode.toUpperCase());
+  return primaryCode && !alreadyHasCode
+    ? `• ${cleanTitle} (Mã: ${primaryCode})`
+    : `• ${cleanTitle}`;
+}
+
 export function buildFacebookPostContent(
   settings: FacebookAutoPostSettings,
   options?: {
@@ -603,14 +628,13 @@ export function buildFacebookPostContent(
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
-    .slice(0, 4);
+    .slice(0, 3);
 
   const highlightLines: string[] = [];
   if (highlights.length > 0) {
     highlightLines.push("🎟️ Mã nổi bật vừa cập nhật:");
     for (const h of highlights) {
-      const codeSuffix = h.codes.length > 0 ? ` — Mã: ${h.codes[0]}` : "";
-      highlightLines.push(`• ${h.title.slice(0, 95)}${codeSuffix}`);
+      highlightLines.push(formatFbVoucherLine(h.title, h.codes));
     }
   }
 

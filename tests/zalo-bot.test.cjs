@@ -124,10 +124,20 @@ test("buildZaloScheduleMessage & buildZaloLiveAlertMessage format crisp notifica
   const morningMs = Date.parse("2026-12-23T01:20:00Z"); // 08:20 VN -> 9H
   const digest = zalo.buildZaloScheduleMessage(settings, {
     nowMs: morningMs,
-    liveHighlights: [{ title: "Mã SVIP 50% tối đa 500K", codes: ["SVIP500"] }],
+    liveHighlights: [
+      { title: "Mã SVIP 50% tối đa 500K", codes: ["SVIP500"] },
+      {
+        title: "Back Mã 1612FABUNDLE200K1 Giảm 30% tối đa 200K áp dụng cho ngành thời trang. Đã dùng 86%",
+        codes: ["1612FABUNDLE200K1"],
+      },
+    ],
   });
   assert.match(digest, /9H SÁNG \(23\/12\)/);
   assert.match(digest, /SVIP500/);
+  assert.doesNotMatch(digest, /\n\n/, "Zalo message must not contain double blank lines");
+  assert.doesNotMatch(digest, /Đã dùng/i, "Trailing usage noise should be stripped");
+  // Code already in title must NOT be duplicated at the end
+  assert.equal((digest.match(/1612FABUNDLE200K1/g) || []).length, 1);
   assert.match(digest, /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
   assert.match(digest, /https:\/\/dealhoan\.com\/ma-giam-gia/);
 
@@ -147,6 +157,7 @@ test("buildZaloScheduleMessage & buildZaloLiveAlertMessage format crisp notifica
   );
   assert.match(liveMsg, /08:20/);
   assert.match(liveMsg, /BACK20/);
+  assert.doesNotMatch(liveMsg, /\n\n/, "Zalo live alert must not contain double blank lines");
   assert.match(liveMsg, /https:\/\/dealhoan\.com\/ma-giam-gia/);
 });
 

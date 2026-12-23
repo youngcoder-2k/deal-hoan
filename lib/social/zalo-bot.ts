@@ -843,13 +843,39 @@ export async function sendZaloMessageWithOptionalPhoto(params: {
 // Message Builders & Scheduling Logic
 // ---------------------------------------------------------------------------
 
+function truncateAtWordBoundary(input: string, maxLen: number): string {
+  const clean = input.replace(/\s+/g, " ").trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxLen * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return cut.replace(/[,.;:(\-–—]+$/, "").trim();
+}
+
+export function formatZaloVoucherLine(title: string, codes: string[]): string {
+  const stripped = title
+    .replace(/^[^\p{L}\p{N}]+/u, "")
+    .replace(/\s*[.,\-–—|]*\s*đã\s+dùng\s+\d+%?.*$/i, "")
+    .replace(/\s*\(?\s*đã\s+dùng.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const cleanTitle = truncateAtWordBoundary(stripped, 74);
+  const primaryCode = (codes || []).find((c) => c && c.trim())?.trim() || "";
+  const alreadyHasCode =
+    primaryCode.length > 0 &&
+    cleanTitle.toUpperCase().includes(primaryCode.toUpperCase());
+
+  return primaryCode && !alreadyHasCode
+    ? `🎟️ ${cleanTitle} (Mã: ${primaryCode})`
+    : `🎟️ ${cleanTitle}`;
+}
+
 function buildZaloLinksSection(settings: ZaloBotSettings): string {
   const enabledLinks = settings.links.filter((l) => l.enabled && isSafeHttpUrl(l.url));
-  const lines = enabledLinks.map((l) => `👉 ${l.label}: ${l.url}`);
+  const lines: string[] = enabledLinks.map((l) => `👉 ${l.label}: ${l.url}`);
   if (isSafeHttpUrl(settings.dealhoanUrl)) {
-    lines.push(
-      `🎁 Xem tất cả mã & nhận thêm hoàn tiền mặt về ngân hàng:\n${settings.dealhoanUrl}`
-    );
+    lines.push(`🎁 Xem đủ mã & hoàn tiền mặt: ${settings.dealhoanUrl}`);
   }
   return lines.join("\n");
 }
@@ -872,19 +898,19 @@ function getUpcomingSlotContext(vnHour: number, dateLabel: string, nowMs: number
             ? "18H"
             : "20H tối";
 
-  const slotLine = isNightPreview
-    ? "⏰ Sắp mở khung 0H đêm nay (back tiếp 9H · 12H · 15H · 18H · 20H)"
+  const nextSlotsShort = isNightPreview
+    ? "9H · 12H · 15H · 18H · 20H"
     : vnHour < 9
-      ? "⏰ Các khung mở / back mã hôm nay: 9H · 12H · 15H · 18H · 20H"
+      ? "9H · 12H · 15H · 18H · 20H"
       : vnHour < 12
-        ? "⏰ Sắp mở khung 12H trưa (back tiếp 15H · 18H · 20H)"
+        ? "15H · 18H · 20H"
         : vnHour < 15
-          ? "⏰ Sắp mở khung 15H chiều (back tiếp 18H · 20H)"
+          ? "18H · 20H"
           : vnHour < 18
-            ? "⏰ Sắp mở khung 18H (back tiếp 20H)"
-            : "⏰ Sắp mở khung 20H tối (tiếp 0H đêm nay)";
+            ? "20H · 0H"
+            : "0H";
 
-  return { isNightPreview, targetDateLabel, upcomingSlot, slotLine };
+  return { isNightPreview, targetDateLabel, upcomingSlot, nextSlotsShort };
 }
 
 export function buildZaloScheduleMessage(
@@ -896,39 +922,32 @@ export function buildZaloScheduleMessage(
 ): string {
   const nowMs = options?.nowMs ?? Date.now();
   const { vnHour, dateLabel } = getVietnamSlotKey(nowMs);
-  const { isNightPreview, targetDateLabel, upcomingSlot, slotLine } = getUpcomingSlotContext(
+  const { isNightPreview, targetDateLabel, upcomingSlot, nextSlotsShort } = getUpcomingSlotContext(
     vnHour,
     dateLabel,
     nowMs
   );
 
+  // Zalo sendPhoto caption adds visual spacing on every `\n`, so keep lines tight with ZERO `\n\n`
   const heading = isNightPreview
-    ? `🔥 SẮP TỚI KHUNG 0H (${targetDateLabel}) — LƯU MÃ SHOPEE NGAY!`
-    : `🔥 SẮP MỞ KHUNG ${upcomingSlot.toUpperCase()} (${targetDateLabel}) — SĂN MÃ SHOPEE!`;
+    ? `🔥 MÃ SHOPEE 0H (${targetDateLabel}) · Back tiếp: ${nextSlotsShort}`
+    : `🔥 MÃ SHOPEE ${upcomingSlot.toUpperCase()} (${targetDateLabel}) · Tiếp: ${nextSlotsShort}`;
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
-    .slice(0, 4);
+    .slice(0, 3);
 
-  const highlightLines: string[] = [];
-  if (highlights.length > 0) {
-    highlightLines.push("🎟️ Mã nổi bật vừa cập nhật:");
-    for (const h of highlights) {
-      const codeTag = h.codes.length > 0 ? ` — Mã: ${h.codes[0]}` : "";
-      highlightLines.push(`• ${h.title.slice(0, 90)}${codeTag}`);
-    }
+  const lines: string[] = [heading];
+  for (const h of highlights) {
+    lines.push(formatZaloVoucherLine(h.title, h.codes));
   }
 
   const linksSection = buildZaloLinksSection(settings);
+  if (linksSection) {
+    lines.push(linksSection);
+  }
 
-  const parts = [
-    heading,
-    slotLine,
-    ...(highlightLines.length > 0 ? ["", highlightLines.join("\n")] : []),
-    ...(linksSection ? ["", linksSection] : []),
-  ];
-
-  return parts.join("\n").trim().slice(0, MAX_ZALO_TEXT_LENGTH);
+  return lines.join("\n").trim().slice(0, MAX_ZALO_TEXT_LENGTH);
 }
 
 export function buildZaloLiveAlertMessage(
@@ -940,21 +959,17 @@ export function buildZaloLiveAlertMessage(
   const vn = getVietnamNowParts(nowMs);
   const timeLabel = `${String(vn.hour).padStart(2, "0")}:${String(vn.minute).padStart(2, "0")}`;
 
-  const picks = vouchers.slice(0, 4);
+  const picks = vouchers.slice(0, 3);
   const lines: string[] = [`⚡ MÃ SHOPEE MỚI VỀ (${timeLabel})`];
 
   for (const v of picks) {
-    const cleanTitle = v.title.replace(/^[^\p{L}\p{N}]+/u, "").trim().slice(0, 95);
-    const codePart = v.codes.length > 0 ? ` | Mã: ${v.codes[0]}` : "";
-    lines.push(`• ${cleanTitle}${codePart}`);
+    lines.push(formatZaloVoucherLine(v.title, v.codes));
   }
 
   const quickSaveLink = settings.links.find((l) => l.enabled && isSafeHttpUrl(l.url));
   if (isSafeHttpUrl(settings.dealhoanUrl)) {
-    lines.push("");
-    lines.push(`🎁 Lưu mã ngay & nhận hoàn tiền mặt:\n${settings.dealhoanUrl}`);
+    lines.push(`🎁 Lưu mã & hoàn tiền mặt: ${settings.dealhoanUrl}`);
   } else if (quickSaveLink) {
-    lines.push("");
     lines.push(`👉 ${quickSaveLink.label}: ${quickSaveLink.url}`);
   }
 
