@@ -2,22 +2,23 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const loadTs = require("./helpers/load-ts.cjs");
 
-let savedRow = null;
+let savedRows = {};
 const mockDb = {
   from(table) {
     assert.equal(table, "app_settings");
     return {
       select() {
         return {
-          eq() {
+          eq(_col, id) {
             return {
               async maybeSingle() {
-                if (!savedRow) return { data: null, error: null };
+                const row = savedRows[id];
+                if (!row) return { data: null, error: null };
                 return {
                   data: {
-                    settings: savedRow,
-                    updated_at: savedRow.updatedAt,
-                    updated_by: savedRow.updatedBy,
+                    settings: row,
+                    updated_at: row.updatedAt,
+                    updated_by: row.updatedBy,
                   },
                   error: null,
                 };
@@ -27,7 +28,7 @@ const mockDb = {
         };
       },
       async upsert(payload) {
-        savedRow = payload.settings;
+        savedRows[payload.id] = payload.settings;
         return { error: null };
       },
     };
@@ -44,7 +45,8 @@ const zalo = loadTs({
           category: "voucher",
           title: "Mã ShopeeVIP giảm 50% tối đa 500K",
           codes: ["SVIP500"],
-          links: [{ label: "Lưu mã", url: "https://s.shopee.vn/40izyLMPHV" }],
+          links: [{ label: "Lưu mã", cleanShopeeUrl: "https://shopee.vn/m/svip", isProduct: false }],
+          imageUrl: "https://cdn4.telesco.pe/file/sample-voucher.jpg",
           postedAt: new Date().toISOString(),
         },
       ],
@@ -181,13 +183,15 @@ test("extractZaloIncomingMessages handles single getUpdates object, array, and r
 });
 
 test("processZaloWebhookPayload validates secret header, auto-binds GROUP chat_id, and replies", async () => {
-  savedRow = zalo.normalizeZaloBotSettings({
-    enabled: true,
-    botToken: "ZALO_TOKEN_ABC",
-    botName: "Bot Deal Hoàn",
-    chatId: "",
-    webhookSecret: "dhz_secret_token_test_1234",
-  });
+  savedRows = {
+    zalo_bot_autopost: zalo.normalizeZaloBotSettings({
+      enabled: true,
+      botToken: "ZALO_TOKEN_ABC",
+      botName: "Bot Deal Hoàn",
+      chatId: "",
+      webhookSecret: "dhz_secret_token_test_1234",
+    }),
+  };
 
   const sentCalls = [];
   const mockFetcher = async (url, init) => {
@@ -227,7 +231,7 @@ test("processZaloWebhookPayload validates secret header, auto-binds GROUP chat_i
   assert.equal(ok.ok, true);
   assert.equal(ok.autoBoundChatId, "grp_dealhoan_01");
   assert.equal(ok.replied, true);
-  assert.equal(savedRow.chatId, "grp_dealhoan_01");
+  assert.equal(savedRows.zalo_bot_autopost.chatId, "grp_dealhoan_01");
   assert.equal(sentCalls.length, 1);
   assert.match(sentCalls[0].url, /\/botZALO_TOKEN_ABC\/sendMessage$/);
   assert.equal(sentCalls[0].body.chat_id, "grp_dealhoan_01");
@@ -249,16 +253,18 @@ test("maybeSendLiveVoucherZaloAlert respects quiet hours, cooldown, and deduplic
 
   // 12:05 VN = 05:05 UTC (awake window)
   const noonMs = Date.parse("2026-12-23T05:05:00Z");
-  savedRow = zalo.normalizeZaloBotSettings({
-    enabled: true,
-    enableLiveAlerts: true,
-    liveAlertCooldownMinutes: 30,
-    botToken: "ZALO_LIVE_TOK",
-    chatId: "grp_dealhoan_01",
-    lastLiveAlertAt: null,
-    lastSentAt: null,
-    lastAlertedVoucherIds: [],
-  });
+  savedRows = {
+    zalo_bot_autopost: zalo.normalizeZaloBotSettings({
+      enabled: true,
+      enableLiveAlerts: true,
+      liveAlertCooldownMinutes: 30,
+      botToken: "ZALO_LIVE_TOK",
+      chatId: "grp_dealhoan_01",
+      lastLiveAlertAt: null,
+      lastSentAt: null,
+      lastAlertedVoucherIds: [],
+    }),
+  };
 
   const sampleVouchers = [
     {
@@ -305,4 +311,96 @@ test("maybeSendLiveVoucherZaloAlert respects quiet hours, cooldown, and deduplic
   );
   assert.equal(r3.sent, false);
   assert.equal(r3.reason, "no_fresh_vouchers");
+});
+
+test("sendZaloBotPhoto uploads Telegram CDN voucher image via multipart FormData and publishZaloVoucherDigest falls back to sendMessage on photo failure", async () => {
+  const calls = [];
+  const mockTelegramFetcher = async (url, init) => {
+    calls.push({ url, method: init?.method, body: init?.body });
+    if (url.startsWith("https://cdn4.telesco.pe/")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "image/jpeg" }),
+        async arrayBuffer() {
+          return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).buffer;
+        },
+      };
+    }
+    if (url.endsWith("/sendPhoto")) {
+      assert.ok(init.body instanceof FormData, "Telegram CDN image must upload as multipart FormData");
+      assert.equal(init.body.get("chat_id"), "grp_photo_1");
+      assert.match(String(init.body.get("caption")), /SVIP500/);
+      assert.ok(init.body.get("photo") instanceof Blob);
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { ok: true, result: { message_id: "m_photo_1" } };
+        },
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  savedRows = {
+    zalo_bot_autopost: zalo.normalizeZaloBotSettings({
+      enabled: true,
+      includePhoto: true,
+      includeLiveVouchers: true,
+      botToken: "ZALO_PHOTO_TOK",
+      chatId: "grp_photo_1",
+    }),
+  };
+
+  const res = await zalo.publishZaloVoucherDigest({
+    settings: savedRows.zalo_bot_autopost,
+    mode: "manual",
+    fetcher: mockTelegramFetcher,
+    nowMs: Date.parse("2026-12-23T01:20:00Z"),
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.messageId, "m_photo_1");
+  assert.equal(res.imageUrl, "https://cdn4.telesco.pe/file/sample-voucher.jpg");
+  assert.equal(calls.length, 2); // 1 GET image + 1 POST /sendPhoto multipart
+
+  // Now simulate broken image + sendPhoto failure -> must cleanly fall back to /sendMessage
+  const fallbackCalls = [];
+  const failingPhotoFetcher = async (url, init) => {
+    fallbackCalls.push(url);
+    if (url.endsWith("/sendMessage")) {
+      const parsed = JSON.parse(init.body);
+      assert.equal(parsed.chat_id, "grp_photo_1");
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { ok: true, result: { message_id: "m_text_fallback" } };
+        },
+      };
+    }
+    return {
+      ok: false,
+      status: 424,
+      headers: new Headers(),
+      async json() {
+        return { ok: false, description: "Invalid photo URL" };
+      },
+    };
+  };
+
+  const fbRes = await zalo.sendZaloMessageWithOptionalPhoto({
+    botToken: "ZALO_PHOTO_TOK",
+    chatId: "grp_photo_1",
+    text: "Tin dự phòng",
+    photoUrl: "https://example.com/broken.jpg",
+    fetcher: failingPhotoFetcher,
+  });
+
+  assert.equal(fbRes.ok, true);
+  assert.equal(fbRes.messageId, "m_text_fallback");
+  assert.equal(fbRes.usedPhotoUrl, null);
+  assert.ok(fallbackCalls.some((u) => u.endsWith("/sendPhoto")));
+  assert.ok(fallbackCalls.some((u) => u.endsWith("/sendMessage")));
 });

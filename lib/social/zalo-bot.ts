@@ -6,6 +6,7 @@ import type { LiveVoucherPost } from "@/lib/deals/telegram-vouchers";
 import { logAuditEvent } from "@/lib/audit/logger";
 import {
   DEFAULT_FACEBOOK_LINKS,
+  getFacebookAutoPostSettings,
   getVietnamSlotKey,
   isSafeHttpUrl,
   maskSecretToken,
@@ -28,6 +29,7 @@ export interface ZaloBotHistoryItem {
   messageId?: string | null;
   chatId: string;
   preview: string;
+  imageUrl?: string | null;
   sentAt: string;
   status: "success" | "failed";
   error?: string | null;
@@ -47,6 +49,7 @@ export interface ZaloBotSettings {
   enableLiveAlerts: boolean;
   liveAlertCooldownMinutes: number;
   includeLiveVouchers: boolean;
+  includePhoto: boolean;
   links: FacebookVoucherLink[];
   dealhoanUrl: string;
   lastSentSlotKey: string | null;
@@ -86,6 +89,7 @@ export const DEFAULT_ZALO_BOT_SETTINGS: ZaloBotSettings = {
   enableLiveAlerts: true,
   liveAlertCooldownMinutes: 30,
   includeLiveVouchers: true,
+  includePhoto: true,
   links: DEFAULT_FACEBOOK_LINKS.map((l) => ({ ...l })),
   dealhoanUrl: "https://dealhoan.com/ma-giam-gia",
   lastSentSlotKey: null,
@@ -256,6 +260,8 @@ export function normalizeZaloBotSettings(
       typeof raw.includeLiveVouchers === "boolean"
         ? raw.includeLiveVouchers
         : base.includeLiveVouchers,
+    includePhoto:
+      typeof raw.includePhoto === "boolean" ? raw.includePhoto : base.includePhoto,
     links,
     dealhoanUrl,
     lastSentSlotKey:
@@ -618,6 +624,221 @@ export async function sendZaloBotMessage(params: {
   };
 }
 
+function isTelegramCdnUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host.endsWith("telesco.pe") ||
+      host.endsWith("cdn-telegram.org") ||
+      host.endsWith("telegram.org")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function inferImageMimeAndExt(
+  contentTypeHeader: string | null,
+  url: string
+): { mime: string; ext: string } | null {
+  const ct = (contentTypeHeader || "").split(";")[0]?.trim().toLowerCase() || "";
+  if (ct === "image/jpeg" || ct === "image/jpg") return { mime: "image/jpeg", ext: "jpg" };
+  if (ct === "image/png") return { mime: "image/png", ext: "png" };
+  if (ct === "image/webp") return { mime: "image/webp", ext: "webp" };
+
+  const cleanPath = url.split("?")[0]?.toLowerCase() || "";
+  if (cleanPath.endsWith(".png")) return { mime: "image/png", ext: "png" };
+  if (cleanPath.endsWith(".webp")) return { mime: "image/webp", ext: "webp" };
+  if (cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg")) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  return null;
+}
+
+async function uploadPhotoViaMultipart(params: {
+  botToken: string;
+  chatId: string;
+  photoUrl: string;
+  caption: string;
+  fetcher: typeof fetch;
+}): Promise<{ ok: boolean; messageId?: string | null; error?: string }> {
+  try {
+    const imgRes = await params.fetcher(params.photoUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!imgRes.ok) {
+      return { ok: false, error: `Tải ảnh nguồn thất bại (HTTP ${imgRes.status})` };
+    }
+
+    const imgType = inferImageMimeAndExt(imgRes.headers.get("content-type"), params.photoUrl);
+    if (!imgType) {
+      return { ok: false, error: "Định dạng ảnh không được Zalo hỗ trợ (chỉ JPEG/PNG/WebP)." };
+    }
+
+    const buf = await imgRes.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > 9 * 1024 * 1024) {
+      return { ok: false, error: "Dung lượng ảnh vượt quá giới hạn Zalo (tối đa 10MB)." };
+    }
+
+    const form = new FormData();
+    form.append("chat_id", params.chatId);
+    if (params.caption) {
+      form.append("caption", params.caption);
+    }
+    form.append("photo", new Blob([buf], { type: imgType.mime }), `voucher.${imgType.ext}`);
+
+    const res = await params.fetcher(buildZaloEndpoint(params.botToken, "sendPhoto"), {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(20000),
+    });
+    const data = (await res.json().catch(() => ({}))) as ZaloApiResponse<{
+      message_id?: string;
+    }>;
+
+    if (!res.ok || data.ok === false) {
+      return {
+        ok: false,
+        error: data.description || data.message || `Zalo sendPhoto multipart lỗi HTTP ${res.status}`,
+      };
+    }
+
+    return {
+      ok: true,
+      messageId:
+        data.result && typeof data.result.message_id === "string"
+          ? data.result.message_id
+          : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Upload ảnh qua Zalo sendPhoto thất bại.",
+    };
+  }
+}
+
+/**
+ * Gửi ảnh kèm chú thích vào nhóm/chat Zalo qua `sendPhoto`.
+ * - Với ảnh từ Telegram CDN (`telesco.pe` / `cdn-telegram.org`), tải về trên server rồi upload trực tiếp
+ *   bằng `multipart/form-data` để tránh server Zalo tại VN không tải được ảnh Telegram.
+ * - Với ảnh HTTPS công khai khác, gửi thẳng URL trước và tự retry bằng `multipart/form-data` nếu cần.
+ */
+export async function sendZaloBotPhoto(params: {
+  botToken: string;
+  chatId: string;
+  photoUrl: string;
+  caption?: string;
+  fetcher?: typeof fetch;
+}): Promise<{ ok: boolean; messageId?: string | null; error?: string }> {
+  const chatId = params.chatId.trim();
+  const photoUrl = params.photoUrl.trim();
+  if (!chatId) return { ok: false, error: "Chưa cấu hình Chat ID của nhóm Zalo." };
+  if (!isSafeHttpUrl(photoUrl)) return { ok: false, error: "URL ảnh không hợp lệ." };
+
+  const fetcher = params.fetcher ?? fetch;
+  const cleanCaption = (params.caption || "").trim().slice(0, MAX_ZALO_TEXT_LENGTH);
+
+  // Telegram CDN hosts often fail direct fetch from VN servers — upload binary directly via multipart
+  if (isTelegramCdnUrl(photoUrl)) {
+    const uploaded = await uploadPhotoViaMultipart({
+      botToken: params.botToken,
+      chatId,
+      photoUrl,
+      caption: cleanCaption,
+      fetcher,
+    });
+    if (uploaded.ok) return uploaded;
+  }
+
+  // Try direct HTTPS URL JSON payload
+  const jsonRes = await callZaloBotApi<{ message_id?: string }>({
+    botToken: params.botToken,
+    method: "sendPhoto",
+    body: {
+      chat_id: chatId,
+      photo: photoUrl,
+      ...(cleanCaption ? { caption: cleanCaption } : {}),
+    },
+    fetcher,
+    timeoutMs: 15000,
+  });
+
+  if (jsonRes.ok) {
+    return {
+      ok: true,
+      messageId:
+        jsonRes.result && typeof jsonRes.result.message_id === "string"
+          ? jsonRes.result.message_id
+          : null,
+    };
+  }
+
+  // Fallback to multipart upload for non-Telegram URLs (e.g. >2MB URL limit or hotlink block)
+  if (!isTelegramCdnUrl(photoUrl)) {
+    const retry = await uploadPhotoViaMultipart({
+      botToken: params.botToken,
+      chatId,
+      photoUrl,
+      caption: cleanCaption,
+      fetcher,
+    });
+    if (retry.ok) return retry;
+  }
+
+  return { ok: false, error: jsonRes.error || "Gửi ảnh Zalo thất bại." };
+}
+
+export async function sendZaloMessageWithOptionalPhoto(params: {
+  botToken: string;
+  chatId: string;
+  text: string;
+  photoUrl?: string | null;
+  fetcher?: typeof fetch;
+}): Promise<{
+  ok: boolean;
+  messageId?: string | null;
+  usedPhotoUrl?: string | null;
+  error?: string;
+}> {
+  const candidatePhoto =
+    typeof params.photoUrl === "string" && isSafeHttpUrl(params.photoUrl.trim())
+      ? params.photoUrl.trim()
+      : null;
+
+  if (candidatePhoto) {
+    const photoRes = await sendZaloBotPhoto({
+      botToken: params.botToken,
+      chatId: params.chatId,
+      photoUrl: candidatePhoto,
+      caption: params.text,
+      fetcher: params.fetcher,
+    });
+    if (photoRes.ok) {
+      return {
+        ok: true,
+        messageId: photoRes.messageId || null,
+        usedPhotoUrl: candidatePhoto,
+      };
+    }
+    console.warn("[zalo-bot] sendPhoto failed, falling back to sendMessage:", photoRes.error);
+  }
+
+  const textRes = await sendZaloBotMessage({
+    botToken: params.botToken,
+    chatId: params.chatId,
+    text: params.text,
+    fetcher: params.fetcher,
+  });
+  return {
+    ok: textRes.ok,
+    messageId: textRes.messageId || null,
+    usedPhotoUrl: null,
+    error: textRes.error,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Message Builders & Scheduling Logic
 // ---------------------------------------------------------------------------
@@ -788,26 +1009,52 @@ export function selectFreshVouchersForZaloAlert(
     .slice(0, 4);
 }
 
-async function fetchLiveHighlightsForZalo(): Promise<LiveVoucherHighlight[]> {
+async function fetchLiveHighlightsForZalo(): Promise<{
+  highlights: LiveVoucherHighlight[];
+  imageUrl: string | null;
+}> {
   try {
     const feed = await queryLiveVouchers({
       category: "all",
-      limit: 15,
+      limit: 20,
       skipBackgroundSync: true,
     });
     const picks: LiveVoucherHighlight[] = [];
+    let bestImageUrl: string | null = null;
+
     for (const item of feed.items || []) {
       if (item.category === "deal") continue;
-      if (!item.title || item.title.length < 8) continue;
-      picks.push({
-        title: item.title.replace(/^[^\p{L}\p{N}]+/u, "").trim(),
-        codes: Array.isArray(item.codes) ? item.codes : [],
-      });
-      if (picks.length >= 4) break;
+      if (!bestImageUrl && item.imageUrl && isSafeHttpUrl(item.imageUrl)) {
+        bestImageUrl = item.imageUrl;
+      }
+      if (picks.length < 4 && item.title && item.title.length >= 8) {
+        picks.push({
+          title: item.title.replace(/^[^\p{L}\p{N}]+/u, "").trim(),
+          codes: Array.isArray(item.codes) ? item.codes : [],
+        });
+      }
+      if (picks.length >= 4 && bestImageUrl) break;
     }
-    return picks;
+
+    // Fall back to any feed item's image (including deals) or uploaded Facebook promo image
+    if (!bestImageUrl) {
+      const anyImg = (feed.items || []).find(
+        (item) => item.imageUrl && isSafeHttpUrl(item.imageUrl)
+      )?.imageUrl;
+      if (anyImg) {
+        bestImageUrl = anyImg;
+      }
+    }
+
+    if (!bestImageUrl) {
+      const fbSettings = await getFacebookAutoPostSettings().catch(() => null);
+      const fbImg = fbSettings?.imageUrls?.find((u) => isSafeHttpUrl(u));
+      if (fbImg) bestImageUrl = fbImg;
+    }
+
+    return { highlights: picks, imageUrl: bestImageUrl };
   } catch {
-    return [];
+    return { highlights: [], imageUrl: null };
   }
 }
 
@@ -822,6 +1069,7 @@ export async function publishZaloVoucherDigest(params: {
 }): Promise<{
   success: boolean;
   messageId?: string | null;
+  imageUrl?: string | null;
   text?: string;
   error?: string;
   updatedSettings?: ZaloBotSettings;
@@ -839,15 +1087,19 @@ export async function publishZaloVoucherDigest(params: {
     };
   }
 
-  const liveHighlights = settings.includeLiveVouchers
-    ? await fetchLiveHighlightsForZalo()
-    : [];
+  const liveData =
+    settings.includeLiveVouchers || settings.includePhoto !== false
+      ? await fetchLiveHighlightsForZalo()
+      : { highlights: [], imageUrl: null };
+  const liveHighlights = settings.includeLiveVouchers ? liveData.highlights : [];
+  const candidatePhotoUrl = settings.includePhoto !== false ? liveData.imageUrl : null;
   const text = buildZaloScheduleMessage(settings, { nowMs, liveHighlights });
 
-  const sendRes = await sendZaloBotMessage({
+  const sendRes = await sendZaloMessageWithOptionalPhoto({
     botToken: settings.botToken,
     chatId: settings.chatId,
     text,
+    photoUrl: candidatePhotoUrl,
     fetcher: params.fetcher,
   });
 
@@ -862,6 +1114,7 @@ export async function publishZaloVoucherDigest(params: {
       messageId: null,
       chatId: settings.chatId,
       preview,
+      imageUrl: null,
       sentAt,
       status: "failed",
       error: sendRes.error || "Gửi tin Zalo thất bại.",
@@ -900,6 +1153,7 @@ export async function publishZaloVoucherDigest(params: {
     messageId: sendRes.messageId || null,
     chatId: settings.chatId,
     preview,
+    imageUrl: sendRes.usedPhotoUrl || null,
     sentAt,
     status: "success",
     error: null,
@@ -926,13 +1180,19 @@ export async function publishZaloVoucherDigest(params: {
     actorId: params.actorId || "zalo_bot",
     targetType: "zalo_chat",
     targetId: settings.chatId,
-    summary: `Đã gửi thông báo mã Shopee vào nhóm Zalo (${mode})`,
-    metadata: { mode, slotKey, messageId: sendRes.messageId },
+    summary: `Đã gửi thông báo mã Shopee vào nhóm Zalo (${mode}${sendRes.usedPhotoUrl ? ", có ảnh" : ""})`,
+    metadata: {
+      mode,
+      slotKey,
+      messageId: sendRes.messageId,
+      hasPhoto: Boolean(sendRes.usedPhotoUrl),
+    },
   });
 
   return {
     success: true,
     messageId: sendRes.messageId || null,
+    imageUrl: sendRes.usedPhotoUrl || null,
     text,
     updatedSettings,
   };
@@ -1029,10 +1289,16 @@ export async function maybeSendLiveVoucherZaloAlert(
   }
 
   const text = buildZaloLiveAlertMessage(fresh, settings, { nowMs });
-  const sendRes = await sendZaloBotMessage({
+  const freshPhotoUrl =
+    settings.includePhoto !== false
+      ? fresh.find((v) => v.imageUrl && isSafeHttpUrl(v.imageUrl))?.imageUrl || null
+      : null;
+
+  const sendRes = await sendZaloMessageWithOptionalPhoto({
     botToken: settings.botToken,
     chatId: settings.chatId,
     text,
+    photoUrl: freshPhotoUrl,
     fetcher: options?.fetcher,
   });
 
@@ -1066,6 +1332,7 @@ export async function maybeSendLiveVoucherZaloAlert(
     messageId: sendRes.messageId || null,
     chatId: settings.chatId,
     preview: text.split("\n")[0]?.slice(0, 90) || "Báo nóng mã mới",
+    imageUrl: sendRes.usedPhotoUrl || null,
     sentAt,
     status: "success",
     error: null,
@@ -1170,12 +1437,15 @@ export async function processZaloWebhookPayload(params: {
         });
         if (r.ok) replied = true;
       } else if (isVoucherCommand) {
-        const highlights = await fetchLiveHighlightsForZalo();
-        const replyText = buildZaloScheduleMessage(settings, { liveHighlights: highlights });
-        const r = await sendZaloBotMessage({
+        const liveData = await fetchLiveHighlightsForZalo();
+        const replyText = buildZaloScheduleMessage(settings, {
+          liveHighlights: liveData.highlights,
+        });
+        const r = await sendZaloMessageWithOptionalPhoto({
           botToken: settings.botToken,
           chatId: m.chatId,
           text: replyText,
+          photoUrl: settings.includePhoto !== false ? liveData.imageUrl : null,
           fetcher: params.fetcher,
         });
         if (r.ok) replied = true;

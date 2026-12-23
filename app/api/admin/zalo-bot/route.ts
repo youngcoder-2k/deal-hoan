@@ -269,10 +269,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         messageId: res.messageId,
+        imageUrl: res.imageUrl || null,
         zalo: toPublicZaloBotSettings(finalSettings),
         webhookUrl,
         preview: res.text || buildZaloScheduleMessage(finalSettings),
-        message: "Đã gửi thông báo mã giảm giá vào nhóm Zalo thành công!",
+        message: res.imageUrl
+          ? "Đã gửi thông báo mã kèm ảnh vào nhóm Zalo thành công!"
+          : "Đã gửi thông báo mã giảm giá vào nhóm Zalo thành công!",
       });
     }
 

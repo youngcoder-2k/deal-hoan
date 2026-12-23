@@ -116,6 +116,7 @@ export default function AdminZaloBotCard({
       enableLiveAlerts: merged.enableLiveAlerts,
       liveAlertCooldownMinutes: merged.liveAlertCooldownMinutes,
       includeLiveVouchers: merged.includeLiveVouchers,
+      includePhoto: merged.includePhoto,
       links: merged.links,
       dealhoanUrl: merged.dealhoanUrl,
     };
@@ -467,6 +468,19 @@ export default function AdminZaloBotCard({
               className="w-3.5 h-3.5 accent-[#ee4c23]"
             />
             <span>Kèm mã hot</span>
+          </label>
+
+          <label
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] cursor-pointer"
+            title="Tự động đính kèm ảnh từ mã mới đồng bộ qua API sendPhoto"
+          >
+            <input
+              type="checkbox"
+              checked={settings.includePhoto !== false}
+              onChange={(e) => updateLocal({ includePhoto: e.target.checked })}
+              className="w-3.5 h-3.5 accent-[#ee4c23]"
+            />
+            <span>Kèm ảnh</span>
           </label>
         </div>
       </div>
