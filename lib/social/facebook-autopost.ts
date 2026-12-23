@@ -1126,8 +1126,9 @@ export async function publishFacebookVoucherPost(params: {
     fetcher: params.aiFetcher ?? params.fetcher,
   });
 
-  const staticFallbackImage = pickNextFacebookImage(settings);
-  const liveImage = settings.useLiveVoucherImage !== false ? liveBundle.imageUrl : null;
+  const useLiveImg = settings.useLiveVoucherImage !== false;
+  const liveImage = useLiveImg ? liveBundle.imageUrl : null;
+  const staticFallbackImage = useLiveImg ? null : pickNextFacebookImage(settings);
   const candidateImages = Array.from(
     new Set([liveImage, staticFallbackImage].filter((u): u is string => Boolean(u)))
   );

@@ -9,13 +9,11 @@ import {
   Copy,
   FacebookLogo,
   FloppyDisk,
-  Image as ImageIcon,
   PaperPlaneTilt,
   PlugsConnected,
   Plus,
   Sparkle,
   Trash,
-  X,
 } from "@phosphor-icons/react";
 import type {
   FacebookLinkPlacement,
@@ -65,13 +63,11 @@ export default function AdminFacebookAutoPostCard({
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [posting, setPosting] = useState(false);
-  const [uploadingImg, setUploadingImg] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [previewSource, setPreviewSource] = useState<"ai" | "template" | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [newLabel, setNewLabel] = useState("");
   const [newUrl, setNewUrl] = useState("");
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const nextLinkSeqRef = useRef(1);
   const getHeadersRef = useRef(getHeaders);
   const onToastRef = useRef(onToast);
@@ -113,7 +109,7 @@ export default function AdminFacebookAutoPostCard({
       scheduleHours: merged.scheduleHours,
       linkPlacement: merged.linkPlacement,
       links: merged.links,
-      imageUrls: merged.imageUrls,
+      imageUrls: [],
       includeLiveVouchers: merged.includeLiveVouchers,
       useLiveVoucherImage: merged.useLiveVoucherImage,
       useAiCopy: merged.useAiCopy,
@@ -248,36 +244,6 @@ export default function AdminFacebookAutoPostCard({
       onToastRef.current("⚠️ Lỗi kết nối khi đăng bài.");
     } finally {
       setPosting(false);
-    }
-  };
-
-  const handleUploadImage = async (file: File | null) => {
-    if (!file || !settings) return;
-    if (settings.imageUrls.length >= 4) {
-      onToastRef.current("⚠️ Tối đa 4 ảnh mỗi bài.");
-      return;
-    }
-    setUploadingImg(true);
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/facebook/upload", {
-        method: "POST",
-        headers: { ...getHeadersRef.current() },
-        body: fd,
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success && data.url) {
-        updateLocal({ imageUrls: [...settings.imageUrls, data.url] });
-        onToastRef.current("✓ Đã tải ảnh lên — bấm Lưu để áp dụng.");
-      } else {
-        onToastRef.current("⚠️ " + (data.error || "Tải ảnh thất bại."));
-      }
-    } catch {
-      onToastRef.current("⚠️ Lỗi tải ảnh.");
-    } finally {
-      setUploadingImg(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -485,7 +451,7 @@ export default function AdminFacebookAutoPostCard({
 
           <label
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] cursor-pointer"
-            title="Tự động lấy ảnh từ mã giảm giá vừa đồng bộ giống Zalo Bot (dùng ảnh tải lên bên dưới làm dự phòng)"
+            title="Tự động đính kèm ảnh từ mã giảm giá mới đồng bộ giống Zalo Bot"
           >
             <input
               type="checkbox"
@@ -493,7 +459,7 @@ export default function AdminFacebookAutoPostCard({
               onChange={(e) => updateLocal({ useLiveVoucherImage: e.target.checked })}
               className="w-3.5 h-3.5 accent-[#ee4c23]"
             />
-            <span>Ảnh mã mới</span>
+            <span>Kèm ảnh</span>
           </label>
 
           <label
@@ -511,60 +477,13 @@ export default function AdminFacebookAutoPostCard({
         </div>
       </div>
 
-      {/* Hàng 3: Ảnh voucher + nút mở rộng Link & Xem trước */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {settings.imageUrls.map((url, idx) => (
-            <div key={url} className="relative w-12 h-12 rounded-lg overflow-hidden border border-[#dfe5ed] bg-stone-50">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={`Ảnh ${idx + 1}`} className="w-full h-full object-cover" />
-              <button
-                type="button"
-                aria-label="Xóa ảnh"
-                onClick={() =>
-                  updateLocal({ imageUrls: settings.imageUrls.filter((u) => u !== url) })
-                }
-                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white border-0 inline-flex items-center justify-center cursor-pointer p-0"
-              >
-                <X size={10} weight="bold" />
-              </button>
-            </div>
-          ))}
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={(e) => void handleUploadImage(e.target.files?.[0] || null)}
-          />
-          {settings.imageUrls.length < 4 && (
-            <button
-              type="button"
-              disabled={uploadingImg}
-              onClick={() => fileInputRef.current?.click()}
-              className="h-9 px-3 rounded-lg bg-stone-50 hover:bg-stone-100 text-[#334155] text-xs font-semibold border border-dashed border-[#cbd5e1] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <ImageIcon size={15} weight="bold" className="text-[#64748b]" />
-              <span>
-                {uploadingImg
-                  ? "Đang tải…"
-                  : settings.useLiveVoucherImage !== false
-                    ? `Ảnh dự phòng (${settings.imageUrls.length}/4)`
-                    : `Ảnh bài (${settings.imageUrls.length}/4)`}
-              </span>
-            </button>
-          )}
-          {settings.useLiveVoucherImage !== false ? (
-            <span className="text-[11px] text-[#047857] font-medium">
-              Tự lấy ảnh mã vừa đồng bộ
-            </span>
-          ) : (
-            settings.imageUrls.length > 1 && (
-              <span className="text-[11px] text-[#64748b]">Xoay vòng 1 ảnh/bài</span>
-            )
-          )}
-        </div>
+      {/* Hàng 3: Trạng thái ảnh mã mới + nút mở rộng Link & Xem trước */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
+        <span className="text-[11px] font-medium text-[#64748b]">
+          {settings.useLiveVoucherImage !== false
+            ? "Ảnh tự lấy từ mã giảm giá vừa đồng bộ"
+            : "Chỉ đăng nội dung chữ (không kèm ảnh)"}
+        </span>
 
         <button
           type="button"

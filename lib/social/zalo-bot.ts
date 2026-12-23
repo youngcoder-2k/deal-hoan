@@ -6,7 +6,6 @@ import type { LiveVoucherPost } from "@/lib/deals/telegram-vouchers";
 import { logAuditEvent } from "@/lib/audit/logger";
 import {
   DEFAULT_FACEBOOK_LINKS,
-  getFacebookAutoPostSettings,
   getVietnamSlotKey,
   isSafeHttpUrl,
   maskSecretToken,
@@ -1051,7 +1050,7 @@ async function fetchLiveHighlightsForZalo(): Promise<{
       if (picks.length >= 4 && bestImageUrl) break;
     }
 
-    // Fall back to any feed item's image (including deals) or uploaded Facebook promo image
+    // Fall back to any feed item's image (including deals)
     if (!bestImageUrl) {
       const anyImg = (feed.items || []).find(
         (item) => item.imageUrl && isSafeHttpUrl(item.imageUrl)
@@ -1059,12 +1058,6 @@ async function fetchLiveHighlightsForZalo(): Promise<{
       if (anyImg) {
         bestImageUrl = anyImg;
       }
-    }
-
-    if (!bestImageUrl) {
-      const fbSettings = await getFacebookAutoPostSettings().catch(() => null);
-      const fbImg = fbSettings?.imageUrls?.find((u) => isSafeHttpUrl(u));
-      if (fbImg) bestImageUrl = fbImg;
     }
 
     return { highlights: picks, imageUrl: bestImageUrl };

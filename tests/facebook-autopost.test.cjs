@@ -160,6 +160,7 @@ test("publishFacebookVoucherPost publishes 1 rotating photo and auto-posts first
     accessToken: "EAA_TEST",
     linkPlacement: "first_comment",
     includeLiveVouchers: false,
+    useLiveVoucherImage: false,
     imageUrls: [
       "https://cdn.example.com/voucher-1.png",
       "https://cdn.example.com/voucher-2.png",
