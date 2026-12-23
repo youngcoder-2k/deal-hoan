@@ -70,6 +70,10 @@ import {
   reconcilePayoutOrders,
   toVnDateKey,
 } from "@/lib/deals/shopee-payout";
+import {
+  computeAdminFinancialSummary,
+  computePlatformBreakdownStats,
+} from "@/lib/deals/admin-revenue";
 
 function formatVnd(amount: number) {
   return (amount || 0).toLocaleString("vi-VN") + "đ";
@@ -421,131 +425,26 @@ export default function AdminUsersClient({
     return filteredRecentSyncedOrders.filter((ord) => ord.platform === platformFilter);
   }, [filteredRecentSyncedOrders, platformFilter]);
 
-  // Tính toán số dư tổng của hệ thống DealHoàn và khoản DealHoàn nhận lại sau đối soát
-  const financialStats = useMemo(() => {
-    const orders = platformScopedOrders;
-    const userPercent = (boosterSettings.userCashbackPercent ?? 88) / 100;
-    let totalCommission = 0;
-    let completedCommission = 0;
-    let pendingCommission = 0;
-    let totalNetCommission = 0;
-    let totalCustomerCashback = 0;
-    let completedCustomerCashback = 0;
-    let pendingCustomerCashback = 0;
-
-    if (orders.length > 0) {
-      for (const ord of orders) {
-        const comm = Number(ord.commissionAmount) || 0;
-        const netComm = Math.round(comm * 0.89);
-        // Tiền hoàn thực tế cho khách luôn tính chuẩn trên hoa hồng Net sau thuế (89%):
-        const cash = Math.round(netComm * userPercent);
-
-        totalCommission += comm;
-        totalNetCommission += netComm;
-        totalCustomerCashback += cash;
-        if (ord.status === "completed") {
-          completedCommission += comm;
-          completedCustomerCashback += cash;
-        } else if (ord.status === "pending") {
-          pendingCommission += comm;
-          pendingCustomerCashback += cash;
-        }
-      }
-    } else if (platformFilter === "all") {
-      totalCommission = stats.totalCommission || 0;
-      totalNetCommission = Math.round(totalCommission * 0.89);
-      completedCommission = stats.totalCompletedCommission || 0;
-      pendingCommission = stats.totalPendingCommission || 0;
-      totalCustomerCashback = Math.round(totalNetCommission * userPercent);
-      completedCustomerCashback = Math.round((stats.totalBalance || 0) * 0.89);
-      pendingCustomerCashback = Math.round((stats.totalPendingBalance || 0) * 0.89);
-    }
-
-    const realDealHoanProfit = Math.max(0, totalNetCommission - totalCustomerCashback);
-    const dealHoanCompletedProfit = Math.max(0, Math.round(completedCommission * 0.89) - completedCustomerCashback);
-    const dealHoanPendingProfit = Math.max(0, Math.round(pendingCommission * 0.89) - pendingCustomerCashback);
-
-    // Tổng tiền khách đã rút thành công qua ngân hàng
-    const totalWithdrawn = stats.totalWithdrawn || 0;
-
-    // Số dư quỹ tiền thực tế của hệ thống DealHoàn:
-    // Tiền sàn thanh toán - Tiền DealHoàn đã chi trả rút
-    const systemCashBalance = Math.round(completedCommission * 0.89) - totalWithdrawn;
-    const systemNetReserve = systemCashBalance - (stats.totalBalance || 0);
-
-    return {
-      totalCommission,
-      completedCommission,
-      pendingCommission,
-      totalNetCommission,
-      totalCustomerCashback,
-      completedCustomerCashback,
-      pendingCustomerCashback,
-      totalCashback: totalCustomerCashback,
-      completedCashback: completedCustomerCashback,
-      pendingCashback: pendingCustomerCashback,
-      realDealHoanProfit,
-      dealHoanTotalProfit: realDealHoanProfit,
-      dealHoanCompletedProfit,
-      dealHoanPendingProfit,
-      totalWithdrawn,
-      systemCashBalance,
-      systemNetReserve,
-    };
-  }, [platformScopedOrders, platformFilter, stats, boosterSettings.userCashbackPercent]);
-
-  // Bóc tách số tiền theo từng sàn (Shopee, ShopeeFood, TikTok Shop, Lazada)
-  const platformBreakdownStats = useMemo(() => {
-    const userPercent = (boosterSettings.userCashbackPercent ?? 88) / 100;
-    const platforms = [
-      { key: "Shopee" as const, dot: "bg-orange-500" },
-      { key: "ShopeeFood" as const, dot: "bg-rose-500" },
-      { key: "TikTok Shop" as const, dot: "bg-stone-900" },
-      { key: "Lazada" as const, dot: "bg-violet-600" },
-    ];
-    const buckets = new Map<
-      "Shopee" | "ShopeeFood" | "TikTok Shop" | "Lazada",
-      {
-        orderCount: number;
-        totalCommission: number;
-        totalNetCommission: number;
-        totalCustomerCashback: number;
-        profit: number;
-      }
-    >();
-    for (const p of platforms) {
-      buckets.set(p.key, {
-        orderCount: 0,
-        totalCommission: 0,
-        totalNetCommission: 0,
-        totalCustomerCashback: 0,
-        profit: 0,
-      });
-    }
-    for (const ord of filteredRecentSyncedOrders) {
-      const key = ord.platform || "Shopee";
-      const bucket = buckets.get(key);
-      if (!bucket) continue;
-      const comm = Number(ord.commissionAmount) || 0;
-      const netComm = Math.round(comm * 0.89);
-      const cash = Math.round(netComm * userPercent);
-      bucket.orderCount += 1;
-      bucket.totalCommission += comm;
-      bucket.totalNetCommission += netComm;
-      bucket.totalCustomerCashback += cash;
-      bucket.profit += Math.max(0, netComm - cash);
-    }
-    return platforms.map((p) => ({
-      ...p,
-      ...(buckets.get(p.key) || {
-        orderCount: 0,
-        totalCommission: 0,
-        totalNetCommission: 0,
-        totalCustomerCashback: 0,
-        profit: 0,
+  // Tính toán số dư tổng của hệ thống DealHoàn và khoản DealHoàn nhận lại sau đối soát (tự trừ đơn hủy/từ chối)
+  const financialStats = useMemo(
+    () =>
+      computeAdminFinancialSummary(platformScopedOrders, {
+        platformFilter,
+        userCashbackPercent: boosterSettings.userCashbackPercent,
+        fallbackStats: stats,
       }),
-    }));
-  }, [filteredRecentSyncedOrders, boosterSettings.userCashbackPercent]);
+    [platformScopedOrders, platformFilter, stats, boosterSettings.userCashbackPercent]
+  );
+
+  // Bóc tách số tiền theo từng sàn (Shopee, ShopeeFood, TikTok Shop, Lazada — chỉ tính đơn hợp lệ, trừ đơn hủy)
+  const platformBreakdownStats = useMemo(
+    () =>
+      computePlatformBreakdownStats(
+        filteredRecentSyncedOrders,
+        boosterSettings.userCashbackPercent
+      ),
+    [filteredRecentSyncedOrders, boosterSettings.userCashbackPercent]
+  );
 
   // Danh sách đơn đã lọc theo sàn, trạng thái & khoảng ngày đối soát
   const displayedSyncedOrders = useMemo(() => {
@@ -3392,6 +3291,11 @@ export default function AdminUsersClient({
                       <CaretRight size={13} weight="bold" className="text-stone-500" />
                     )}
                     <span>Chi tiết theo từng sàn</span>
+                    {financialStats.excludedCancelledCount > 0 && (
+                      <span className="text-[11px] font-normal text-stone-400">
+                        (đã trừ {financialStats.excludedCancelledCount} đơn hủy)
+                      </span>
+                    )}
                     {platformFilter !== "all" && (
                       <span className="px-1.5 py-0.5 rounded bg-orange-50 border border-orange-200 text-orange-700 text-[10px] font-bold">
                         Đang lọc: {platformFilter}

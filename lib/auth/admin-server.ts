@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isCountableRevenueOrder } from "@/lib/deals/admin-revenue";
 import {
   AdminKPIStats,
   AdminUserItem,
@@ -98,9 +99,10 @@ export function calculateKPIStats(
 
   if (orders && orders.length > 0) {
     for (const o of orders) {
-      const comm = Number(o.commission_amount ?? o.commissionAmount) || 0;
-      const cash = Number(o.cashback_amount ?? o.cashbackAmount) || 0;
-      const st = o.status;
+      if (!isCountableRevenueOrder(o.status)) continue;
+      const comm = Math.max(0, Number(o.commission_amount ?? o.commissionAmount) || 0);
+      const cash = Math.max(0, Number(o.cashback_amount ?? o.cashbackAmount) || 0);
+      const st = String(o.status || "").trim().toLowerCase();
       totalCommission += comm;
       totalCashback += cash;
       if (st === "completed") {
