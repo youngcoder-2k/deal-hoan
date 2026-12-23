@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { revalidateTag } from "next/cache";
 import { getSupabaseAdminClient, isHqvTestWithdrawal } from "@/lib/auth/admin";
+import { invalidatePublicWithdrawalsCache } from "@/lib/deals/public-withdrawals";
 import {
   checkAdminApiAuth,
   fetchRealAdminUsers,
@@ -241,6 +241,7 @@ export async function PATCH(request: NextRequest) {
       }
       if (!rpcErr && rpcRes && rpcRes.success) {
         if (status === "completed") {
+          invalidatePublicWithdrawalsCache();
           const notifyPromise = notifyUserWithdrawalApproved(clientToUse, withdrawalId, { note: finalNote }).catch((err) =>
             console.error("Non-blocking notify user withdrawal approved error:", err)
           );
@@ -379,9 +380,7 @@ export async function PATCH(request: NextRequest) {
 
     // 3. Nếu DUYỆT (completed): Ghi Sổ cái xác nhận chi + Gửi email thông báo rút tiền thành công cho user
     if (status === "completed") {
-      try {
-        revalidateTag("public-withdrawals", { expire: 0 });
-      } catch {}
+      invalidatePublicWithdrawalsCache();
       await appendWalletLedgerFallback({
         userId: targetUserId,
         entryType: "withdrawal_completed",

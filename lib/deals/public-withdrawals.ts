@@ -1,4 +1,4 @@
-import { unstable_cache } from "next/cache";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { getSupabaseServiceClient } from "@/lib/supabase/service";
 import { isHqvTestWithdrawal } from "@/lib/auth/admin";
 
@@ -110,14 +110,24 @@ async function resolveUserProfiles(
   return map;
 }
 
+export function sortPublicWithdrawalsNewestFirst<
+  T extends { completedAt?: string | null; id?: string }
+>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const ta = a.completedAt ? Date.parse(a.completedAt) : NaN;
+    const tb = b.completedAt ? Date.parse(b.completedAt) : NaN;
+    const safeA = Number.isFinite(ta) ? ta : 0;
+    const safeB = Number.isFinite(tb) ? tb : 0;
+    if (safeB !== safeA) return safeB - safeA;
+    return String(b.id || "").localeCompare(String(a.id || ""));
+  });
+}
+
 /**
  * Loads real completed withdrawal requests from Supabase for the homepage
- * social-proof ticker. Returns an empty array when Supabase is unconfigured
- * or no real completed withdrawals exist (never fabricates fake users).
+ * social-proof ticker, strictly ordered newest-approved first (`updated_at DESC, created_at DESC`).
+ * Returns an empty array when Supabase is unconfigured or no real completed withdrawals exist.
  */
-const PUBLIC_WITHDRAWALS_TTL_MS = 5 * 60_000;
-let memoryWithdrawals: { items: PublicWithdrawalTickerItem[]; fetchedAt: number; limit: number } | null = null;
-
 async function fetchPublicCompletedWithdrawalsFromDb(
   limit = 50
 ): Promise<PublicWithdrawalTickerItem[]> {
@@ -131,6 +141,7 @@ async function fetchPublicCompletedWithdrawalsFromDb(
         "id, user_id, amount, bank_name, bank_account_name, bank_account_no, note, status, created_at, updated_at"
       )
       .eq("status", "completed")
+      .order("updated_at", { ascending: false, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(Math.max(1, Math.min(limit, 100)));
 
@@ -196,44 +207,56 @@ async function fetchPublicCompletedWithdrawalsFromDb(
       });
     }
 
-    return results;
+    return sortPublicWithdrawalsNewestFirst(results);
   } catch (err) {
     console.warn("[public-withdrawals] Failed to load completed withdrawals:", err);
     return [];
   }
 }
 
-const readCachedPublicWithdrawals = unstable_cache(
+const readCachedPublicWithdrawalsForPage = unstable_cache(
   async (limit: number) => fetchPublicCompletedWithdrawalsFromDb(limit),
-  ["public-completed-withdrawals-v1"],
+  ["public-completed-withdrawals-page-v2"],
   { revalidate: 300, tags: ["public-withdrawals"] }
 );
 
+const readCachedPublicWithdrawalsForApi = unstable_cache(
+  async (limit: number) => fetchPublicCompletedWithdrawalsFromDb(limit),
+  ["public-completed-withdrawals-api-v2"],
+  { revalidate: 60, tags: ["public-withdrawals"] }
+);
+
+export function invalidatePublicWithdrawalsCache(): void {
+  try {
+    revalidateTag("public-withdrawals", { expire: 0 });
+  } catch {}
+  try {
+    revalidatePath("/");
+  } catch {}
+}
+
 /**
  * Loads real completed withdrawal requests from Supabase for the homepage
- * social-proof ticker with 5-minute in-memory & cross-instance caching
- * to avoid firing up to 30 Auth getUserById calls on every page load.
+ * social-proof ticker. Uses tag-revalidated caching (`public-withdrawals`,
+ * immediately flushed when an admin approves a withdrawal) while keeping
+ * homepage ISR lightweight (`5m`) and `/api/withdrawals/recent` fresh (`60s`).
  */
 export async function getPublicCompletedWithdrawals(
-  limit = 50
+  limit = 50,
+  options?: { bypassCache?: boolean; freshness?: "page" | "api" }
 ): Promise<PublicWithdrawalTickerItem[]> {
   const safeLimit = Math.max(1, Math.min(limit, 100));
-  const now = Date.now();
-  if (
-    memoryWithdrawals &&
-    memoryWithdrawals.limit >= safeLimit &&
-    now - memoryWithdrawals.fetchedAt < PUBLIC_WITHDRAWALS_TTL_MS
-  ) {
-    return memoryWithdrawals.items.slice(0, safeLimit);
+  if (options?.bypassCache) {
+    return fetchPublicCompletedWithdrawalsFromDb(safeLimit);
   }
 
-  let items: PublicWithdrawalTickerItem[];
   try {
-    items = await readCachedPublicWithdrawals(safeLimit);
+    const items =
+      options?.freshness === "api"
+        ? await readCachedPublicWithdrawalsForApi(safeLimit)
+        : await readCachedPublicWithdrawalsForPage(safeLimit);
+    return sortPublicWithdrawalsNewestFirst(items);
   } catch {
-    items = await fetchPublicCompletedWithdrawalsFromDb(safeLimit);
+    return fetchPublicCompletedWithdrawalsFromDb(safeLimit);
   }
-
-  memoryWithdrawals = { items, fetchedAt: now, limit: safeLimit };
-  return items;
 }

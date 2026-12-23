@@ -7,6 +7,7 @@ import {
   awaitEmailWithinBudget,
 } from "@/lib/email/withdrawal-notification";
 import { appendWalletLedgerFallback } from "@/lib/referral/service";
+import { invalidatePublicWithdrawalsCache } from "@/lib/deals/public-withdrawals";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -130,6 +131,7 @@ export async function PATCH(
       }
       if (!rpcErr && rpcRes && rpcRes.success) {
         if (status === "completed") {
+          invalidatePublicWithdrawalsCache();
           const notifyPromise = notifyUserWithdrawalApproved(clientToUse, withdrawalId, { user_id: userId, note: finalNote }).catch((err) =>
             console.error("Non-blocking notify user withdrawal approved error:", err)
           );
@@ -261,6 +263,7 @@ export async function PATCH(
 
     // Nếu DUYỆT (completed): Ghi Sổ cái + Gửi email thông báo rút tiền thành công cho user
     if (status === "completed") {
+      invalidatePublicWithdrawalsCache();
       await appendWalletLedgerFallback({
         userId: targetUserId,
         entryType: "withdrawal_completed",

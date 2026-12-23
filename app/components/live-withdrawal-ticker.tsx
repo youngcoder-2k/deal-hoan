@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PublicWithdrawalTickerItem } from "@/lib/deals/public-withdrawals";
 
 const STEP_INTERVAL_MS = 4400;
@@ -10,46 +10,90 @@ function formatVnd(amount: number): string {
   return `${Math.max(0, Math.round(amount)).toLocaleString("vi-VN")}đ`;
 }
 
+function buildItemsKey(list: PublicWithdrawalTickerItem[]): string {
+  return list.map((x) => `${x.id}:${x.completedAt}:${x.amount}`).join("|");
+}
+
+function sortNewestFirst(list: PublicWithdrawalTickerItem[]): PublicWithdrawalTickerItem[] {
+  return [...list].sort((a, b) => {
+    const ta = a.completedAt ? Date.parse(a.completedAt) : 0;
+    const tb = b.completedAt ? Date.parse(b.completedAt) : 0;
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
+}
+
 export default function LiveWithdrawalTicker({
   initialItems,
 }: {
   initialItems: PublicWithdrawalTickerItem[];
 }) {
-  const [items, setItems] = useState<PublicWithdrawalTickerItem[]>(initialItems);
+  const [items, setItems] = useState<PublicWithdrawalTickerItem[]>(() =>
+    sortNewestFirst(initialItems)
+  );
+  const itemsKeyRef = useRef<string>(buildItemsKey(items));
   const [index, setIndex] = useState(0);
   const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
 
-  // Chỉ tải bổ sung nếu SSR chưa có dữ liệu (tránh gọi API + Supabase thừa trên mỗi lượt mở trang chủ)
+  // Luôn đồng bộ dữ liệu mới nhất khi mở trang hoặc quay lại tab (đảm bảo user rút tiền mới luôn hiển thị đầu tiên)
   useEffect(() => {
-    if (initialItems.length > 0) return;
-    let active = true;
-    const controller = new AbortController();
+    const sorted = sortNewestFirst(initialItems);
+    const nextKey = buildItemsKey(sorted);
+    if (nextKey === itemsKeyRef.current) return;
+    itemsKeyRef.current = nextKey;
+    setItems(sorted);
+    setIndex(0);
+    setAnimate(false);
+  }, [initialItems]);
 
-    fetch("/api/withdrawals/recent", {
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { items?: PublicWithdrawalTickerItem[] } | null) => {
-        if (!active || !data || !Array.isArray(data.items)) return;
-        setItems((prev) => {
-          const prevKey = prev.map((x) => `${x.id}:${x.amount}`).join("|");
-          const nextKey = data.items!.map((x) => `${x.id}:${x.amount}`).join("|");
-          if (prevKey === nextKey) return prev;
+  useEffect(() => {
+    let active = true;
+    let lastFetchAt = 0;
+    let activeController: AbortController | null = null;
+
+    const fetchLatest = () => {
+      const now = Date.now();
+      if (now - lastFetchAt < 25_000) return;
+      lastFetchAt = now;
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+
+      fetch("/api/withdrawals/recent", {
+        cache: "no-store",
+        signal: controller.signal,
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { items?: PublicWithdrawalTickerItem[] } | null) => {
+          if (!active || !data || !Array.isArray(data.items) || data.items.length === 0) return;
+          const sorted = sortNewestFirst(data.items);
+          const nextKey = buildItemsKey(sorted);
+          if (nextKey === itemsKeyRef.current) return;
+          itemsKeyRef.current = nextKey;
+          setItems(sorted);
           setIndex(0);
           setAnimate(false);
-          return data.items!;
+        })
+        .catch(() => {
+          // Keep SSR items silently on network error
         });
-      })
-      .catch(() => {
-        // Keep SSR items silently on network error
-      });
+    };
+
+    fetchLatest();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchLatest();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       active = false;
-      controller.abort();
+      activeController?.abort();
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [initialItems.length]);
+  }, []);
 
   // Re-enable smooth transition right after snapping back to index 0
   useEffect(() => {
