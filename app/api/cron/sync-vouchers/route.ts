@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import { syncTelegramVouchersOnce } from "@/lib/deals/live-vouchers-store";
+import type { LiveVoucherPost } from "@/lib/deals/telegram-vouchers";
+import { maybeSendLiveVoucherZaloAlert } from "@/lib/social/zalo-bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +28,14 @@ async function handleSyncVouchers(request: NextRequest) {
 
   if (burstSeconds <= 0) {
     const pass = await syncTelegramVouchersOnce();
+    const zaloAlert =
+      pass.upserted > 0 && pass.posts.length > 0
+        ? await maybeSendLiveVoucherZaloAlert(pass.posts).catch(() => ({
+            sent: false,
+            reason: "zalo_alert_error",
+          }))
+        : { sent: false, reason: "no_new_upserts" };
+
     return NextResponse.json(
       {
         mode: "single",
@@ -35,6 +45,7 @@ async function handleSyncVouchers(request: NextRequest) {
         rateLimited: pass.rateLimited,
         dbAvailable: pass.dbAvailable,
         errors: pass.errors,
+        zaloAlert,
         durationMs: Date.now() - startedAt,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
@@ -53,6 +64,7 @@ async function handleSyncVouchers(request: NextRequest) {
   let channels: string[] = [];
   let backoffMs = 1000;
   const errors: string[] = [];
+  const newlyUpsertedPosts: LiveVoucherPost[] = [];
 
   while (Date.now() < deadline) {
     const iterStart = Date.now();
@@ -67,6 +79,9 @@ async function handleSyncVouchers(request: NextRequest) {
     totalFetched += pass.fetched;
     totalUpserted += pass.upserted;
     dbAvailable = pass.dbAvailable;
+    if (pass.upserted > 0 && pass.posts.length > 0) {
+      newlyUpsertedPosts.push(...pass.posts);
+    }
 
     if (pass.rateLimited) {
       rateLimitedCount += 1;
@@ -85,6 +100,14 @@ async function handleSyncVouchers(request: NextRequest) {
     if (waitMs > 0) await sleep(waitMs);
   }
 
+  const zaloAlert =
+    newlyUpsertedPosts.length > 0
+      ? await maybeSendLiveVoucherZaloAlert(newlyUpsertedPosts).catch(() => ({
+          sent: false,
+          reason: "zalo_alert_error",
+        }))
+      : { sent: false, reason: "no_new_upserts" };
+
   return NextResponse.json(
     {
       mode: "burst",
@@ -96,6 +119,7 @@ async function handleSyncVouchers(request: NextRequest) {
       rateLimitedCount,
       dbAvailable,
       errors,
+      zaloAlert,
       durationMs: Date.now() - startedAt,
     },
     { status: 200, headers: { "Cache-Control": "no-store" } }

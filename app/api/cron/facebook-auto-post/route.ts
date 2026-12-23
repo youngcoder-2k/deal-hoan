@@ -5,6 +5,7 @@ import {
   publishFacebookVoucherPost,
   shouldTriggerScheduledPost,
 } from "@/lib/social/facebook-autopost";
+import { runScheduledZaloDigest } from "@/lib/social/zalo-bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,18 @@ async function handleFacebookAutoPostCron(request: NextRequest) {
   }
 
   const force = request.nextUrl.searchParams.get("force") === "1";
+
+  // Piggyback scheduled Zalo Bot digest on the existing hourly :20 cron (zero extra Supabase cron setup)
+  const zaloResult = await runScheduledZaloDigest({
+    force,
+    actorType: "cron",
+    actorId: "hourly_slot_cron",
+  }).catch((err) => ({
+    skipped: false,
+    success: false,
+    error: err instanceof Error ? err.message : "zalo_digest_error",
+  }));
+
   const settings = await getFacebookAutoPostSettings();
   const check = shouldTriggerScheduledPost(settings);
 
@@ -29,6 +42,7 @@ async function handleFacebookAutoPostCron(request: NextRequest) {
         reason: check.reason,
         slotKey: check.slotKey,
         vnHour: check.vnHour,
+        zalo: zaloResult,
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
@@ -36,7 +50,7 @@ async function handleFacebookAutoPostCron(request: NextRequest) {
 
   if (!settings.pageId || !settings.accessToken) {
     return NextResponse.json(
-      { skipped: true, reason: "missing_credentials" },
+      { skipped: true, reason: "missing_credentials", zalo: zaloResult },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   }
@@ -57,6 +71,7 @@ async function handleFacebookAutoPostCron(request: NextRequest) {
       commentId: result.commentId || null,
       permalinkUrl: result.permalinkUrl || null,
       error: result.error || null,
+      zalo: zaloResult,
     },
     {
       status: result.success ? 200 : 500,

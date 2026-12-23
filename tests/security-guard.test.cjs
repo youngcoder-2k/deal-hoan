@@ -429,3 +429,17 @@ test("POST /api/wallet/withdraw enforces bank destination lock, rapid duplicate 
   assert.equal(sharedCtx.recordedEvents[0]?.action, "shared_bank_account_detected");
   assert.equal(sharedCtx.recordedEvents[0]?.blocked, true);
 });
+
+test("allows server-to-server Zalo Bot webhook calls without browser origin or UA", () => {
+  const res = guard.evaluateRequestSecurity(
+    makeCtx({
+      pathname: "/api/webhooks/zalo-bot",
+      method: "POST",
+      origin: null,
+      referer: null,
+      userAgent: "Go-http-client/1.1",
+      secFetchSite: null,
+    })
+  );
+  assert.equal(res.blocked, false);
+});

@@ -56,6 +56,7 @@ import { AdminSecurityTab } from "./admin-security-tab";
 import AdminThemeSettingsCard from "./admin-theme-settings-card";
 import AdminMusicSettingsCard from "./admin-music-settings-card";
 import AdminFacebookAutoPostCard from "./admin-facebook-autopost-card";
+import AdminZaloBotCard from "./admin-zalo-bot-card";
 import {
   DEFAULT_SITE_THEME_SETTINGS,
   type SiteMusicSettings,
@@ -3267,6 +3268,14 @@ export default function AdminUsersClient({
             />
 
             <AdminFacebookAutoPostCard
+              getHeaders={getAdminFetchHeaders}
+              onToast={(msg) => {
+                setToastMsg(msg);
+                setTimeout(() => setToastMsg(null), 4000);
+              }}
+            />
+
+            <AdminZaloBotCard
               getHeaders={getAdminFetchHeaders}
               onToast={(msg) => {
                 setToastMsg(msg);

@@ -110,6 +110,7 @@ const TRIPWIRE_PATH_RE =
 const SERVER_TO_SERVER_API_PREFIXES = [
   "/api/cron/",
   "/api/affiliate/webhook",
+  "/api/webhooks/zalo-bot",
   "/api/security/report",
 ];
 
