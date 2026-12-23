@@ -160,6 +160,164 @@ test("parseShopeeApiReport splits multi-shop tenant=0 Shopee checkouts by distin
   assert.equal(ordB.commissionAmount, 0);
 });
 
+test("parseShopeeApiReport includes Shopee Xtra brand commission (total_brand_commission / capped_brand_commission) instead of truncating at 40k capped_commission", () => {
+  const { parseShopeeApiReport } = loadTs({})("lib/deals/shopee-import.ts");
+  const uid = "61f113c9-1111-4111-8111-111111111111";
+
+  const payload = {
+    code: 0,
+    data: {
+      list: [
+        // 1. Single-shop Shopee Xtra order (CH-2200 FUJE pattern): 40k platform cap + 229,833.5đ Xtra (13%)
+        {
+          checkout_id: "99110001",
+          purchase_time: 1797984180,
+          conversion_status: 1,
+          checkout_cap: 4000000000,
+          is_shopee_capped: true,
+          gross_commission: 4419875000,
+          capped_commission: 4000000000, // 40,000đ Shopee base ONLY
+          total_brand_commission: 22983350000, // 229,833.5đ Xtra 13%
+          estimated_total_commission: 26983350000, // 269,833.5đ combined
+          affiliate_net_commission: "26983350000",
+          utm_content: `dh${uid.replace(/-/g, "")}----`,
+          orders: [
+            {
+              order_id: "2001",
+              order_sn: "261223FUJE0001",
+              order_status: "PAID",
+              display_order_status: 1,
+              items: [
+                {
+                  item_name: "Máy sưởi gốm CH-2200 FUJE",
+                  shop_name: "Fujihome Store",
+                  actual_amount: 176795000000, // 1,767,950đ
+                  item_commission: 4000000000,
+                  capped_brand_commission: 22983350000,
+                },
+              ],
+            },
+          ],
+        },
+        // 2. Xtra order where affiliate_net_commission is "0"/unpopulated on fresh pending checkout
+        {
+          checkout_id: "99110002",
+          purchase_time: 1797984200,
+          conversion_status: 1,
+          capped_commission: 4000000000,
+          total_brand_commission: 15000000000,
+          estimated_total_commission: 19000000000,
+          affiliate_net_commission: "0",
+          utm_content: `dh${uid.replace(/-/g, "")}----`,
+          orders: [
+            {
+              order_id: "2002",
+              order_sn: "261223XTRA0002",
+              order_status: "PAID",
+              display_order_status: 1,
+              items: [
+                {
+                  item_name: "Nồi chiên không dầu",
+                  actual_amount: 150000000000,
+                  item_commission: 4000000000,
+                  capped_brand_commission: 15000000000,
+                },
+              ],
+            },
+          ],
+        },
+        // 3. Xtra order with MCN cut (affiliate_net_commission < estimated_total_commission -> never overpay)
+        {
+          checkout_id: "99110003",
+          purchase_time: 1797984300,
+          conversion_status: 1,
+          capped_commission: 4000000000,
+          total_brand_commission: 20000000000,
+          estimated_total_commission: 24000000000,
+          affiliate_net_commission: "21600000000", // 10% MCN fee deducted
+          utm_content: `dh${uid.replace(/-/g, "")}----`,
+          orders: [
+            {
+              order_id: "2003",
+              order_sn: "261223MCN0003",
+              order_status: "PAID",
+              display_order_status: 1,
+              items: [
+                {
+                  item_name: "Kem dưỡng Obagi",
+                  actual_amount: 200000000000,
+                  item_commission: 4000000000,
+                  capped_brand_commission: 20000000000,
+                },
+              ],
+            },
+          ],
+        },
+        // 4. Multi-shop split checkout: Shop 1 has Xtra (30k Shopee + 200k Brand), Shop 2 has no Xtra (10k Shopee)
+        {
+          checkout_id: "99110004",
+          purchase_time: 1797984400,
+          conversion_status: 1,
+          capped_commission: 4000000000,
+          total_brand_commission: 20000000000,
+          estimated_total_commission: 24000000000,
+          affiliate_net_commission: "24000000000",
+          utm_content: `dh${uid.replace(/-/g, "")}----`,
+          orders: [
+            {
+              order_id: "2004",
+              order_sn: "261223SPLITX1",
+              order_status: "PAID",
+              display_order_status: 1,
+              items: [
+                {
+                  item_name: "Máy lọc không khí Xtra",
+                  actual_amount: 200000000000,
+                  item_commission: 3000000000,
+                  capped_brand_commission: 20000000000,
+                },
+              ],
+            },
+            {
+              order_id: "2005",
+              order_sn: "261223SPLITN2",
+              order_status: "PAID",
+              display_order_status: 1,
+              items: [
+                {
+                  item_name: "Lọc thay thế",
+                  actual_amount: 50000000000,
+                  item_commission: 1000000000,
+                  capped_brand_commission: 0,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  const res = parseShopeeApiReport(payload, { userCashbackPercent: 88, forcePlatform: "Shopee" });
+  assert.equal(res.validOrders.length, 5);
+
+  const fuje = res.validOrders.find((o) => o.orderId === "261223FUJE0001");
+  assert.equal(fuje.orderValue, 1767950);
+  assert.equal(fuje.commissionAmount, 269834);
+  assert.equal(fuje.cashbackAmount, Math.round(Math.round(269834 * 0.89) * 0.88)); // 211,334đ
+
+  const pendingZeroNet = res.validOrders.find((o) => o.orderId === "261223XTRA0002");
+  assert.equal(pendingZeroNet.commissionAmount, 190000);
+
+  const mcnOrder = res.validOrders.find((o) => o.orderId === "261223MCN0003");
+  assert.equal(mcnOrder.commissionAmount, 216000);
+
+  const splitXtra = res.validOrders.find((o) => o.orderId === "261223SPLITX1");
+  const splitNormal = res.validOrders.find((o) => o.orderId === "261223SPLITN2");
+  assert.equal(splitXtra.commissionAmount, 230000);
+  assert.equal(splitNormal.commissionAmount, 10000);
+});
+
 test("POST /api/admin/shopee/sync ingests combined shopeeReport + shopeeFoodReport, skips unchanged DB orders, and stays quiet on 0 changes", async () => {
   const uid = "11111111-1111-4111-8111-111111111111";
   const recordedCalls = [];

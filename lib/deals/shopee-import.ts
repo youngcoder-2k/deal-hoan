@@ -456,10 +456,12 @@ export function parseShopeeConversionReport(
         h.includes("tổng hoa hồng đơn") ||
         h.includes("total order commission") ||
         h.includes("order total commission") ||
-        h.includes("capped_commission") ||
         h.includes("affiliate_net_commission")
       ) {
         headerMap.orderTotalCommission = idx;
+      } else if (h.includes("capped_commission")) {
+        // Chỉ dùng capped_commission làm tổng đơn nếu không có cột tổng đã bao gồm Xtra/nhãn hàng
+        if (!("orderTotalCommission" in headerMap)) headerMap.orderTotalCommission = idx;
       } else if (
         h.includes("tổng hoa hồng") ||
         h.includes("total commission") ||
@@ -1052,6 +1054,40 @@ export function parseShopeeApiReport(
       checkout.sub_1,
     ]);
 
+    const parseFiniteNonNegative = (raw: unknown): number | null => {
+      if (raw === undefined || raw === null || raw === "") return null;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+
+    const getItemShopeeCommRaw = (it: Record<string, unknown>): number => {
+      if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) return 0;
+      return parseFiniteNonNegative(it.item_commission) ?? 0;
+    };
+
+    const getItemBrandCommRaw = (it: Record<string, unknown>): number => {
+      if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) return 0;
+      return (
+        parseFiniteNonNegative(
+          it.capped_brand_commission ??
+            it.brand_commission ??
+            it.item_brand_commission ??
+            it.seller_commission
+        ) ?? 0
+      );
+    };
+
+    // Shopee v3 `/api/v3/report/list` separates Shopee base commission (`capped_commission`, capped at 40k/25k)
+    // from uncapped Seller/Xtra commission (`total_brand_commission` / item `capped_brand_commission`).
+    // Combined total is reported in `affiliate_net_commission` (final net payout) and `estimated_total_commission`.
+    const cappedRaw = parseFiniteNonNegative(checkout.capped_commission);
+    const totalBrandRaw = parseFiniteNonNegative(
+      checkout.total_brand_commission ?? checkout.brand_commission ?? checkout.seller_commission
+    );
+    const netAffRaw = parseFiniteNonNegative(checkout.affiliate_net_commission);
+    const estTotalRaw = parseFiniteNonNegative(checkout.estimated_total_commission);
+    const estMcnRaw = parseFiniteNonNegative(checkout.estimated_total_commission_with_mcn);
+
     // Multi-shop Shopee (`tenant=0`) checkouts can contain multiple distinct `order_sn` entries in `orders[]`.
     // Split those into individual orders so every shop order is tracked accurately instead of dropping orders[1..N].
     const distinctShopeeSubOrders = !isFood
@@ -1062,7 +1098,21 @@ export function parseShopeeApiReport(
     );
     const splitBySubOrder = distinctShopeeSubOrders.length > 1 && distinctOrderSnSet.size > 1;
 
-    const totalCheckoutItemsCommRaw = splitBySubOrder
+    const totalCheckoutShopeeItemsRaw = splitBySubOrder
+      ? distinctShopeeSubOrders.reduce((sum, ord) => {
+          const items = Array.isArray(ord.items) ? (ord.items as Record<string, unknown>[]) : [];
+          return sum + items.reduce((s, it) => (it && typeof it === "object" ? s + getItemShopeeCommRaw(it) : s), 0);
+        }, 0)
+      : 0;
+
+    const totalCheckoutBrandItemsRaw = splitBySubOrder
+      ? distinctShopeeSubOrders.reduce((sum, ord) => {
+          const items = Array.isArray(ord.items) ? (ord.items as Record<string, unknown>[]) : [];
+          return sum + items.reduce((s, it) => (it && typeof it === "object" ? s + getItemBrandCommRaw(it) : s), 0);
+        }, 0)
+      : 0;
+
+    const totalCheckoutActualRaw = splitBySubOrder
       ? distinctShopeeSubOrders.reduce((sum, ord) => {
           const items = Array.isArray(ord.items) ? (ord.items as Record<string, unknown>[]) : [];
           return (
@@ -1070,27 +1120,12 @@ export function parseShopeeApiReport(
             items.reduce((s, it) => {
               if (!it || typeof it !== "object") return s;
               if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) return s;
-              const c = Number(it.item_commission ?? 0);
-              return s + (Number.isFinite(c) && c > 0 ? c : 0);
+              const a = parseFiniteNonNegative(it.actual_amount) ?? 0;
+              return s + a;
             }, 0)
           );
         }, 0)
       : 0;
-
-    const checkoutCapRaw = (() => {
-      for (const rawField of [
-        checkout.capped_commission,
-        checkout.affiliate_net_commission,
-        checkout.estimated_total_commission,
-        checkout.estimated_total_commission_with_mcn,
-      ]) {
-        const n = Number(rawField);
-        if (rawField !== undefined && rawField !== null && rawField !== "" && Number.isFinite(n) && n >= 0) {
-          return n;
-        }
-      }
-      return null;
-    })();
 
     const units: Array<{
       orderId: string;
@@ -1165,51 +1200,123 @@ export function parseShopeeApiReport(
             ? toShopeeVnd(unitOrder?.actual_amount ?? unitOrder?.order_amount, moneyScale)
             : toShopeeVnd(checkout.actual_amount ?? checkout.gmv ?? checkout.order_amount, moneyScale);
 
-      // Commission = capped_commission / affiliate_net_commission / estimated_total_commission / sum(item_commission)
+      // Total commission = Shopee platform commission (capped at 40k/25k) + Seller/Brand Xtra commission (uncapped).
       let commissionAmount = 0;
       if (!isRejected) {
-        const itemsCommRaw = allItems.reduce((sum, it) => {
-          if (Number(it.is_fraud ?? 0) === 1 || Number(it.affiliate_item_status ?? 0) === 3) {
-            return sum;
-          }
-          const c = Number(it.item_commission ?? 0);
-          return sum + (Number.isFinite(c) && c > 0 ? c : 0);
-        }, 0);
+        const itemsShopeeCommRaw = allItems.reduce((sum, it) => sum + getItemShopeeCommRaw(it), 0);
+        const itemsBrandCommRaw = allItems.reduce((sum, it) => sum + getItemBrandCommRaw(it), 0);
 
         if (unit.isSplitSubOrder) {
-          if (itemsCommRaw > 0) {
-            // If checkout-level cap reduced total commission below sum of items, scale proportionally
-            const scaledRaw =
-              checkoutCapRaw !== null && totalCheckoutItemsCommRaw > 0 && checkoutCapRaw < totalCheckoutItemsCommRaw
-                ? Math.round((itemsCommRaw * checkoutCapRaw) / totalCheckoutItemsCommRaw)
-                : itemsCommRaw;
-            commissionAmount = toShopeeVnd(scaledRaw, moneyScale);
+          const scaledShopeeRaw =
+            itemsShopeeCommRaw > 0 &&
+            cappedRaw !== null &&
+            totalCheckoutShopeeItemsRaw > 0 &&
+            cappedRaw < totalCheckoutShopeeItemsRaw
+              ? Math.round((itemsShopeeCommRaw * cappedRaw) / totalCheckoutShopeeItemsRaw)
+              : itemsShopeeCommRaw;
+
+          let scaledBrandRaw = 0;
+          if (totalCheckoutBrandItemsRaw > 0) {
+            scaledBrandRaw =
+              totalBrandRaw !== null && totalBrandRaw < totalCheckoutBrandItemsRaw
+                ? Math.round((itemsBrandCommRaw * totalBrandRaw) / totalCheckoutBrandItemsRaw)
+                : itemsBrandCommRaw;
+          } else if (totalBrandRaw !== null && totalBrandRaw > 0) {
+            // Fallback if brand commission is only present at checkout level
+            const weightNum = totalCheckoutShopeeItemsRaw > 0 ? itemsShopeeCommRaw : rawItemsActualSum;
+            const weightDen = totalCheckoutShopeeItemsRaw > 0 ? totalCheckoutShopeeItemsRaw : totalCheckoutActualRaw;
+            if (weightNum > 0 && weightDen > 0) {
+              scaledBrandRaw = Math.round((totalBrandRaw * weightNum) / weightDen);
+            }
+          }
+
+          let combinedUnitRaw = scaledShopeeRaw + scaledBrandRaw;
+
+          // Respect MCN net deduction if affiliate_net_commission is lower than combined checkout total
+          const expectedCheckoutShopeeRaw =
+            cappedRaw !== null && totalCheckoutShopeeItemsRaw > 0
+              ? Math.min(totalCheckoutShopeeItemsRaw, cappedRaw)
+              : totalCheckoutShopeeItemsRaw;
+          const expectedCheckoutBrandRaw =
+            totalCheckoutBrandItemsRaw > 0
+              ? totalBrandRaw !== null
+                ? Math.min(totalCheckoutBrandItemsRaw, totalBrandRaw)
+                : totalCheckoutBrandItemsRaw
+              : totalBrandRaw ?? 0;
+          const expectedCheckoutCombinedRaw = expectedCheckoutShopeeRaw + expectedCheckoutBrandRaw;
+          const netAffExcludesBrand =
+            expectedCheckoutBrandRaw > 0 &&
+            cappedRaw !== null &&
+            netAffRaw === cappedRaw &&
+            (estTotalRaw ?? 0) >= expectedCheckoutCombinedRaw;
+
+          if (
+            combinedUnitRaw > 0 &&
+            netAffRaw !== null &&
+            netAffRaw > 0 &&
+            !netAffExcludesBrand &&
+            expectedCheckoutCombinedRaw > 0 &&
+            netAffRaw < expectedCheckoutCombinedRaw
+          ) {
+            combinedUnitRaw = Math.round((combinedUnitRaw * netAffRaw) / expectedCheckoutCombinedRaw);
+          }
+
+          if (combinedUnitRaw > 0) {
+            commissionAmount = toShopeeVnd(combinedUnitRaw, moneyScale);
           } else {
             commissionAmount = toShopeeVnd(unitOrder?.order_commission ?? unitOrder?.commission, moneyScale);
           }
         } else {
-          const cappedRaw = Number(checkout.capped_commission);
-          const netAffRaw = Number(checkout.affiliate_net_commission);
-          const estTotalRaw = Number(checkout.estimated_total_commission);
-          const estMcnRaw = Number(checkout.estimated_total_commission_with_mcn);
+          const effectiveBrandRaw = totalBrandRaw !== null ? totalBrandRaw : itemsBrandCommRaw;
+          const cappedPlusBrandRaw =
+            cappedRaw !== null || totalBrandRaw !== null || itemsBrandCommRaw > 0
+              ? (cappedRaw ?? itemsShopeeCommRaw) + effectiveBrandRaw
+              : null;
 
-          if (Number.isFinite(cappedRaw) && cappedRaw >= 0 && checkout.capped_commission !== undefined && checkout.capped_commission !== null && checkout.capped_commission !== "") {
-            commissionAmount = toShopeeVnd(cappedRaw, moneyScale);
-          } else if (Number.isFinite(netAffRaw) && netAffRaw >= 0 && checkout.affiliate_net_commission !== undefined && checkout.affiliate_net_commission !== null && checkout.affiliate_net_commission !== "") {
-            commissionAmount = toShopeeVnd(netAffRaw, moneyScale);
-          } else if (Number.isFinite(estTotalRaw) && estTotalRaw >= 0 && checkout.estimated_total_commission !== undefined && checkout.estimated_total_commission !== null && checkout.estimated_total_commission !== "") {
-            commissionAmount = toShopeeVnd(estTotalRaw, moneyScale);
-          } else if (Number.isFinite(estMcnRaw) && estMcnRaw >= 0 && checkout.estimated_total_commission_with_mcn !== undefined && checkout.estimated_total_commission_with_mcn !== null && checkout.estimated_total_commission_with_mcn !== "") {
-            commissionAmount = toShopeeVnd(estMcnRaw, moneyScale);
-          } else if (itemsCommRaw > 0) {
-            commissionAmount = toShopeeVnd(itemsCommRaw, moneyScale);
+          // Guard against payloads where affiliate_net_commission only reflects capped platform commission without brand Xtra
+          const netAffExcludesBrand =
+            effectiveBrandRaw > 0 &&
+            cappedRaw !== null &&
+            netAffRaw === cappedRaw &&
+            ((estTotalRaw ?? 0) >= (cappedPlusBrandRaw ?? 0) || (cappedPlusBrandRaw ?? 0) > cappedRaw);
+
+          const estTotalExcludesBrand =
+            effectiveBrandRaw > 0 &&
+            cappedRaw !== null &&
+            estTotalRaw === cappedRaw &&
+            (cappedPlusBrandRaw ?? 0) > cappedRaw;
+
+          let resolvedRaw: number | null = null;
+          if (netAffRaw !== null && netAffRaw > 0 && !netAffExcludesBrand) {
+            resolvedRaw = netAffRaw;
+          } else if (estTotalRaw !== null && estTotalRaw > 0 && !estTotalExcludesBrand) {
+            resolvedRaw = estTotalRaw;
+          } else if (cappedPlusBrandRaw !== null && cappedPlusBrandRaw > 0) {
+            resolvedRaw = cappedPlusBrandRaw;
+          } else if (estMcnRaw !== null && estMcnRaw > 0) {
+            resolvedRaw = estMcnRaw;
+          } else if (itemsShopeeCommRaw + itemsBrandCommRaw > 0) {
+            resolvedRaw = itemsShopeeCommRaw + itemsBrandCommRaw;
+          } else if (
+            netAffRaw === 0 ||
+            estTotalRaw === 0 ||
+            cappedPlusBrandRaw === 0 ||
+            estMcnRaw === 0
+          ) {
+            resolvedRaw = 0;
+          }
+
+          if (resolvedRaw !== null) {
+            commissionAmount = toShopeeVnd(resolvedRaw, moneyScale);
           }
         }
       }
 
       // Build descriptive product / restaurant name
       const sortedItems = [...allItems].sort(
-        (a, b) => (Number(b.item_commission ?? 0) || Number(b.actual_amount ?? 0)) - (Number(a.item_commission ?? 0) || Number(a.actual_amount ?? 0))
+        (a, b) =>
+          (getItemShopeeCommRaw(b) + getItemBrandCommRaw(b) || Number(b.actual_amount ?? 0)) -
+          (getItemShopeeCommRaw(a) + getItemBrandCommRaw(a) || Number(a.actual_amount ?? 0))
       );
       const primaryItem = sortedItems[0] || null;
       const shopName = String(primaryItem?.shop_name ?? unitOrder?.shop_name ?? checkout.shop_name ?? "").trim();
