@@ -36,6 +36,7 @@ export interface FacebookAutoPostSettings {
   links: FacebookVoucherLink[];
   imageUrls: string[];
   includeLiveVouchers: boolean;
+  useLiveVoucherImage: boolean;
   useAiCopy: boolean;
   dealhoanUrl: string;
   lastPostedSlotKey: string | null;
@@ -97,6 +98,7 @@ export const DEFAULT_FACEBOOK_AUTOPOST_SETTINGS: FacebookAutoPostSettings = {
   links: DEFAULT_FACEBOOK_LINKS.map((l) => ({ ...l })),
   imageUrls: [],
   includeLiveVouchers: true,
+  useLiveVoucherImage: true,
   useAiCopy: true,
   dealhoanUrl: "https://dealhoan.com/ma-giam-gia",
   lastPostedSlotKey: null,
@@ -237,6 +239,10 @@ export function normalizeFacebookSettings(
       typeof raw.includeLiveVouchers === "boolean"
         ? raw.includeLiveVouchers
         : base.includeLiveVouchers,
+    useLiveVoucherImage:
+      typeof raw.useLiveVoucherImage === "boolean"
+        ? raw.useLiveVoucherImage
+        : base.useLiveVoucherImage,
     useAiCopy:
       typeof raw.useAiCopy === "boolean" ? raw.useAiCopy : base.useAiCopy,
     dealhoanUrl,
@@ -597,13 +603,13 @@ export function buildFacebookPostContent(
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
-    .slice(0, 3);
+    .slice(0, 4);
 
   const highlightLines: string[] = [];
   if (highlights.length > 0) {
-    highlightLines.push("✨ Mã nổi bật vừa cập nhật:");
+    highlightLines.push("🎟️ Mã nổi bật vừa cập nhật:");
     for (const h of highlights) {
-      const codeSuffix = h.codes.length > 0 ? ` (Nhập mã: ${h.codes[0]})` : "";
+      const codeSuffix = h.codes.length > 0 ? ` — Mã: ${h.codes[0]}` : "";
       highlightLines.push(`• ${h.title.slice(0, 95)}${codeSuffix}`);
     }
   }
@@ -685,13 +691,13 @@ export async function generateFacebookPostWithAi(
 
   const highlights = (options?.liveHighlights || [])
     .filter((h) => h.title && h.title.trim())
-    .slice(0, 3);
+    .slice(0, 4);
   const highlightContext =
     highlights.length > 0
       ? highlights
           .map(
             (h) =>
-              `- ${h.title.slice(0, 90)}${h.codes.length > 0 ? ` (mã nhập tay: ${h.codes[0]})` : ""}`
+              `- ${h.title.slice(0, 90)}${h.codes.length > 0 ? ` (Mã: ${h.codes[0]})` : ""}`
           )
           .join("\n")
       : "- Đang có mã giảm 30%-50%, ShopeeVIP, Hàng Việt, Hoàn xu & Kho Voucher.";
@@ -735,7 +741,7 @@ export async function generateFacebookPostWithAi(
     "👇 Link lưu mã ở bình luận đầu tiên nha!",
     "```",
     "\nYêu cầu JSON:",
-    "- `caption`: Đúng bố cục trên — dòng 1 IN HOA ngắn gọn kèm icon đầu dòng (đổi icon linh hoạt như 🔥/⚡/🎯/🌙/🎁/🛍️); dòng 2 bắt đầu bằng ⏰ + khung giờ; tối đa 1-2 dòng ✨ nếu có mã hot cụ thể; để trống 1 dòng rồi dòng cuối là MỘT CÂU CỰC NGẮN (5–9 chữ) bắt đầu bằng 👇/⬇️/💬/📌 mời xem link ở bình luận đầu tiên (ví dụ: `👇 Link lưu mã ở bình luận đầu tiên nha!`, `⬇️ Lưu mã nhanh ở bình luận đầu nhé!`). KHÔNG liệt kê tên các nhóm mã, KHÔNG nhắc web DealHoàn hay hoàn tiền mặt dài dòng ở dòng cuối.",
+    "- `caption`: Đúng bố cục trên — dòng 1 IN HOA ngắn gọn kèm icon đầu dòng (đổi icon linh hoạt như 🔥/⚡/🎯/🌙/🎁/🛍️); dòng 2 bắt đầu bằng ⏰ + khung giờ; liệt kê ngắn gọn 2-4 dòng mã nổi bật từ dữ liệu (bắt đầu bằng 🎟️ hoặc •, giữ nguyên mã nhập tay nếu có); để trống 1 dòng rồi dòng cuối là MỘT CÂU CỰC NGẮN (5–9 chữ) bắt đầu bằng 👇/⬇️/💬/📌 mời xem link ở bình luận đầu tiên (ví dụ: `👇 Link lưu mã ở bình luận đầu tiên nha!`, `⬇️ Lưu mã nhanh ở bình luận đầu nhé!`). KHÔNG nhắc web DealHoàn hay hoàn tiền mặt dài dòng ở dòng cuối.",
     "- `commentIntro`: 1 dòng tiêu đề ngắn IN HOA có icon đầu dòng (đổi linh hoạt 📌/⚡/🎁/🔖), ví dụ `📌 TỔNG HỢP LINK LƯU MÃ SHOPEE 20/12:` — KHÔNG kèm URL.",
   ].join("\n");
 
@@ -847,22 +853,75 @@ export async function verifyFacebookPageCredentials(params: {
   }
 }
 
-async function fetchLiveHighlightsForPost(): Promise<LiveVoucherHighlight[]> {
+function isTelegramCdnImage(url: string): boolean {
   try {
-    const feed = await queryLiveVouchers({ category: "all", limit: 15 });
-    const picks: LiveVoucherHighlight[] = [];
-    for (const item of feed.items || []) {
-      if (item.category === "deal") continue;
-      if (!item.title || item.title.length < 8) continue;
-      picks.push({
-        title: item.title.replace(/^[^\p{L}\p{N}]+/u, "").trim(),
-        codes: Array.isArray(item.codes) ? item.codes : [],
-      });
-      if (picks.length >= 3) break;
-    }
-    return picks;
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host.endsWith("telesco.pe") ||
+      host.endsWith("cdn-telegram.org") ||
+      host.endsWith("telegram.org")
+    );
   } catch {
-    return [];
+    return false;
+  }
+}
+
+function inferFbImageMimeAndExt(
+  contentTypeHeader: string | null,
+  url: string
+): { mime: string; ext: string } | null {
+  const ct = (contentTypeHeader || "").split(";")[0]?.trim().toLowerCase() || "";
+  if (ct === "image/jpeg" || ct === "image/jpg") return { mime: "image/jpeg", ext: "jpg" };
+  if (ct === "image/png") return { mime: "image/png", ext: "png" };
+  if (ct === "image/webp") return { mime: "image/webp", ext: "webp" };
+  const cleanPath = url.split("?")[0]?.toLowerCase() || "";
+  if (cleanPath.endsWith(".png")) return { mime: "image/png", ext: "png" };
+  if (cleanPath.endsWith(".webp")) return { mime: "image/webp", ext: "webp" };
+  if (cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg")) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  return null;
+}
+
+export async function fetchLiveVoucherBundleForFacebook(
+  recentImageUrls: string[] = []
+): Promise<{ highlights: LiveVoucherHighlight[]; imageUrl: string | null }> {
+  try {
+    const feed = await queryLiveVouchers({
+      category: "all",
+      limit: 20,
+      skipBackgroundSync: true,
+    });
+    const picks: LiveVoucherHighlight[] = [];
+    const voucherImages: string[] = [];
+    const fallbackDealImages: string[] = [];
+
+    for (const item of feed.items || []) {
+      const hasImg = Boolean(item.imageUrl && isSafeHttpUrl(item.imageUrl));
+      if (item.category === "deal") {
+        if (hasImg && item.imageUrl) fallbackDealImages.push(item.imageUrl);
+        continue;
+      }
+      if (hasImg && item.imageUrl) {
+        voucherImages.push(item.imageUrl);
+      }
+      if (picks.length < 4 && item.title && item.title.length >= 8) {
+        picks.push({
+          title: item.title.replace(/^[^\p{L}\p{N}]+/u, "").trim(),
+          codes: Array.isArray(item.codes) ? item.codes : [],
+        });
+      }
+    }
+
+    const recentSet = new Set(recentImageUrls.filter(Boolean));
+    const allLiveImages = [...voucherImages, ...fallbackDealImages];
+    // Prefer a fresh live voucher image that hasn't just been posted
+    const freshImage =
+      allLiveImages.find((u) => !recentSet.has(u)) || allLiveImages[0] || null;
+
+    return { highlights: picks, imageUrl: freshImage };
+  } catch {
+    return { highlights: [], imageUrl: null };
   }
 }
 
@@ -884,6 +943,117 @@ export function pickNextFacebookImage(
   return images[recentSuccess.length % images.length];
 }
 
+async function publishFacebookPhotoByUrl(params: {
+  pageId: string;
+  accessToken: string;
+  imageUrl: string;
+  caption: string;
+  fetcher: typeof fetch;
+}): Promise<{ ok: boolean; postId?: string; error?: string }> {
+  const form = new URLSearchParams();
+  form.set("url", params.imageUrl);
+  form.set("caption", params.caption);
+  form.set("published", "true");
+  form.set("access_token", params.accessToken);
+  const res = await params.fetcher(
+    `${FB_GRAPH_BASE}/${encodeURIComponent(params.pageId)}/photos`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+      signal: AbortSignal.timeout(20000),
+    }
+  );
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    post_id?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || data.error || (!data.post_id && !data.id)) {
+    return {
+      ok: false,
+      error: data.error?.message || `Đăng ảnh thất bại (HTTP ${res.status})`,
+    };
+  }
+  return { ok: true, postId: String(data.post_id || data.id) };
+}
+
+async function publishFacebookPhotoByMultipart(params: {
+  pageId: string;
+  accessToken: string;
+  imageUrl: string;
+  caption: string;
+  fetcher: typeof fetch;
+}): Promise<{ ok: boolean; postId?: string; error?: string }> {
+  try {
+    const imgRes = await params.fetcher(params.imageUrl, {
+      method: "GET",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!imgRes.ok) {
+      return { ok: false, error: `Tải ảnh mã thất bại (HTTP ${imgRes.status})` };
+    }
+    const imgType = inferFbImageMimeAndExt(imgRes.headers.get("content-type"), params.imageUrl);
+    if (!imgType) {
+      return { ok: false, error: "Định dạng ảnh không hỗ trợ (chỉ JPEG/PNG/WebP)." };
+    }
+    const buf = await imgRes.arrayBuffer();
+    if (buf.byteLength === 0 || buf.byteLength > 9 * 1024 * 1024) {
+      return { ok: false, error: "Dung lượng ảnh vượt quá giới hạn Facebook." };
+    }
+
+    const form = new FormData();
+    form.append("source", new Blob([buf], { type: imgType.mime }), `voucher.${imgType.ext}`);
+    form.append("caption", params.caption);
+    form.append("published", "true");
+    form.append("access_token", params.accessToken);
+
+    const res = await params.fetcher(
+      `${FB_GRAPH_BASE}/${encodeURIComponent(params.pageId)}/photos`,
+      {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(25000),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      id?: string;
+      post_id?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok || data.error || (!data.post_id && !data.id)) {
+      return {
+        ok: false,
+        error: data.error?.message || `Upload ảnh Facebook thất bại (HTTP ${res.status})`,
+      };
+    }
+    return { ok: true, postId: String(data.post_id || data.id) };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Upload ảnh lên Facebook thất bại.",
+    };
+  }
+}
+
+async function publishFacebookPhotoSmart(params: {
+  pageId: string;
+  accessToken: string;
+  imageUrl: string;
+  caption: string;
+  fetcher: typeof fetch;
+}): Promise<{ ok: boolean; postId?: string; error?: string }> {
+  // Telegram CDN URLs can be blocked/expired when Meta crawls them directly -> upload binary directly
+  if (isTelegramCdnImage(params.imageUrl)) {
+    const mp = await publishFacebookPhotoByMultipart(params);
+    if (mp.ok) return mp;
+    return publishFacebookPhotoByUrl(params);
+  }
+  const byUrl = await publishFacebookPhotoByUrl(params);
+  if (byUrl.ok) return byUrl;
+  return publishFacebookPhotoByMultipart(params);
+}
+
 export async function publishFacebookVoucherPost(params: {
   settings: FacebookAutoPostSettings;
   slotKey?: string;
@@ -897,6 +1067,7 @@ export async function publishFacebookVoucherPost(params: {
   postId?: string;
   commentId?: string | null;
   permalinkUrl?: string;
+  imageUrl?: string | null;
   caption?: string;
   firstComment?: string;
   generatedBy?: "ai" | "template";
@@ -913,21 +1084,59 @@ export async function publishFacebookVoucherPost(params: {
     return { success: false, error: "Chưa cấu hình Page ID và Page Access Token." };
   }
 
-  const liveHighlights = settings.includeLiveVouchers
-    ? await fetchLiveHighlightsForPost()
-    : [];
+  const recentPostedImages = (settings.history || [])
+    .filter((h) => h.status === "success" && typeof h.imageUrl === "string" && h.imageUrl)
+    .slice(0, 3)
+    .map((h) => h.imageUrl as string);
+
+  const shouldFetchLive =
+    settings.includeLiveVouchers || settings.useLiveVoucherImage !== false;
+  const liveBundle = shouldFetchLive
+    ? await fetchLiveVoucherBundleForFacebook(recentPostedImages)
+    : { highlights: [], imageUrl: null };
+
+  const liveHighlights = settings.includeLiveVouchers ? liveBundle.highlights : [];
   const { caption, firstComment, generatedBy } = await generateFacebookPostWithAi(settings, {
     nowMs,
     liveHighlights,
     fetcher: params.aiFetcher ?? params.fetcher,
   });
 
-  const selectedImage = pickNextFacebookImage(settings);
+  const staticFallbackImage = pickNextFacebookImage(settings);
+  const liveImage = settings.useLiveVoucherImage !== false ? liveBundle.imageUrl : null;
+  const candidateImages = Array.from(
+    new Set([liveImage, staticFallbackImage].filter((u): u is string => Boolean(u)))
+  );
+
+  let selectedImage: string | null = null;
   let postId = "";
   let commentId: string | null = null;
 
   try {
-    if (!selectedImage) {
+    let lastPhotoError: string | null = null;
+    for (const imgUrl of candidateImages) {
+      const photoRes = await publishFacebookPhotoSmart({
+        pageId: settings.pageId,
+        accessToken: settings.accessToken,
+        imageUrl: imgUrl,
+        caption,
+        fetcher,
+      });
+      if (photoRes.ok && photoRes.postId) {
+        postId = photoRes.postId;
+        selectedImage = imgUrl;
+        break;
+      }
+      lastPhotoError = photoRes.error || "Đăng ảnh thất bại";
+      console.warn("[facebook-autopost] photo publish attempt failed:", lastPhotoError);
+    }
+
+    if (!postId) {
+      // Fallback to text feed post if no image is configured or all candidate images failed
+      if (candidateImages.length > 0 && !liveImage) {
+        // Only static image was attempted and failed -> throw the real Graph API error
+        throw new Error(lastPhotoError || "Đăng ảnh Facebook thất bại.");
+      }
       const form = new URLSearchParams();
       form.set("message", caption);
       form.set("access_token", settings.accessToken);
@@ -945,27 +1154,7 @@ export async function publishFacebookVoucherPost(params: {
         throw new Error(data.error?.message || `Đăng bài thất bại (HTTP ${res.status})`);
       }
       postId = String(data.id);
-    } else {
-      const form = new URLSearchParams();
-      form.set("url", selectedImage);
-      form.set("caption", caption);
-      form.set("published", "true");
-      form.set("access_token", settings.accessToken);
-      const res = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(settings.pageId)}/photos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: form.toString(),
-        signal: AbortSignal.timeout(20000),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        post_id?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || data.error || (!data.post_id && !data.id)) {
-        throw new Error(data.error?.message || `Đăng ảnh thất bại (HTTP ${res.status})`);
-      }
-      postId = String(data.post_id || data.id);
+      selectedImage = null;
     }
 
     // Thả bình luận đầu tiên chứa link (nếu chọn chế độ bình luận 1)
@@ -1040,6 +1229,7 @@ export async function publishFacebookVoucherPost(params: {
       postId,
       commentId,
       permalinkUrl,
+      imageUrl: selectedImage,
       caption,
       firstComment,
       generatedBy,

@@ -115,6 +115,7 @@ export default function AdminFacebookAutoPostCard({
       links: merged.links,
       imageUrls: merged.imageUrls,
       includeLiveVouchers: merged.includeLiveVouchers,
+      useLiveVoucherImage: merged.useLiveVoucherImage,
       useAiCopy: merged.useAiCopy,
       dealhoanUrl: merged.dealhoanUrl,
     };
@@ -484,6 +485,19 @@ export default function AdminFacebookAutoPostCard({
 
           <label
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] cursor-pointer"
+            title="Tự động lấy ảnh từ mã giảm giá vừa đồng bộ giống Zalo Bot (dùng ảnh tải lên bên dưới làm dự phòng)"
+          >
+            <input
+              type="checkbox"
+              checked={settings.useLiveVoucherImage !== false}
+              onChange={(e) => updateLocal({ useLiveVoucherImage: e.target.checked })}
+              className="w-3.5 h-3.5 accent-[#ee4c23]"
+            />
+            <span>Ảnh mã mới</span>
+          </label>
+
+          <label
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] cursor-pointer"
             title="Dùng Google AI Studio (Gemini) viết lại mỗi lần đăng để không lặp nội dung"
           >
             <input
@@ -532,11 +546,23 @@ export default function AdminFacebookAutoPostCard({
               className="h-9 px-3 rounded-lg bg-stone-50 hover:bg-stone-100 text-[#334155] text-xs font-semibold border border-dashed border-[#cbd5e1] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <ImageIcon size={15} weight="bold" className="text-[#64748b]" />
-              <span>{uploadingImg ? "Đang tải…" : `Ảnh bài (${settings.imageUrls.length}/4)`}</span>
+              <span>
+                {uploadingImg
+                  ? "Đang tải…"
+                  : settings.useLiveVoucherImage !== false
+                    ? `Ảnh dự phòng (${settings.imageUrls.length}/4)`
+                    : `Ảnh bài (${settings.imageUrls.length}/4)`}
+              </span>
             </button>
           )}
-          {settings.imageUrls.length > 1 && (
-            <span className="text-[11px] text-[#64748b]">Xoay vòng 1 ảnh/bài</span>
+          {settings.useLiveVoucherImage !== false ? (
+            <span className="text-[11px] text-[#047857] font-medium">
+              Tự lấy ảnh mã vừa đồng bộ
+            </span>
+          ) : (
+            settings.imageUrls.length > 1 && (
+              <span className="text-[11px] text-[#64748b]">Xoay vòng 1 ảnh/bài</span>
+            )
           )}
         </div>
 

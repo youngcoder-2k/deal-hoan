@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkAdminApiAuth } from "@/lib/auth/admin-server";
 import {
   buildFacebookPostContent,
+  fetchLiveVoucherBundleForFacebook,
   generateFacebookPostWithAi,
   getFacebookAutoPostSettings,
   normalizeFacebookSettings,
@@ -22,11 +23,17 @@ export async function GET(request: NextRequest) {
     }
 
     const settings = await getFacebookAutoPostSettings();
-    const preview = buildFacebookPostContent(settings);
+    const liveBundle = settings.includeLiveVouchers
+      ? await fetchLiveVoucherBundleForFacebook()
+      : { highlights: [], imageUrl: null };
+    const preview = buildFacebookPostContent(settings, {
+      liveHighlights: liveBundle.highlights,
+    });
     return NextResponse.json({
       success: true,
       facebook: toPublicFacebookSettings(settings),
       preview,
+      liveImageUrl: liveBundle.imageUrl,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Lỗi tải cấu hình Facebook.";
@@ -52,23 +59,36 @@ export async function POST(request: NextRequest) {
     const mergedDraft = normalizeFacebookSettings(body.settings, current);
 
     if (action === "preview") {
+      const liveBundle = mergedDraft.includeLiveVouchers
+        ? await fetchLiveVoucherBundleForFacebook()
+        : { highlights: [], imageUrl: null };
       return NextResponse.json({
         success: true,
-        preview: buildFacebookPostContent(mergedDraft),
+        preview: buildFacebookPostContent(mergedDraft, {
+          liveHighlights: liveBundle.highlights,
+        }),
+        liveImageUrl: liveBundle.imageUrl,
       });
     }
 
     if (action === "generate_ai") {
-      const aiRes = await generateFacebookPostWithAi({
-        ...mergedDraft,
-        useAiCopy: true,
-      });
+      const liveBundle = mergedDraft.includeLiveVouchers
+        ? await fetchLiveVoucherBundleForFacebook()
+        : { highlights: [], imageUrl: null };
+      const aiRes = await generateFacebookPostWithAi(
+        {
+          ...mergedDraft,
+          useAiCopy: true,
+        },
+        { liveHighlights: liveBundle.highlights }
+      );
       return NextResponse.json({
         success: true,
         preview: {
           caption: aiRes.caption,
           firstComment: aiRes.firstComment,
         },
+        liveImageUrl: liveBundle.imageUrl,
         generatedBy: aiRes.generatedBy,
       });
     }

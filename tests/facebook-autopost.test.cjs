@@ -287,3 +287,105 @@ test("generateFacebookPostWithAi uses Gemini OpenAI endpoint, avoids recent open
     else process.env.GEMINI_API_KEY = prevKey;
   }
 });
+
+test("publishFacebookVoucherPost prioritizes synced live voucher image via multipart upload and skips already-posted image", async () => {
+  const fbWithLive = loadTs({
+    "@/lib/supabase/service": { getSupabaseServiceClient: () => null },
+    "@/lib/deals/live-vouchers-store": {
+      queryLiveVouchers: async () => ({
+        items: [
+          {
+            id: "tg-old-img",
+            category: "voucher",
+            title: "Mã ShopeeVIP 50% tối đa 500K",
+            codes: ["SVIP500"],
+            imageUrl: "https://cdn4.telesco.pe/file/already-used.jpg",
+          },
+          {
+            id: "tg-fresh-img",
+            category: "back",
+            title: "Back mã toàn sàn 20% tối đa 100K",
+            codes: ["BACK100"],
+            imageUrl: "https://cdn4.telesco.pe/file/fresh-voucher.jpg",
+          },
+        ],
+      }),
+    },
+    "@/lib/audit/logger": { logAuditEvent: async () => true },
+  })("lib/social/facebook-autopost.ts");
+
+  const calls = [];
+  const mockFetcher = async (url, init) => {
+    calls.push({ url, body: init?.body });
+    if (url === "https://cdn4.telesco.pe/file/fresh-voucher.jpg") {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "image/jpeg" }),
+        async arrayBuffer() {
+          return new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]).buffer;
+        },
+      };
+    }
+    if (url.endsWith("/999/photos")) {
+      assert.ok(init.body instanceof FormData, "Telegram CDN voucher photo must upload as multipart FormData");
+      assert.ok(init.body.get("source") instanceof Blob);
+      assert.match(String(init.body.get("caption")), /SVIP500/);
+      assert.match(String(init.body.get("caption")), /BACK100/);
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { id: "ph_live", post_id: "999_777888" };
+        },
+      };
+    }
+    if (url.endsWith("/999_777888/comments")) {
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return { id: "cmt_777" };
+        },
+      };
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  const settings = fbWithLive.normalizeFacebookSettings({
+    enabled: true,
+    pageId: "999",
+    pageName: "Deal Hoàn",
+    accessToken: "EAA_TEST",
+    useAiCopy: false,
+    includeLiveVouchers: true,
+    useLiveVoucherImage: true,
+    imageUrls: ["https://cdn.example.com/static-fallback.png"],
+    history: [
+      {
+        id: "prev",
+        slotKey: "2026-12-23_08",
+        postId: "999_111",
+        permalinkUrl: "https://facebook.com/999_111",
+        captionPreview: "Bài cũ",
+        imageUrl: "https://cdn4.telesco.pe/file/already-used.jpg",
+        postedAt: "2026-12-23T01:20:00Z",
+        status: "success",
+      },
+    ],
+  });
+
+  const res = await fbWithLive.publishFacebookVoucherPost({
+    settings,
+    slotKey: "2026-12-23_11",
+    actorType: "cron",
+    fetcher: mockFetcher,
+    nowMs: Date.parse("2026-12-23T04:20:00Z"),
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(res.postId, "999_777888");
+  assert.equal(res.imageUrl, "https://cdn4.telesco.pe/file/fresh-voucher.jpg");
+  assert.equal(res.updatedSettings.history[0].imageUrl, "https://cdn4.telesco.pe/file/fresh-voucher.jpg");
+  assert.equal(calls.length, 3); // 1 GET fresh image + 1 POST multipart /photos + 1 POST /comments
+});
