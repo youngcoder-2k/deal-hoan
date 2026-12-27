@@ -4,6 +4,7 @@ import { getSupabaseAdminClient } from "@/lib/auth/admin";
 import { isSyntheticTestOrder } from "@/lib/deals/shopee-import";
 import { parseUserIdFromSubId } from "@/lib/deals/affiliate";
 import {
+  deduplicateTrackingEvents,
   diagnoseTrackingEvent,
   normalizePlatformFamily,
   type BrowserEnv,
@@ -291,11 +292,12 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Sort newest first
+    // Sort newest first & collapse paired `/go` redirects + rapid duplicate bursts
     rawEvents.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const dedupedEvents = deduplicateTrackingEvents(rawEvents);
 
     // Collect clicks for sibling check (did a resolve lead to a click within 30m?)
-    const allClicks = rawEvents
+    const allClicks = dedupedEvents
       .filter((e) => e.eventKind === "click")
       .map((e) => ({
         userId: e.userId?.toLowerCase() || null,
@@ -305,7 +307,7 @@ export async function GET(request: NextRequest) {
 
     // Resolve user emails/names in parallel
     const uniqueUserIds = Array.from(
-      new Set(rawEvents.map((e) => e.userId).filter((u): u is string => Boolean(u)))
+      new Set(dedupedEvents.map((e) => e.userId).filter((u): u is string => Boolean(u)))
     ).slice(0, 60);
     const userInfoMap = new Map<string, { email: string | null; name: string | null }>();
     if (uniqueUserIds.length > 0 && db.auth?.admin) {
@@ -327,7 +329,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const diagnosedAll: DiagnosedTrackingEvent[] = rawEvents.map((ev) => {
+    const diagnosedAll: DiagnosedTrackingEvent[] = dedupedEvents.map((ev) => {
       const info = ev.userId ? userInfoMap.get(ev.userId.toLowerCase()) : undefined;
       const enriched: TrackingEventRecord = {
         ...ev,
@@ -379,17 +381,19 @@ export async function GET(request: NextRequest) {
       return true;
     });
 
+    const clickEvents = baseFiltered.filter((e) => e.eventKind === "click");
     const summary = {
       totalEvents: baseFiltered.length,
-      totalClicks: baseFiltered.filter((e) => e.eventKind === "click").length,
-      shopeeFoodClicks: baseFiltered.filter(
-        (e) => e.eventKind === "click" && e.platformFamily === "ShopeeFood"
+      totalClicks: clickEvents.length,
+      shopeeFoodClicks: clickEvents.filter(
+        (e) => e.platformFamily === "ShopeeFood"
       ).length,
-      matchedCount: baseFiltered.filter((e) => e.matchStatus === "matched").length,
-      pendingWindowCount: baseFiltered.filter((e) => e.matchStatus === "pending_window").length,
-      unmatchedClicksCount: baseFiltered.filter(
-        (e) => e.eventKind === "click" && e.matchStatus === "unmatched"
-      ).length,
+      matchedCount:
+        eventKindFilter === "resolve"
+          ? baseFiltered.filter((e) => e.matchStatus === "matched").length
+          : clickEvents.filter((e) => e.matchStatus === "matched").length,
+      pendingWindowCount: clickEvents.filter((e) => e.matchStatus === "pending_window").length,
+      unmatchedClicksCount: clickEvents.filter((e) => e.matchStatus === "unmatched").length,
       inAppRiskCount: baseFiltered.filter((e) => e.isInAppBrowser).length,
       resolveOnlyCount: baseFiltered.filter((e) => e.matchStatus === "resolve_only").length,
     };

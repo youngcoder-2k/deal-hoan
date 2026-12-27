@@ -809,9 +809,21 @@ export default function HomeClient({
     }
   };
   const currentTrackedLink = trackedLink;
+  const lastOutboundTrackRef = useRef<{ key: string; at: number } | null>(null);
 
   const trackOutboundAction = (actionType: "buy_click" | "link_click" | "copy_link") => {
     if (!user || !calculatedProduct) return;
+    const dedupeKey = `${actionType}|${calculatedProduct.platform || result}|${calculatedProduct.name || ""}|${currentTrackedLink || calculatedProduct.trackedLink || ""}`;
+    const now = Date.now();
+    if (
+      lastOutboundTrackRef.current &&
+      lastOutboundTrackRef.current.key === dedupeKey &&
+      now - lastOutboundTrackRef.current.at < 3000
+    ) {
+      return;
+    }
+    lastOutboundTrackRef.current = { key: dedupeKey, at: now };
+
     const payload = JSON.stringify({
       actionType,
       platform: calculatedProduct.platform || result || "Shopee",

@@ -130,6 +130,30 @@ export async function POST(request: NextRequest) {
 
     const subId = body.subId ? String(body.subId).slice(0, 128) : formatSubIdForUser(user.id);
 
+    // Chống ghi trùng khi người dùng bấm đúp nút "Mua ngay" trong lúc Safari/app đang chuyển trang (cửa sổ 10 giây)
+    const tenSecondsAgoIso = new Date(Date.now() - 10_000).toISOString();
+    const { data: recentDup } = await supabase
+      .from("shopping_sessions")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("platform", platform)
+      .eq("product_name", productName)
+      .gte("created_at", tenSecondsAgoIso)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (recentDup) {
+      return NextResponse.json({
+        success: true,
+        deduplicated: true,
+        session: {
+          ...recentDup,
+          is_tracking_session: true,
+        },
+      });
+    }
+
     // Ghi đồng thời vào shopping_sessions (theo user) và system_audit_logs (cho Admin Tracking & Chẩn đoán)
     const [insertRes] = await Promise.all([
       supabase

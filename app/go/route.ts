@@ -30,6 +30,9 @@ import { recordSecurityEvent } from "@/lib/security/telemetry";
 
 export const dynamic = "force-dynamic";
 
+const RECENT_GO_AUDIT_WINDOW_MS = 5_000;
+const recentGoAuditCache = new Map<string, number>();
+
 function scheduleGoAudit(params: {
   platform: string;
   subId: string;
@@ -41,6 +44,19 @@ function scheduleGoAudit(params: {
   hasContract?: boolean | null;
   userAgent: string;
 }) {
+  const now = Date.now();
+  const dedupeKey = `${params.subId}|${params.platform}|${params.rawUrl}`;
+  const lastLoggedAt = recentGoAuditCache.get(dedupeKey);
+  if (lastLoggedAt && now - lastLoggedAt < RECENT_GO_AUDIT_WINDOW_MS) {
+    return;
+  }
+  recentGoAuditCache.set(dedupeKey, now);
+  if (recentGoAuditCache.size > 300) {
+    for (const [k, ts] of recentGoAuditCache) {
+      if (now - ts >= RECENT_GO_AUDIT_WINDOW_MS) recentGoAuditCache.delete(k);
+    }
+  }
+
   const clientEnv = parseClientEnvironment(params.userAgent);
   const parsedUid = parseUserIdFromSubId(params.subId);
   const input = {
@@ -240,7 +256,7 @@ export async function GET(request: NextRequest) {
       subId,
       rawUrl: targetUrl,
       trackedLink: affiliateUrl,
-      productName: foodStore?.name || undefined,
+      productName: foodStore?.name || tokenProductName || undefined,
       restaurantId,
       brandId: foodStore?.brandId ?? null,
       hasContract: foodStore ? foodStore.hasContract : null,
@@ -354,6 +370,7 @@ export async function GET(request: NextRequest) {
       subId,
       rawUrl: targetUrl,
       trackedLink: redirectUrl,
+      productName: tokenProductName,
       userAgent: request.headers.get("user-agent") || "",
     });
     return NextResponse.redirect(redirectUrl, {

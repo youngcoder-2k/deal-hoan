@@ -655,11 +655,21 @@ export function AdminTrackingTab({
                           <span className="font-semibold text-stone-900">{hm}</span>
                           {dm && <span className="text-[11px] text-stone-400">{dm}</span>}
                         </div>
-                        <span
-                          className={`inline-flex items-center mt-1 px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${actionMeta.className}`}
-                        >
-                          {actionMeta.label}
-                        </span>
+                        <div className="flex items-center gap-1 mt-1">
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[10.5px] font-semibold ${actionMeta.className}`}
+                          >
+                            {actionMeta.label}
+                          </span>
+                          {(ev.repeatCount ?? 1) > 1 && (
+                            <span
+                              title={`Khách thao tác lặp lại ${ev.repeatCount} lần trong cùng phiên`}
+                              className="inline-flex items-center px-1 py-0.5 rounded bg-stone-100 border border-stone-200 text-[10px] font-semibold text-stone-500 tabular-nums"
+                            >
+                              ×{ev.repeatCount}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* KHÁCH HÀNG */}

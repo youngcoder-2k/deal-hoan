@@ -67,6 +67,7 @@ export interface TrackingEventRecord {
   errorMessage?: string | null;
   note?: string | null;
   rawMetadata?: Record<string, unknown>;
+  repeatCount?: number;
 }
 
 export interface CandidateOrderRow {
@@ -317,6 +318,237 @@ function resolveEffectiveUserId(userId?: string | null, subId?: string | null): 
   }
   const fromSub = parseUserIdFromSubId(subId);
   return fromSub ? fromSub.toLowerCase() : null;
+}
+
+function normalizeComparableUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    const path = u.pathname.replace(/\/+$/, "");
+    // Ignore `/go` wrapper URLs for product equality because signed tokens change per resolve
+    if (path === "/go") return null;
+    return `${host}${path}`.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isGenericRedirectProductName(name?: string | null): boolean {
+  const n = String(name || "").trim().toLowerCase();
+  if (!n) return true;
+  return (
+    n.startsWith("chuyển tiếp") ||
+    n.startsWith("link ") ||
+    n.startsWith("phiên mua ") ||
+    n === "sản phẩm mua qua dealhoàn"
+  );
+}
+
+function normalizeComparableProductName(name?: string | null): string | null {
+  if (isGenericRedirectProductName(name)) return null;
+  const clean = String(name || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  return clean ? clean.slice(0, 80) : null;
+}
+
+function getEventActorKey(ev: TrackingEventRecord): string | null {
+  const uid = resolveEffectiveUserId(ev.userId, ev.subId);
+  if (uid) return `u:${uid}`;
+  const sub = String(ev.subId || "").trim().toLowerCase();
+  if (sub && sub !== "dealhoan" && sub !== "calc") return `s:${sub}`;
+  return null;
+}
+
+function eventRichnessScore(ev: TrackingEventRecord): number {
+  let score = 0;
+  if (ev.actionType === "buy_click" || ev.actionType === "link_click") score += 40;
+  else if (ev.actionType === "copy_link") score += 30;
+  else if (ev.actionType === "resolve_link") score += 20;
+  else if (ev.actionType === "go_redirect") score += 5;
+
+  if (ev.source === "audit_log") score += 10;
+  if (!isGenericRedirectProductName(ev.productName)) score += 25;
+  if (ev.orderValue > 0) score += 15;
+  if (ev.cashbackAmount > 0) score += 15;
+  if (ev.canonicalUrl || ev.rawUrl) score += 5;
+  if (ev.trackedLink && !ev.trackedLink.includes("/go?")) score += 5;
+  return score;
+}
+
+function mergeTrackingEvents(primary: TrackingEventRecord, secondary: TrackingEventRecord): TrackingEventRecord {
+  const keepPrimary = eventRichnessScore(primary) >= eventRichnessScore(secondary);
+  const rich = keepPrimary ? primary : secondary;
+  const other = keepPrimary ? secondary : primary;
+
+  const pMs = Date.parse(primary.createdAt) || 0;
+  const sMs = Date.parse(secondary.createdAt) || 0;
+  const latestCreatedAt = pMs >= sMs ? primary.createdAt : secondary.createdAt;
+
+  // Prefer final resolved affiliate URL over intermediate `/go?t=...` wrapper when merging
+  const richTrackedIsGo = Boolean(rich.trackedLink && rich.trackedLink.includes("/go?"));
+  const otherTrackedIsAffiliate = Boolean(other.trackedLink && !other.trackedLink.includes("/go?"));
+  const mergedTrackedLink =
+    richTrackedIsGo && otherTrackedIsAffiliate
+      ? other.trackedLink
+      : rich.trackedLink || other.trackedLink;
+
+  return {
+    ...rich,
+    createdAt: latestCreatedAt,
+    productName: !isGenericRedirectProductName(rich.productName)
+      ? rich.productName
+      : other.productName,
+    orderValue: rich.orderValue > 0 ? rich.orderValue : other.orderValue,
+    cashbackAmount: rich.cashbackAmount > 0 ? rich.cashbackAmount : other.cashbackAmount,
+    rawUrl: rich.rawUrl || other.rawUrl,
+    canonicalUrl: rich.canonicalUrl || other.canonicalUrl,
+    trackedLink: mergedTrackedLink,
+    restaurantId: rich.restaurantId || other.restaurantId,
+    brandId: rich.brandId ?? other.brandId,
+    hasContract: rich.hasContract ?? other.hasContract,
+    userEmail: rich.userEmail || other.userEmail,
+    userName: rich.userName || other.userName,
+  };
+}
+
+function eventsReferToSameProduct(a: TrackingEventRecord, b: TrackingEventRecord): boolean {
+  const aName = normalizeComparableProductName(a.productName);
+  const bName = normalizeComparableProductName(b.productName);
+  if (aName && bName) {
+    const namesMatch = aName === bName || aName.startsWith(bName) || bName.startsWith(aName);
+    if (!namesMatch) return false;
+    return true;
+  }
+
+  const aUrl = normalizeComparableUrl(a.canonicalUrl) || normalizeComparableUrl(a.rawUrl);
+  const bUrl = normalizeComparableUrl(b.canonicalUrl) || normalizeComparableUrl(b.rawUrl);
+  if (aUrl && bUrl && aUrl === bUrl) return true;
+
+  return false;
+}
+
+const GO_REDIRECT_PAIR_WINDOW_MS = 15_000;
+const RAPID_BURST_DEDUPE_WINDOW_MS = 120_000;
+
+/**
+ * Cleans up duplicate tracking rows produced by:
+ * 1) Paired homepage click (`outbound_buy_click` / `outbound_link_click`) + server `/go` redirect (`go_redirect`)
+ *    within ±15s for the same user & platform — merged into 1 click without incrementing repeatCount.
+ * 2) Rapid repeated clicks or link resolves on the exact same product within 2 minutes — collapsed into
+ *    1 clean row with `repeatCount` reflecting how many times the user repeated the action.
+ */
+export function deduplicateTrackingEvents(events: TrackingEventRecord[]): TrackingEventRecord[] {
+  if (events.length <= 1) {
+    return events.map((e) => ({ ...e, repeatCount: e.repeatCount ?? 1 }));
+  }
+
+  // Sort newest first so merging always retains the latest event in each cluster
+  const sorted = [...events].sort(
+    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  );
+
+  // Pass 1: Drop redundant `go_redirect` rows that pair with an explicit `buy_click`/`link_click` within ±15s
+  const pairedGoIds = new Set<string>();
+  const mergedByClickId = new Map<string, TrackingEventRecord>();
+
+  const explicitClicks = sorted.filter(
+    (e) => e.actionType === "buy_click" || e.actionType === "link_click"
+  );
+
+  for (const goEv of sorted) {
+    if (goEv.actionType !== "go_redirect") continue;
+    const goActor = getEventActorKey(goEv);
+    const goMs = Date.parse(goEv.createdAt);
+    if (!goActor || !Number.isFinite(goMs)) continue;
+
+    let bestClick: TrackingEventRecord | null = null;
+    let bestDelta = Number.POSITIVE_INFINITY;
+    for (const clickEv of explicitClicks) {
+      if (clickEv.platformFamily !== goEv.platformFamily) continue;
+      if (getEventActorKey(clickEv) !== goActor) continue;
+      const clickMs = Date.parse(clickEv.createdAt);
+      if (!Number.isFinite(clickMs)) continue;
+      const delta = Math.abs(goMs - clickMs);
+      if (delta > GO_REDIRECT_PAIR_WINDOW_MS) continue;
+      // When both carry specific product names, verify they match (otherwise generic "Chuyển tiếp ..." pairs directly)
+      const bothSpecific =
+        !isGenericRedirectProductName(goEv.productName) &&
+        !isGenericRedirectProductName(clickEv.productName);
+      if (bothSpecific && !eventsReferToSameProduct(goEv, clickEv)) continue;
+
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        bestClick = clickEv;
+      }
+    }
+
+    if (bestClick) {
+      pairedGoIds.add(goEv.id);
+      const current = mergedByClickId.get(bestClick.id) || bestClick;
+      mergedByClickId.set(bestClick.id, mergeTrackingEvents(current, goEv));
+    }
+  }
+
+  const afterPass1: TrackingEventRecord[] = [];
+  for (const ev of sorted) {
+    if (pairedGoIds.has(ev.id)) continue;
+    afterPass1.push(mergedByClickId.get(ev.id) || ev);
+  }
+
+  // Pass 2: Collapse rapid repeat bursts (same user + eventKind + platform + same product within 2 minutes)
+  const collapsed: Array<{ event: TrackingEventRecord; oldestMs: number; count: number }> = [];
+
+  for (const ev of afterPass1) {
+    const actor = getEventActorKey(ev);
+    const evMs = Date.parse(ev.createdAt);
+    if (!actor || !Number.isFinite(evMs) || ev.eventKind === "error") {
+      collapsed.push({ event: ev, oldestMs: evMs || 0, count: ev.repeatCount ?? 1 });
+      continue;
+    }
+
+    const matchCluster = collapsed.find((cluster) => {
+      const rep = cluster.event;
+      if (rep.eventKind !== ev.eventKind) return false;
+      if (rep.platformFamily !== ev.platformFamily) return false;
+      if (getEventActorKey(rep) !== actor) return false;
+      // Only collapse copy_link with copy_link; buy_click/link_click/go_redirect can collapse together
+      if (
+        (rep.actionType === "copy_link") !== (ev.actionType === "copy_link")
+      ) {
+        return false;
+      }
+      if (Math.abs(cluster.oldestMs - evMs) > RAPID_BURST_DEDUPE_WINDOW_MS) return false;
+      if (eventsReferToSameProduct(rep, ev)) return true;
+      // Generic redirect within 15s of same user/platform click
+      if (
+        ev.eventKind === "click" &&
+        (isGenericRedirectProductName(rep.productName) ||
+          isGenericRedirectProductName(ev.productName)) &&
+        Math.abs(cluster.oldestMs - evMs) <= GO_REDIRECT_PAIR_WINDOW_MS
+      ) {
+        return true;
+      }
+      return false;
+    });
+
+    if (matchCluster) {
+      matchCluster.event = mergeTrackingEvents(matchCluster.event, ev);
+      matchCluster.oldestMs = Math.min(matchCluster.oldestMs, evMs);
+      matchCluster.count += ev.repeatCount ?? 1;
+    } else {
+      collapsed.push({ event: ev, oldestMs: evMs, count: ev.repeatCount ?? 1 });
+    }
+  }
+
+  return collapsed.map((c) => ({
+    ...c.event,
+    repeatCount: c.count,
+  }));
 }
 
 const MATCH_GRACE_BEFORE_MS = 5 * 60 * 1000; // 5 phút chống lệch đồng hồ

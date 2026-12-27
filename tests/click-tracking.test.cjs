@@ -318,3 +318,164 @@ test('reconcilePayoutOrders includes ShopeeFood orders by ShopeeFood HT tag or o
   assert.equal(summary.orders.length, 2);
   assert.equal(summary.totalGrossCommission, 32963);
 });
+
+test('deduplicateTrackingEvents merges paired outbound_buy_click + go_redirect and collapses rapid bursts while keeping distinct products and standalone /go clicks', () => {
+  const { deduplicateTrackingEvents } = loadTracking();
+  const uid = '11111111-2222-3333-4444-555555555555';
+  const sub = 'dh11111111222233334444555555555555';
+
+  // Exact reproduction of Duy Bao's TikTok Shop burst + subsequent Shopee clicks
+  const raw = [
+    // Distinct Shopee product 2 at 15:40
+    baseEvent({
+      id: 'audit_sp_2',
+      createdAt: '2026-12-27T08:40:10.000Z',
+      eventKind: 'click',
+      actionType: 'go_redirect',
+      platform: 'Shopee',
+      platformFamily: 'Shopee',
+      userId: uid,
+      subId: sub,
+      productName: 'Củ Sạc Nhanh 2 Cổng HOCO C109A',
+      rawUrl: 'https://shopee.vn/product/111/222',
+      canonicalUrl: 'https://shopee.vn/product/111/222',
+      trackedLink: 'https://s.shopee.vn/an_redir?origin_link=hoco',
+    }),
+    // Distinct Shopee product 1 at 15:39:45 (standalone /go click from /san-deal)
+    baseEvent({
+      id: 'audit_sp_1',
+      createdAt: '2026-12-27T08:39:45.000Z',
+      eventKind: 'click',
+      actionType: 'go_redirect',
+      platform: 'Shopee',
+      platformFamily: 'Shopee',
+      userId: uid,
+      subId: sub,
+      productName: 'Kính cường lực KINGKONG',
+      rawUrl: 'https://shopee.vn/product/333/444',
+      canonicalUrl: 'https://shopee.vn/product/333/444',
+      trackedLink: 'https://s.shopee.vn/an_redir?origin_link=kingkong',
+    }),
+    // TikTok click #2: /go redirect (generic name, final affiliate URL)
+    baseEvent({
+      id: 'audit_tt_go_2',
+      createdAt: '2026-12-27T08:39:32.000Z',
+      eventKind: 'click',
+      actionType: 'go_redirect',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Chuyển tiếp TikTok Shop',
+      orderValue: 0,
+      cashbackAmount: 0,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: null,
+      trackedLink: 'https://riohub.vn/tt-final-aff',
+    }),
+    // TikTok click #2: outbound buy click (rich metadata, wrapper /go URL)
+    baseEvent({
+      id: 'audit_tt_buy_2',
+      createdAt: '2026-12-27T08:39:31.000Z',
+      eventKind: 'click',
+      actionType: 'buy_click',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Túi Đeo Chéo Nam Màu Xám Chất Liệu Da Khâu May Tỉ Mỉ',
+      orderValue: 279000,
+      cashbackAmount: 10926,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: 'https://vt.tiktok.com/abc123/',
+      trackedLink: 'https://dealhoan.com/go?t=signed_token_2',
+    }),
+    // TikTok click #1: /go redirect
+    baseEvent({
+      id: 'audit_tt_go_1',
+      createdAt: '2026-12-27T08:39:12.000Z',
+      eventKind: 'click',
+      actionType: 'go_redirect',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Chuyển tiếp TikTok Shop',
+      orderValue: 0,
+      cashbackAmount: 0,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: null,
+      trackedLink: 'https://riohub.vn/tt-final-aff',
+    }),
+    // TikTok click #1: outbound buy click
+    baseEvent({
+      id: 'audit_tt_buy_1',
+      createdAt: '2026-12-27T08:39:11.000Z',
+      eventKind: 'click',
+      actionType: 'buy_click',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Túi Đeo Chéo Nam Màu Xám Chất Liệu Da Khâu May Tỉ Mỉ',
+      orderValue: 279000,
+      cashbackAmount: 10926,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: 'https://vt.tiktok.com/abc123/',
+      trackedLink: 'https://dealhoan.com/go?t=signed_token_1',
+    }),
+    // TikTok resolve #2 at 15:39:05
+    baseEvent({
+      id: 'audit_tt_res_2',
+      createdAt: '2026-12-27T08:39:05.000Z',
+      eventKind: 'resolve',
+      actionType: 'resolve_link',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Túi Đeo Chéo Nam Màu Xám Chất Liệu Da Khâu May Tỉ Mỉ',
+      orderValue: 279000,
+      cashbackAmount: 10926,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: 'https://vt.tiktok.com/abc123/',
+    }),
+    // TikTok resolve #1 at 15:38:50
+    baseEvent({
+      id: 'audit_tt_res_1',
+      createdAt: '2026-12-27T08:38:50.000Z',
+      eventKind: 'resolve',
+      actionType: 'resolve_link',
+      platform: 'TikTok Shop',
+      platformFamily: 'TikTok Shop',
+      userId: uid,
+      subId: sub,
+      productName: 'Túi Đeo Chéo Nam Màu Xám Chất Liệu Da Khâu May Tỉ Mỉ',
+      orderValue: 279000,
+      cashbackAmount: 10926,
+      rawUrl: 'https://vt.tiktok.com/abc123/',
+      canonicalUrl: 'https://vt.tiktok.com/abc123/',
+    }),
+  ];
+
+  const deduped = deduplicateTrackingEvents(raw);
+  // 8 raw rows -> 4 clean rows: Shopee HOCO, Shopee KINGKONG, TikTok Buy (x2), TikTok Resolve (x2)
+  assert.equal(deduped.length, 4);
+  assert.equal(deduped[0].productName, 'Củ Sạc Nhanh 2 Cổng HOCO C109A');
+  assert.equal(deduped[0].repeatCount, 1);
+  assert.equal(deduped[1].productName, 'Kính cường lực KINGKONG');
+  assert.equal(deduped[1].repeatCount, 1);
+
+  const ttClick = deduped[2];
+  assert.equal(ttClick.eventKind, 'click');
+  assert.equal(ttClick.actionType, 'buy_click');
+  assert.equal(ttClick.productName, 'Túi Đeo Chéo Nam Màu Xám Chất Liệu Da Khâu May Tỉ Mỉ');
+  assert.equal(ttClick.orderValue, 279000);
+  assert.equal(ttClick.cashbackAmount, 10926);
+  assert.equal(ttClick.trackedLink, 'https://riohub.vn/tt-final-aff');
+  assert.equal(ttClick.repeatCount, 2);
+
+  const ttResolve = deduped[3];
+  assert.equal(ttResolve.eventKind, 'resolve');
+  assert.equal(ttResolve.repeatCount, 2);
+});
