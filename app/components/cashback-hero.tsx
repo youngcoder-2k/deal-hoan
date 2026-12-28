@@ -44,8 +44,8 @@ export function CashbackStory() {
   return (
     <div className={styles.story}>
       <h1 className={styles.slogan} data-xmas-slogan="true">
-        Mua sắm ngay,
-        <span>Hoàn tiền<br className={styles.desktopBreak} /> liền tay</span>
+        Mua thả ga
+        <span>Hoàn<br className={styles.desktopBreak} /> siêu đã</span>
       </h1>
       <div className={styles.storyDescription} aria-hidden="true" />
       {/* Tạm thời ẩn dải logo các sàn hỗ trợ */}
