@@ -847,9 +847,9 @@ export default function AccountModal({
   };
 
   const tabs = [
-    { key: "orders", label: "Đơn hoàn tiền", Icon: ShoppingBag },
+    { key: "orders", label: "Đơn hàng", Icon: ShoppingBag },
     { key: "referral", label: "Giới thiệu", Icon: Gift },
-    { key: "withdraw", label: "Rút tiền", Icon: CreditCard },
+    { key: "withdraw", label: "Rút", Icon: CreditCard },
   ] as const;
   const effectiveLockedBalance =
     typeof referral?.lockedBalance === "number"
@@ -919,7 +919,7 @@ export default function AccountModal({
             </span>
             <span>DealHoàn</span>
           </div>
-          <h2 id={titleId}>Ví hoàn tiền</h2>
+          <h2 id={titleId}>Ví của bạn</h2>
           <details className={s.profile}>
             <summary aria-label="Tài khoản"><span className={s.avatar}>{avatarUrl ? <Image unoptimized src={avatarUrl} alt="" width={32} height={32} /> : getInitials(displayName)}</span><span className={s.profileLabel}>Tài khoản</span><CaretDown size={16} /></summary>
             <div className={s.accountMenu}>
@@ -938,7 +938,7 @@ export default function AccountModal({
               <button type="button" onClick={onSignOut}><SignOut size={18} /> Đăng xuất</button>
             </div>
           </details>
-          <button type="button" className={s.close} onClick={requestClose} aria-label="Đóng ví hoàn tiền"><X size={22} /></button>
+          <button type="button" className={s.close} onClick={requestClose} aria-label="Đóng ví của bạn"><X size={22} /></button>
         </header>
         <div
           className={`${s.stats} ${showLockedStat ? s.statsThree : ""}`}
@@ -973,14 +973,14 @@ export default function AccountModal({
           )}
           <div className={`${s.stat} ${s.available}`} data-xmas-available="true">
             <div>
-              <span className={s.statLabel}><Wallet size={17} aria-hidden="true" />Có thể rút</span>
+              <span className={s.statLabel}><Wallet size={17} aria-hidden="true" />Khả dụng</span>
               <strong data-length={formatVnd(wallet.balance).length > 9 ? "long" : formatVnd(wallet.balance).length > 6 ? "medium" : "short"}>
                 {busyWallet ? "—" : formatVnd(wallet.balance)}
               </strong>
             </div>
           </div>
         </div>
-        <div className={s.tabs} role="tablist" aria-label="Ví hoàn tiền" onKeyDown={event => {
+        <div className={s.tabs} role="tablist" aria-label="Ví của bạn" onKeyDown={event => {
           const index = tabs.findIndex(tab => tab.key === activeTab);
           const next = event.key === "ArrowRight" ? (index + 1) % tabs.length : event.key === "ArrowLeft" ? (index + tabs.length - 1) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
           if (next >= 0) { event.preventDefault(); switchTab(tabs[next].key); }
@@ -1192,14 +1192,14 @@ export default function AccountModal({
 
               const welcomeSubtitle =
                 incoming.status === "unlocked"
-                  ? `Chúc mừng! Khoản thưởng ${formatVnd(incomingReward)} đã được cộng vào số dư Có thể rút của bạn.`
+                  ? `Chúc mừng! Khoản thưởng ${formatVnd(incomingReward)} đã được cộng vào số dư Khả dụng của bạn.`
                   : incoming.status === "review_pending"
                     ? `Bạn đã đạt mốc ${formatVnd(incomingTarget)}! Khoản thưởng ${formatVnd(incomingReward)} đang được hệ thống kiểm tra và sẽ mở khóa sớm.`
                     : incoming.status === "expired"
                       ? `Ưu đãi chào mừng ${formatVnd(incomingReward)} đã quá thời hạn ${expiryDays} ngày kể từ khi đăng ký.`
                       : incoming.status === "revoked"
                         ? "Lượt ưu đãi chào mừng này không đáp ứng điều kiện của chương trình."
-                        : `Tích lũy đủ ${formatVnd(incomingTarget)} tiền hoàn đã duyệt trong ${expiryDays} ngày kể từ khi đăng ký để tự động mở khóa ${formatVnd(incomingReward)} sang số dư Có thể rút (tính cả số tiền bạn đã rút từ đơn hàng).`;
+                        : `Tích lũy đủ ${formatVnd(incomingTarget)} tiền hoàn đã duyệt trong ${expiryDays} ngày kể từ khi đăng ký để tự động mở khóa ${formatVnd(incomingReward)} sang số dư Khả dụng (tính cả số tiền bạn đã rút từ đơn hàng).`;
 
               return (
                 <div>

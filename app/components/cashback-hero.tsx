@@ -246,7 +246,7 @@ export function CashbackReceipt({
   return (
     <div className={styles.receipt} aria-labelledby="cashback-result-title">
       <div className={styles.receiptHeading}>
-        <h2 id="cashback-result-title">Kết quả hoàn tiền</h2>
+        <h2 id="cashback-result-title">Kết quả</h2>
       </div>
       <div className={styles.product}>
         {displayImageUrl && (
