@@ -48,13 +48,16 @@ export function CashbackStory() {
         <span>Hoàn tiền<br className={styles.desktopBreak} /> liền tay</span>
       </h1>
       <div className={styles.storyDescription} aria-hidden="true" />
-      <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, TikTok Shop và Lazada">
-        <span>Hỗ trợ:</span>
-        <MarketplaceBrand platform="Shopee" />
-        <MarketplaceBrand platform="ShopeeFood" />
-        <MarketplaceBrand platform="TikTok Shop" />
-        <MarketplaceBrand platform="Lazada" />
-      </div>
+      {/* Tạm thời ẩn dải logo các sàn hỗ trợ */}
+      {false && (
+        <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, TikTok Shop và Lazada">
+          <span>Hỗ trợ:</span>
+          <MarketplaceBrand platform="Shopee" />
+          <MarketplaceBrand platform="ShopeeFood" />
+          <MarketplaceBrand platform="TikTok Shop" />
+          <MarketplaceBrand platform="Lazada" />
+        </div>
+      )}
       <div className={styles.heroIllustration} aria-hidden="true">
         <Image
           className={`${styles.shoppingBag} ${isChristmas ? "xmas-hero-bag-scene" : ""}`}
@@ -158,7 +161,7 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           {busy ? (
             <>Đang tìm tiền hoàn<br />cho bạn…</>
           ) : (
-            <>Dán link,{isChristmas ? " " : <br />}xem ngay tiền hoàn</>
+            "Dán link nhận deal hời"
           )}
         </h2>
         <p className={styles.emptyDescription}>
