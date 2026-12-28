@@ -111,7 +111,7 @@ const VN_BANKS = [
 ];
 
 function formatVnd(amount: number) {
-  return amount.toLocaleString("vi-VN") + "đ";
+  return amount.toLocaleString("vi-VN");
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -174,7 +174,7 @@ function formatDateShort(iso: string) {
 
 function cleanProductTitle(raw: string): string {
   if (!raw) return "Sản phẩm mua qua DealHoàn";
-  let title = raw.trim();
+  let title = raw.replace(/[\uFFFC\u200B-\u200D\uFEFF]/g, "").trim();
   // Bỏ hậu tố số lượng sản phẩm gộp "(+1 sp)"
   title = title.replace(/\(\+\d+\s*sp\)$/i, "").trim();
   // Bỏ tiền tố ngoặc vuông quảng cáo spam [CHÍNH HÃNG], [KHÔNG LED], ...
@@ -578,13 +578,13 @@ export default function AccountModal({
     if (wallet.balance < 10000) {
       return {
         isValid: false,
-        error: `Số dư khả dụng (${formatVnd(wallet.balance)}) chưa đạt mức tối thiểu 10.000đ để rút.`,
+        error: `Số dư khả dụng (${formatVnd(wallet.balance)}) chưa đạt mức tối thiểu 10.000 để rút.`,
       };
     }
     if (!withdrawAmount) {
       return {
         isValid: false,
-        hint: `Số dư khả dụng: ${formatVnd(wallet.balance)} · Rút tối thiểu 10.000đ`,
+        hint: `Số dư khả dụng: ${formatVnd(wallet.balance)} · Rút tối thiểu 10.000`,
       };
     }
     if (!parsedAmount || parsedAmount <= 0) {
@@ -593,7 +593,7 @@ export default function AccountModal({
     if (parsedAmount < 10000) {
       return {
         isValid: false,
-        error: "Số tiền rút tối thiểu là 10.000đ.",
+        error: "Số tiền rút tối thiểu là 10.000.",
       };
     }
     if (parsedAmount > wallet.balance) {
@@ -605,13 +605,13 @@ export default function AccountModal({
     if (parsedAmount > 50000000) {
       return {
         isValid: false,
-        error: "Số tiền rút tối đa mỗi lệnh là 50.000.000đ.",
+        error: "Số tiền rút tối đa mỗi lệnh là 50.000.000.",
       };
     }
     if (parsedAmount % 1000 !== 0) {
       return {
         isValid: false,
-        error: "Số tiền rút phải là bội số của 1.000đ (Ví dụ: 10.000đ, 20.000đ, 50.000đ...).",
+        error: "Số tiền rút phải là bội số của 1.000 (Ví dụ: 10.000, 20.000, 50.000...).",
       };
     }
     return {
@@ -1637,8 +1637,8 @@ export default function AccountModal({
                 </div>
               </form>}
               <form className={s.withdrawForm} onSubmit={handleWithdraw}>
-                <div className={s.amountLabel}><label htmlFor={`${tabId}-amount`}>Số tiền muốn rút</label><span>Tối thiểu 10.000đ</span></div>
-                <div className={s.amountInput}><input id={`${tabId}-amount`} inputMode="numeric" autoComplete="off" placeholder="Nhập số tiền" value={withdrawAmount ? Number(withdrawAmount).toLocaleString("vi-VN") : ""} disabled={busyWallet || withdrawing} aria-invalid={Boolean(withdrawError || (withdrawAmount && amountValidation.error))} aria-describedby={withdrawError || (withdrawAmount && amountValidation.error) ? `${tabId}-feedback` : undefined} onChange={event => { setWithdrawAmount(event.target.value.replace(/\D/g, "")); setWithdrawError(""); }} /><span>đ</span></div>
+                <div className={s.amountLabel}><label htmlFor={`${tabId}-amount`}>Số tiền muốn rút</label><span>Tối thiểu 10.000</span></div>
+                <div className={s.amountInput}><input id={`${tabId}-amount`} inputMode="numeric" autoComplete="off" placeholder="Nhập số tiền" value={withdrawAmount ? Number(withdrawAmount).toLocaleString("vi-VN") : ""} disabled={busyWallet || withdrawing} aria-invalid={Boolean(withdrawError || (withdrawAmount && amountValidation.error))} aria-describedby={withdrawError || (withdrawAmount && amountValidation.error) ? `${tabId}-feedback` : undefined} onChange={event => { setWithdrawAmount(event.target.value.replace(/\D/g, "")); setWithdrawError(""); }} /></div>
                 <div className={s.presets}>
                   {[50000, 100000].map(amount => (
                     <button

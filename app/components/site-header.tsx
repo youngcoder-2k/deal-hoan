@@ -38,8 +38,8 @@ type SiteHeaderProps = {
 );
 
 function formatHeaderBalance(amount: number) {
-  if (amount <= 0) return "0đ";
-  if (amount < 1000) return `${amount}đ`;
+  if (amount <= 0) return "0";
+  if (amount < 1000) return `${amount}`;
   return `${Math.round(amount / 100) / 10}k`;
 }
 

@@ -294,7 +294,7 @@ export function CashbackReceipt({
         <div>
           <h3 title={product.name}>{product.name}</h3>
           <div className={styles.productPrice}>
-            <strong>{hasPrice ? formatPrice(price) : (isFood ? "Đơn đặt món ShopeeFood" : isLazada ? "Sản phẩm Lazada" : "Chưa có giá")}</strong>
+            <strong>{hasPrice ? formatPrice(price).replace(/đ$/, "") : (isFood ? "Đơn đặt món ShopeeFood" : isLazada ? "Sản phẩm Lazada" : "Chưa có giá")}</strong>
           </div>
         </div>
         <span className={styles.platformBadge}><MarketplaceBrand platform={product.platform} /></span>
@@ -314,7 +314,7 @@ export function CashbackReceipt({
           <div className={styles.rewardAmountRow}>
             {showRewardBadge && <Image className={styles.rewardCoin} src="/hero/cashback-coin-stack.webp" width={272} height={216} alt="" sizes="(max-width: 600px) 28px, 34px" />}
             <strong className={reward.length > 9 ? styles.longAmount : ""}>
-              {reward}{hasPrice && <span className={styles.rewardCurrency}> đồng</span>}
+              {reward}
             </strong>
           </div>
           {!showRewardBadge && (
