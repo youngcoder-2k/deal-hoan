@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isAuthorizedCron } from "@/lib/cron/auth";
 import {
   getFacebookAutoPostSettings,
+  hasFacebookPublishCredentials,
   publishFacebookVoucherPost,
   shouldTriggerScheduledPost,
 } from "@/lib/social/facebook-autopost";
@@ -48,7 +49,7 @@ async function handleFacebookAutoPostCron(request: NextRequest) {
     );
   }
 
-  if (!settings.pageId || !settings.accessToken) {
+  if (!hasFacebookPublishCredentials(settings)) {
     return NextResponse.json(
       { skipped: true, reason: "missing_credentials", zalo: zaloResult },
       { status: 200, headers: { "Cache-Control": "no-store" } }

@@ -17,6 +17,7 @@ import {
 } from "@phosphor-icons/react";
 import type {
   FacebookLinkPlacement,
+  FacebookPublishMode,
   FacebookVoucherLink,
   PublicFacebookAutoPostSettings,
 } from "@/lib/social/facebook-autopost";
@@ -58,6 +59,7 @@ export default function AdminFacebookAutoPostCard({
 }) {
   const [settings, setSettings] = useState<PublicFacebookAutoPostSettings | null>(null);
   const [tokenInput, setTokenInput] = useState("");
+  const [webhookInput, setWebhookInput] = useState("");
   const [preview, setPreview] = useState<PreviewPayload>({ caption: "", firstComment: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -103,6 +105,8 @@ export default function AdminFacebookAutoPostCard({
     const merged = { ...settings, ...override };
     return {
       enabled: merged.enabled,
+      publishMode: merged.publishMode || "graph_api",
+      ...(webhookInput.trim() ? { webhookUrl: webhookInput.trim() } : {}),
       pageId: merged.pageId,
       pageName: merged.pageName,
       ...(tokenInput.trim() ? { accessToken: tokenInput.trim() } : {}),
@@ -181,6 +185,7 @@ export default function AdminFacebookAutoPostCard({
         if (data.facebook) setSettings(data.facebook);
         if (data.preview) setPreview(data.preview);
         setTokenInput("");
+        setWebhookInput("");
         onToastRef.current("✓ " + (data.message || "Đã lưu cấu hình Facebook."));
       } else {
         onToastRef.current("⚠️ " + (data.error || "Lưu thất bại."));
@@ -206,6 +211,7 @@ export default function AdminFacebookAutoPostCard({
         if (data.facebook) setSettings(data.facebook);
         if (data.preview) setPreview(data.preview);
         setTokenInput("");
+        setWebhookInput("");
         onToastRef.current("✓ " + (data.message || "Kết nối Page thành công!"));
       } else {
         onToastRef.current("⚠️ " + (data.error || "Sai Page ID hoặc Token."));
@@ -219,7 +225,13 @@ export default function AdminFacebookAutoPostCard({
 
   const handlePostNow = async () => {
     if (!settings) return;
-    if (!settings.pageId || (!settings.hasAccessToken && !tokenInput.trim())) {
+    const isWh = settings.publishMode === "make_webhook";
+    if (isWh) {
+      if (!settings.hasWebhookUrl && !webhookInput.trim()) {
+        onToastRef.current("⚠️ Dán Make Webhook URL trước.");
+        return;
+      }
+    } else if (!settings.pageId || (!settings.hasAccessToken && !tokenInput.trim())) {
       onToastRef.current("⚠️ Nhập Page ID và Page Access Token trước.");
       return;
     }
@@ -235,6 +247,7 @@ export default function AdminFacebookAutoPostCard({
         if (data.facebook) setSettings(data.facebook);
         if (data.preview) setPreview(data.preview);
         setTokenInput("");
+        setWebhookInput("");
         onToastRef.current("✓ " + (data.message || "Đã đăng bài lên Facebook!"));
       } else {
         if (data.facebook) setSettings(data.facebook);
@@ -294,7 +307,13 @@ export default function AdminFacebookAutoPostCard({
     );
   }
 
-  const isConnected = Boolean(settings.pageId && settings.hasAccessToken);
+  const isWebhookMode = settings.publishMode === "make_webhook";
+  const isConnected = isWebhookMode
+    ? Boolean(settings.hasWebhookUrl)
+    : Boolean(settings.pageId && settings.hasAccessToken);
+  const canPostNow = isWebhookMode
+    ? Boolean(settings.hasWebhookUrl || webhookInput.trim())
+    : Boolean(settings.pageId && (settings.hasAccessToken || tokenInput.trim()));
   const enabledLinksCount = settings.links.filter((l) => l.enabled).length;
 
   return (
@@ -307,11 +326,15 @@ export default function AdminFacebookAutoPostCard({
           {isConnected ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
               <CheckCircle size={12} weight="fill" />
-              {settings.pageName || settings.pageId}
+              {isWebhookMode
+                ? settings.pageName
+                  ? `Make · ${settings.pageName}`
+                  : "Make Webhook"
+                : settings.pageName || settings.pageId}
             </span>
           ) : (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-stone-100 text-[#64748b]">
-              Chưa nối Page
+              {isWebhookMode ? "Chưa dán Webhook" : "Chưa nối Page"}
             </span>
           )}
         </div>
@@ -331,7 +354,7 @@ export default function AdminFacebookAutoPostCard({
 
           <button
             type="button"
-            disabled={posting || !isConnected && !tokenInput.trim()}
+            disabled={posting || !canPostNow}
             onClick={() => void handlePostNow()}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1877f2] hover:bg-[#1465d0] text-white text-xs font-bold border-0 cursor-pointer disabled:opacity-45"
           >
@@ -351,35 +374,96 @@ export default function AdminFacebookAutoPostCard({
         </div>
       </div>
 
-      {/* Hàng 1: Kết nối Page ID + Token */}
+      {/* Hàng 1: Chọn phương thức kết nối + Thông tin kết nối */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <input
-          type="text"
-          value={settings.pageId}
-          onChange={(e) => updateLocal({ pageId: e.target.value })}
-          placeholder="Page ID"
-          className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-xs bg-white outline-none focus:border-[#1877f2] w-full sm:w-44 font-mono"
-        />
-        <input
-          type="password"
-          value={tokenInput}
-          onChange={(e) => setTokenInput(e.target.value)}
-          placeholder={
-            settings.hasAccessToken
-              ? `Token đã lưu (${settings.tokenMasked}) — dán mới để đổi`
-              : "Page Access Token"
-          }
-          className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-xs bg-white outline-none focus:border-[#1877f2] flex-1 min-w-[200px]"
-        />
-        <button
-          type="button"
-          disabled={verifying}
-          onClick={() => void handleVerify()}
-          className="h-9 px-3 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#17212f] text-xs font-bold inline-flex items-center gap-1.5 border border-[#dfe5ed] cursor-pointer disabled:opacity-50 shrink-0"
-        >
-          <PlugsConnected size={14} weight="bold" />
-          <span>{verifying ? "Đang kiểm…" : "Kiểm tra"}</span>
-        </button>
+        <div className="inline-flex p-0.5 rounded-lg bg-stone-100 border border-[#e5eaf0] shrink-0">
+          {(
+            [
+              {
+                id: "make_webhook",
+                label: "Make Webhook",
+                title: "Đăng công khai qua Make.com (không cần Meta duyệt App Live)",
+              },
+              {
+                id: "graph_api",
+                label: "Graph API",
+                title: "Đăng trực tiếp qua Page Access Token (cần Meta App đã Đăng/Live)",
+              },
+            ] as Array<{ id: FacebookPublishMode; label: string; title: string }>
+          ).map((opt) => {
+            const active = (settings.publishMode || "graph_api") === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                title={opt.title}
+                onClick={() => updateLocal({ publishMode: opt.id })}
+                className={`px-2.5 py-1.5 rounded-md text-xs border-0 cursor-pointer ${
+                  active
+                    ? "bg-white text-[#17212f] font-bold shadow-xs"
+                    : "bg-transparent text-[#64748b] font-semibold"
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {isWebhookMode ? (
+          <>
+            <input
+              type="password"
+              value={webhookInput}
+              onChange={(e) => setWebhookInput(e.target.value)}
+              placeholder={
+                settings.hasWebhookUrl
+                  ? `Webhook đã lưu (${settings.webhookUrlMasked}) — dán mới để đổi`
+                  : "https://hook.eu2.make.com/..."
+              }
+              className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-xs bg-white outline-none focus:border-[#1877f2] flex-1 min-w-[220px] font-mono"
+            />
+            <button
+              type="button"
+              disabled={verifying}
+              onClick={() => void handleVerify()}
+              className="h-9 px-3 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#17212f] text-xs font-bold inline-flex items-center gap-1.5 border border-[#dfe5ed] cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <PlugsConnected size={14} weight="bold" />
+              <span>{verifying ? "Đang kiểm…" : "Lưu Webhook"}</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <input
+              type="text"
+              value={settings.pageId}
+              onChange={(e) => updateLocal({ pageId: e.target.value })}
+              placeholder="Page ID"
+              className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-xs bg-white outline-none focus:border-[#1877f2] w-full sm:w-44 font-mono"
+            />
+            <input
+              type="password"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder={
+                settings.hasAccessToken
+                  ? `Token đã lưu (${settings.tokenMasked}) — dán mới để đổi`
+                  : "Page Access Token"
+              }
+              className="h-9 px-3 rounded-lg border border-[#cbd5e1] text-xs bg-white outline-none focus:border-[#1877f2] flex-1 min-w-[200px]"
+            />
+            <button
+              type="button"
+              disabled={verifying}
+              onClick={() => void handleVerify()}
+              className="h-9 px-3 rounded-lg bg-stone-100 hover:bg-stone-200 text-[#17212f] text-xs font-bold inline-flex items-center gap-1.5 border border-[#dfe5ed] cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              <PlugsConnected size={14} weight="bold" />
+              <span>{verifying ? "Đang kiểm…" : "Kiểm tra"}</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Hàng 2: Giờ đăng + Vị trí link + Ảnh */}

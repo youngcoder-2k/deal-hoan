@@ -5,6 +5,7 @@ import {
   fetchLiveVoucherBundleForFacebook,
   generateFacebookPostWithAi,
   getFacebookAutoPostSettings,
+  isSafeHttpUrl,
   normalizeFacebookSettings,
   publishFacebookVoucherPost,
   saveFacebookAutoPostSettings,
@@ -94,6 +95,22 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "verify") {
+      if (mergedDraft.publishMode === "make_webhook") {
+        if (!isSafeHttpUrl(mergedDraft.webhookUrl)) {
+          return NextResponse.json(
+            { success: false, error: "Webhook URL phải là địa chỉ https:// công khai hợp lệ (ví dụ https://hook.eu2.make.com/...)." },
+            { status: 400 }
+          );
+        }
+        const saved = await saveFacebookAutoPostSettings(body.settings || {}, adminEmail);
+        return NextResponse.json({
+          success: true,
+          facebook: toPublicFacebookSettings(saved),
+          preview: buildFacebookPostContent(saved),
+          message: "Đã lưu Make Webhook URL! Khi Make đang bật lắng nghe (Run once / ON), bấm 'Đăng ngay' để gửi bài thật.",
+        });
+      }
+
       const check = await verifyFacebookPageCredentials({
         pageId: mergedDraft.pageId,
         accessToken: mergedDraft.accessToken,
@@ -148,16 +165,24 @@ export async function POST(request: NextRequest) {
           caption: res.caption || buildFacebookPostContent(finalSettings).caption,
           firstComment: res.firstComment ?? buildFacebookPostContent(finalSettings).firstComment,
         },
-        message: res.commentId
-          ? `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) & tự thả comment 1!`
-          : `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) lên Fanpage!`,
+        message:
+          finalSettings.publishMode === "make_webhook"
+            ? `Đã gửi bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) sang Make.com để đăng công khai!`
+            : res.commentId
+              ? `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) & tự thả comment 1!`
+              : `Đã đăng bài (${res.generatedBy === "ai" ? "AI" : "mẫu"}) lên Fanpage!`,
       });
     }
 
     // Default: action === "save"
     let pageName = mergedDraft.pageName;
     const incomingToken = typeof body.settings?.accessToken === "string" ? body.settings.accessToken.trim() : "";
-    if (mergedDraft.pageId && mergedDraft.accessToken && (incomingToken || !pageName)) {
+    if (
+      mergedDraft.publishMode !== "make_webhook" &&
+      mergedDraft.pageId &&
+      mergedDraft.accessToken &&
+      (incomingToken || !pageName)
+    ) {
       const check = await verifyFacebookPageCredentials({
         pageId: mergedDraft.pageId,
         accessToken: mergedDraft.accessToken,

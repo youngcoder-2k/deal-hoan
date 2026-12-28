@@ -25,9 +25,12 @@ export interface FacebookPostHistoryItem {
 }
 
 export type FacebookLinkPlacement = "first_comment" | "caption";
+export type FacebookPublishMode = "graph_api" | "make_webhook";
 
 export interface FacebookAutoPostSettings {
   enabled: boolean;
+  publishMode: FacebookPublishMode;
+  webhookUrl: string;
   pageId: string;
   pageName: string;
   accessToken: string;
@@ -47,9 +50,11 @@ export interface FacebookAutoPostSettings {
 }
 
 export interface PublicFacebookAutoPostSettings
-  extends Omit<FacebookAutoPostSettings, "accessToken"> {
+  extends Omit<FacebookAutoPostSettings, "accessToken" | "webhookUrl"> {
   hasAccessToken: boolean;
   tokenMasked: string;
+  hasWebhookUrl: boolean;
+  webhookUrlMasked: string;
 }
 
 const SETTINGS_ROW_ID = "facebook_autopost";
@@ -90,6 +95,8 @@ export const DEFAULT_FACEBOOK_LINKS: readonly FacebookVoucherLink[] = [
 
 export const DEFAULT_FACEBOOK_AUTOPOST_SETTINGS: FacebookAutoPostSettings = {
   enabled: false,
+  publishMode: "graph_api",
+  webhookUrl: "",
   pageId: "",
   pageName: "",
   accessToken: "",
@@ -135,14 +142,38 @@ export function maskSecretToken(token?: string | null): string {
   return `${clean.slice(0, 6)}••••${clean.slice(-4)}`;
 }
 
+export function maskWebhookUrl(rawUrl?: string | null): string {
+  const clean = String(rawUrl || "").trim();
+  if (!clean) return "";
+  try {
+    const parsed = new URL(clean);
+    const tail = parsed.pathname.replace(/^\/+/, "");
+    const maskedTail = tail.length > 6 ? `••••${tail.slice(-4)}` : "••••";
+    return `${parsed.origin}/${maskedTail}`;
+  } catch {
+    return maskSecretToken(clean);
+  }
+}
+
+export function hasFacebookPublishCredentials(
+  settings: Pick<FacebookAutoPostSettings, "publishMode" | "webhookUrl" | "pageId" | "accessToken">
+): boolean {
+  if (settings.publishMode === "make_webhook") {
+    return isSafeHttpUrl(settings.webhookUrl);
+  }
+  return Boolean(settings.pageId && settings.accessToken);
+}
+
 export function toPublicFacebookSettings(
   settings: FacebookAutoPostSettings
 ): PublicFacebookAutoPostSettings {
-  const { accessToken, ...rest } = settings;
+  const { accessToken, webhookUrl, ...rest } = settings;
   return {
     ...rest,
     hasAccessToken: Boolean(accessToken && accessToken.trim()),
     tokenMasked: maskSecretToken(accessToken),
+    hasWebhookUrl: isSafeHttpUrl(webhookUrl),
+    webhookUrlMasked: maskWebhookUrl(webhookUrl),
   };
 }
 
@@ -160,6 +191,19 @@ export function normalizeFacebookSettings(
       history: [...base.history],
     };
   }
+
+  const publishMode: FacebookPublishMode =
+    raw.publishMode === "make_webhook"
+      ? "make_webhook"
+      : raw.publishMode === "graph_api"
+        ? "graph_api"
+        : base.publishMode || "graph_api";
+
+  const incomingWebhook = typeof raw.webhookUrl === "string" ? raw.webhookUrl.trim() : "";
+  const webhookUrl =
+    incomingWebhook && isSafeHttpUrl(incomingWebhook)
+      ? incomingWebhook.slice(0, 1000)
+      : base.webhookUrl || "";
 
   const pageId =
     typeof raw.pageId === "string"
@@ -228,6 +272,8 @@ export function normalizeFacebookSettings(
 
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : base.enabled,
+    publishMode,
+    webhookUrl,
     pageId,
     pageName,
     accessToken,
@@ -338,7 +384,7 @@ export function shouldTriggerScheduledPost(
   if (!settings.enabled) {
     return { shouldPost: false, reason: "autopost_disabled", slotKey, vnHour };
   }
-  if (!settings.pageId || !settings.accessToken) {
+  if (!hasFacebookPublishCredentials(settings)) {
     return { shouldPost: false, reason: "missing_credentials", slotKey, vnHour };
   }
   if (!settings.scheduleHours.includes(vnHour)) {
@@ -1078,6 +1124,116 @@ async function publishFacebookPhotoSmart(params: {
   return publishFacebookPhotoByMultipart(params);
 }
 
+async function publishFacebookViaWebhook(params: {
+  webhookUrl: string;
+  pageId: string;
+  pageName: string;
+  slotKey: string;
+  caption: string;
+  firstComment: string;
+  imageUrl: string | null;
+  linkPlacement: FacebookLinkPlacement;
+  generatedBy: "ai" | "template";
+  nowMs: number;
+  fetcher: typeof fetch;
+}): Promise<{
+  ok: boolean;
+  postId?: string;
+  commentId?: string | null;
+  permalinkUrl?: string;
+  error?: string;
+}> {
+  if (!isSafeHttpUrl(params.webhookUrl)) {
+    return { ok: false, error: "Webhook URL không hợp lệ (cần dùng https://)." };
+  }
+
+  try {
+    const payload = {
+      source: "dealhoan",
+      slotKey: params.slotKey,
+      pageId: params.pageId || "",
+      pageName: params.pageName || "",
+      caption: params.caption,
+      firstComment: params.firstComment || "",
+      hasFirstComment: Boolean(params.firstComment && params.firstComment.trim()),
+      imageUrl: params.imageUrl || "",
+      hasImage: Boolean(params.imageUrl),
+      linkPlacement: params.linkPlacement,
+      generatedBy: params.generatedBy,
+      postedAt: new Date(params.nowMs).toISOString(),
+    };
+
+    const res = await params.fetcher(params.webhookUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),
+    });
+
+    const rawText = await res.text().catch(() => "");
+    let parsed: Record<string, unknown> | null = null;
+    if (rawText.trim().startsWith("{")) {
+      try {
+        const json = JSON.parse(rawText) as unknown;
+        if (json && typeof json === "object") {
+          parsed = json as Record<string, unknown>;
+        }
+      } catch {}
+    }
+
+    if (!res.ok) {
+      const errDetail =
+        (parsed && typeof parsed.error === "string" && parsed.error) ||
+        rawText.trim().slice(0, 200) ||
+        `HTTP ${res.status}`;
+      return { ok: false, error: `Make Webhook lỗi (${errDetail})` };
+    }
+
+    if (parsed && (parsed.success === false || typeof parsed.error === "string")) {
+      return {
+        ok: false,
+        error:
+          (typeof parsed.error === "string" && parsed.error) ||
+          "Make Webhook trả về trạng thái thất bại.",
+      };
+    }
+
+    const remotePostId =
+      (parsed && typeof parsed.postId === "string" && parsed.postId.trim()) ||
+      (parsed && typeof parsed.post_id === "string" && parsed.post_id.trim()) ||
+      (parsed && typeof parsed.id === "string" && parsed.id.trim()) ||
+      "";
+    const remoteCommentId =
+      (parsed && typeof parsed.commentId === "string" && parsed.commentId.trim()) ||
+      (parsed && typeof parsed.comment_id === "string" && parsed.comment_id.trim()) ||
+      null;
+    const remotePermalink =
+      (parsed && typeof parsed.permalinkUrl === "string" && isSafeHttpUrl(parsed.permalinkUrl)
+        ? parsed.permalinkUrl.trim()
+        : "") ||
+      (parsed && typeof parsed.permalink_url === "string" && isSafeHttpUrl(parsed.permalink_url)
+        ? parsed.permalink_url.trim()
+        : "") ||
+      (remotePostId
+        ? `https://www.facebook.com/${remotePostId}`
+        : params.pageId
+          ? `https://www.facebook.com/${params.pageId}`
+          : "");
+
+    return {
+      ok: true,
+      postId: remotePostId || `make_${params.nowMs}`,
+      commentId: remoteCommentId,
+      permalinkUrl: remotePermalink,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Gọi Make Webhook thất bại.",
+    };
+  }
+}
+
 export async function publishFacebookVoucherPost(params: {
   settings: FacebookAutoPostSettings;
   slotKey?: string;
@@ -1103,8 +1259,13 @@ export async function publishFacebookVoucherPost(params: {
   const nowMs = params.nowMs ?? Date.now();
   const { slotKey: defaultSlotKey } = getVietnamSlotKey(nowMs);
   const slotKey = params.slotKey || defaultSlotKey;
+  const isWebhookMode = settings.publishMode === "make_webhook";
 
-  if (!settings.pageId || !settings.accessToken) {
+  if (isWebhookMode) {
+    if (!isSafeHttpUrl(settings.webhookUrl)) {
+      return { success: false, error: "Chưa cấu hình Make Webhook URL hợp lệ (https://...)." };
+    }
+  } else if (!settings.pageId || !settings.accessToken) {
     return { success: false, error: "Chưa cấu hình Page ID và Page Access Token." };
   }
 
@@ -1136,75 +1297,100 @@ export async function publishFacebookVoucherPost(params: {
   let selectedImage: string | null = null;
   let postId = "";
   let commentId: string | null = null;
+  let permalinkUrl = "";
 
   try {
-    let lastPhotoError: string | null = null;
-    for (const imgUrl of candidateImages) {
-      const photoRes = await publishFacebookPhotoSmart({
+    if (isWebhookMode) {
+      selectedImage = candidateImages[0] || null;
+      const whRes = await publishFacebookViaWebhook({
+        webhookUrl: settings.webhookUrl,
         pageId: settings.pageId,
-        accessToken: settings.accessToken,
-        imageUrl: imgUrl,
+        pageName: settings.pageName,
+        slotKey,
         caption,
+        firstComment,
+        imageUrl: selectedImage,
+        linkPlacement: settings.linkPlacement,
+        generatedBy,
+        nowMs,
         fetcher,
       });
-      if (photoRes.ok && photoRes.postId) {
-        postId = photoRes.postId;
-        selectedImage = imgUrl;
-        break;
+      if (!whRes.ok || !whRes.postId) {
+        throw new Error(whRes.error || "Gửi bài qua Make Webhook thất bại.");
       }
-      lastPhotoError = photoRes.error || "Đăng ảnh thất bại";
-      console.warn("[facebook-autopost] photo publish attempt failed:", lastPhotoError);
+      postId = whRes.postId;
+      commentId = whRes.commentId ?? null;
+      permalinkUrl = whRes.permalinkUrl || "";
+    } else {
+      let lastPhotoError: string | null = null;
+      for (const imgUrl of candidateImages) {
+        const photoRes = await publishFacebookPhotoSmart({
+          pageId: settings.pageId,
+          accessToken: settings.accessToken,
+          imageUrl: imgUrl,
+          caption,
+          fetcher,
+        });
+        if (photoRes.ok && photoRes.postId) {
+          postId = photoRes.postId;
+          selectedImage = imgUrl;
+          break;
+        }
+        lastPhotoError = photoRes.error || "Đăng ảnh thất bại";
+        console.warn("[facebook-autopost] photo publish attempt failed:", lastPhotoError);
+      }
+
+      if (!postId) {
+        // Fallback to text feed post if no image is configured or all candidate images failed
+        if (candidateImages.length > 0 && !liveImage) {
+          // Only static image was attempted and failed -> throw the real Graph API error
+          throw new Error(lastPhotoError || "Đăng ảnh Facebook thất bại.");
+        }
+        const form = new URLSearchParams();
+        form.set("message", caption);
+        form.set("access_token", settings.accessToken);
+        const res = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(settings.pageId)}/feed`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: form.toString(),
+          signal: AbortSignal.timeout(15000),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          id?: string;
+          error?: { message?: string };
+        };
+        if (!res.ok || data.error || !data.id) {
+          throw new Error(data.error?.message || `Đăng bài thất bại (HTTP ${res.status})`);
+        }
+        postId = String(data.id);
+        selectedImage = null;
+      }
+
+      // Thả bình luận đầu tiên chứa link (nếu chọn chế độ bình luận 1)
+      if (firstComment && postId) {
+        const cForm = new URLSearchParams();
+        cForm.set("message", firstComment);
+        cForm.set("access_token", settings.accessToken);
+        const cRes = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(postId)}/comments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: cForm.toString(),
+          signal: AbortSignal.timeout(15000),
+        });
+        const cData = (await cRes.json().catch(() => ({}))) as {
+          id?: string;
+          error?: { message?: string };
+        };
+        if (cRes.ok && cData.id) {
+          commentId = String(cData.id);
+        } else if (cData.error?.message) {
+          console.warn("[facebook-autopost] first comment warning:", cData.error.message);
+        }
+      }
+
+      permalinkUrl = `https://www.facebook.com/${postId}`;
     }
 
-    if (!postId) {
-      // Fallback to text feed post if no image is configured or all candidate images failed
-      if (candidateImages.length > 0 && !liveImage) {
-        // Only static image was attempted and failed -> throw the real Graph API error
-        throw new Error(lastPhotoError || "Đăng ảnh Facebook thất bại.");
-      }
-      const form = new URLSearchParams();
-      form.set("message", caption);
-      form.set("access_token", settings.accessToken);
-      const res = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(settings.pageId)}/feed`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: form.toString(),
-        signal: AbortSignal.timeout(15000),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        id?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok || data.error || !data.id) {
-        throw new Error(data.error?.message || `Đăng bài thất bại (HTTP ${res.status})`);
-      }
-      postId = String(data.id);
-      selectedImage = null;
-    }
-
-    // Thả bình luận đầu tiên chứa link (nếu chọn chế độ bình luận 1)
-    if (firstComment && postId) {
-      const cForm = new URLSearchParams();
-      cForm.set("message", firstComment);
-      cForm.set("access_token", settings.accessToken);
-      const cRes = await fetcher(`${FB_GRAPH_BASE}/${encodeURIComponent(postId)}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: cForm.toString(),
-        signal: AbortSignal.timeout(15000),
-      });
-      const cData = (await cRes.json().catch(() => ({}))) as {
-        id?: string;
-        error?: { message?: string };
-      };
-      if (cRes.ok && cData.id) {
-        commentId = String(cData.id);
-      } else if (cData.error?.message) {
-        console.warn("[facebook-autopost] first comment warning:", cData.error.message);
-      }
-    }
-
-    const permalinkUrl = `https://www.facebook.com/${postId}`;
     const postedAt = new Date(nowMs).toISOString();
     const historyItem: FacebookPostHistoryItem = {
       id: `${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1236,10 +1422,11 @@ export async function publishFacebookVoucherPost(params: {
       actorType: params.actorType || "cron",
       actorId: params.actorId || "facebook_autopost",
       targetType: "facebook_page",
-      targetId: settings.pageId,
-      summary: `Đã đăng bài săn mã lên Facebook Page (${settings.pageName || settings.pageId})`,
+      targetId: settings.pageId || (isWebhookMode ? "make_webhook" : ""),
+      summary: `Đã đăng bài săn mã lên Facebook Page (${settings.pageName || settings.pageId || "Make Webhook"})`,
       metadata: {
         slotKey,
+        publishMode: settings.publishMode,
         postId,
         commentId,
         imageCount: selectedImage ? 1 : 0,

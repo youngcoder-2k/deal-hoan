@@ -390,3 +390,86 @@ test("publishFacebookVoucherPost prioritizes synced live voucher image via multi
   assert.equal(res.updatedSettings.history[0].imageUrl, "https://cdn4.telesco.pe/file/fresh-voucher.jpg");
   assert.equal(calls.length, 3); // 1 GET fresh image + 1 POST multipart /photos + 1 POST /comments
 });
+
+test("make_webhook mode protects webhookUrl, triggers cron without Graph token, and posts JSON payload to Make", async () => {
+  const settings = fb.normalizeFacebookSettings({
+    enabled: true,
+    publishMode: "make_webhook",
+    webhookUrl: "https://hook.eu2.make.com/abc123secret9876",
+    pageId: "999888",
+    pageName: "Deal Hoàn",
+    scheduleHours: [8, 22],
+    linkPlacement: "first_comment",
+    includeLiveVouchers: false,
+    useLiveVoucherImage: false,
+    useAiCopy: false,
+    imageUrls: ["https://cdn.example.com/voucher-1.png"],
+  });
+
+  // Public serialization hides raw webhookUrl and exposes masked form
+  const pub = fb.toPublicFacebookSettings(settings);
+  assert.equal(pub.webhookUrl, undefined);
+  assert.equal(pub.hasWebhookUrl, true);
+  assert.equal(pub.webhookUrlMasked, "https://hook.eu2.make.com/••••9876");
+
+  // Re-saving without re-typing webhookUrl preserves stored URL
+  const preserved = fb.normalizeFacebookSettings({ enabled: true }, settings);
+  assert.equal(preserved.webhookUrl, "https://hook.eu2.make.com/abc123secret9876");
+
+  // Cron trigger succeeds even without accessToken
+  const morningMs = Date.parse("2026-12-28T01:20:00Z"); // 08:20 VN
+  const trigger = fb.shouldTriggerScheduledPost(settings, morningMs);
+  assert.equal(trigger.shouldPost, true);
+
+  // Publishing sends structured JSON payload and handles Make's default plain-text "Accepted" response
+  let seenCall = null;
+  const mockWebhookFetcher = async (url, init) => {
+    seenCall = { url, method: init?.method, body: JSON.parse(init?.body || "{}") };
+    return {
+      ok: true,
+      status: 200,
+      async text() {
+        return "Accepted";
+      },
+    };
+  };
+
+  const res = await fb.publishFacebookVoucherPost({
+    settings,
+    slotKey: "2026-12-28_08",
+    actorType: "cron",
+    fetcher: mockWebhookFetcher,
+    nowMs: morningMs,
+  });
+
+  assert.equal(res.success, true);
+  assert.equal(seenCall.url, "https://hook.eu2.make.com/abc123secret9876");
+  assert.equal(seenCall.method, "POST");
+  assert.equal(seenCall.body.source, "dealhoan");
+  assert.equal(seenCall.body.hasImage, true);
+  assert.equal(seenCall.body.imageUrl, "https://cdn.example.com/voucher-1.png");
+  assert.equal(seenCall.body.hasFirstComment, true);
+  assert.match(seenCall.body.firstComment, /https:\/\/s\.shopee\.vn\/4B2QAeLlwW/);
+  assert.doesNotMatch(seenCall.body.caption, /https?:\/\//i);
+  assert.equal(res.permalinkUrl, "https://www.facebook.com/999888");
+  assert.equal(res.updatedSettings.lastPostedSlotKey, "2026-12-28_08");
+
+  // Also supports optional JSON response from Make's Webhook Response module
+  const jsonRes = await fb.publishFacebookVoucherPost({
+    settings,
+    slotKey: "2026-12-28_22",
+    actorType: "admin",
+    fetcher: async () => ({
+      ok: true,
+      status: 200,
+      async text() {
+        return JSON.stringify({ postId: "999888_445566", commentId: "cmt_99" });
+      },
+    }),
+    nowMs: morningMs,
+  });
+  assert.equal(jsonRes.success, true);
+  assert.equal(jsonRes.postId, "999888_445566");
+  assert.equal(jsonRes.commentId, "cmt_99");
+  assert.equal(jsonRes.permalinkUrl, "https://www.facebook.com/999888_445566");
+});
