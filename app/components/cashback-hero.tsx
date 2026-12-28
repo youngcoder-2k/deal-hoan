@@ -68,27 +68,6 @@ export function CashbackStory() {
           preload={!isChristmas}
           sizes={isChristmas ? "(max-width: 600px) 150px, 240px" : "(max-width: 900px) 220px, 540px"}
         />
-        <Image
-          className={`${styles.floatingCoin} ${styles.coinOne}`}
-          data-xmas-coin="1"
-          src="/hero/cashback-coin.png"
-          width={256}
-          height={256}
-          alt=""
-          sizes="100px"
-        />
-        <Image
-          className={`${styles.floatingCoin} ${styles.coinTwo}`}
-          data-xmas-coin="2"
-          src="/hero/cashback-coin.png"
-          width={256}
-          height={256}
-          alt=""
-          sizes="140px"
-        />
-        {!isChristmas && (
-          <Image className={`${styles.floatingCoin} ${styles.coinThree}`} src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="84px" />
-        )}
       </div>
     </div>
   );
@@ -152,11 +131,6 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
           {busy ? "ĐANG KIỂM TRA LINK" : "CHỈ 3 BƯỚC"}
           <SparkleIcon size={20} weight="fill" aria-hidden="true" />
         </p>
-        <div className={styles.emptyCoin} data-xmas-empty-coin="true" aria-hidden="true">
-          <Image src="/hero/cashback-coin.png" width={256} height={256} alt="" sizes="(max-width: 600px) 54px, 72px" />
-          <SparkleIcon className={styles.coinSparkle} size={19} weight="fill" />
-          <SparkleIcon className={styles.coinSparkleSmall} size={12} weight="fill" />
-        </div>
         <h2 id="cashback-empty-title">
           {busy ? (
             <>Đang tìm tiền hoàn<br />cho bạn…</>
@@ -224,11 +198,13 @@ export function CashbackReceipt({
 }) {
   const { price, cashback } = product;
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [revealedTrackedLink, setRevealedTrackedLink] = useState<string | null>(null);
   const [inAppBrowserName] = useState<string | null>(() => {
     if (typeof navigator === "undefined") return null;
     const { isInApp, appName } = isInAppBrowserUserAgent(navigator.userAgent);
     return isInApp ? appName || "ứng dụng nhúng" : null;
   });
+  const isLinkRevealed = isLoggedIn && (copied || revealedTrackedLink === trackedLink);
 
   const handleCopyVoucher = (code: string) => {
     try {
@@ -312,7 +288,6 @@ export function CashbackReceipt({
         <div className={styles.rewardContent}>
           <p>Bạn được hoàn dự kiến</p>
           <div className={styles.rewardAmountRow}>
-            {showRewardBadge && <Image className={styles.rewardCoin} src="/hero/cashback-coin-stack.webp" width={272} height={216} alt="" sizes="(max-width: 600px) 28px, 34px" />}
             <strong className={reward.length > 9 ? styles.longAmount : ""}>
               {reward}
             </strong>
@@ -344,7 +319,8 @@ export function CashbackReceipt({
                 href={targetUrl}
                 target="_blank"
                 rel="noopener noreferrer nofollow"
-                title={targetUrl}
+                className={!isLinkRevealed ? styles.linkBlurred : undefined}
+                title={isLinkRevealed ? targetUrl : "Bấm Copy link để hiển thị và sao chép"}
                 onClick={(event) => {
                   if (onLinkClick?.() === false) {
                     event.preventDefault();
@@ -361,16 +337,16 @@ export function CashbackReceipt({
                   }
                 }}
               >
-                {trackedLink}
+                <span className={styles.linkText}>{trackedLink}</span>
               </a>
             ) : (
               <button
                 type="button"
-                className={styles.linkRowUnauth}
+                className={`${styles.linkRowUnauth} ${styles.linkBlurred}`}
                 title="Vui lòng đăng nhập để nhận hoàn tiền"
                 onClick={() => onRequireAuth?.("link")}
               >
-                {trackedLink}
+                <span className={styles.linkText}>{trackedLink}</span>
               </button>
             )}
             <button
@@ -381,6 +357,7 @@ export function CashbackReceipt({
                   onRequireAuth?.("copy");
                   return;
                 }
+                setRevealedTrackedLink(trackedLink);
                 onCopy();
               }}
             >

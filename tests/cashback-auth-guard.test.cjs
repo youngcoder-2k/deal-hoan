@@ -26,6 +26,9 @@ test('CashbackReceipt unauthenticated behavior vs authenticated behavior', () =>
     '@phosphor-icons/react/dist/csr/Ticket': { TicketIcon: iconStub },
     '@phosphor-icons/react/dist/csr/CaretRight': { CaretRightIcon: iconStub },
     '@phosphor-icons/react/dist/csr/X': { XIcon: iconStub },
+    '@phosphor-icons/react/dist/csr/Play': { PlayIcon: iconStub },
+    '@phosphor-icons/react/dist/csr/PlayCircle': { PlayCircleIcon: iconStub },
+    [path.resolve(__dirname, '../app/components/guide-video.module.css')]: cssProxy,
     [path.resolve(__dirname, '../app/components/coupon-sheet.module.css')]: cssProxy,
     [path.resolve(__dirname, '../app/home-redesign.module.css')]: cssProxy,
     '@/lib/deals/format': {
@@ -133,9 +136,45 @@ test('CashbackReceipt unauthenticated behavior vs authenticated behavior', () =>
   const [authLinkEl, authCopyBtn] = authLinkRow.props.children;
   assert.equal(authLinkEl.type, 'a', 'Authenticated link must be an anchor');
   assert.equal(authLinkEl.props.href, dummyProduct.trackedLink);
+  assert.ok(
+    String(authLinkEl.props.className || '').includes('linkBlurred'),
+    'Tracked link input must start blurred before Copy link is clicked'
+  );
+  assert.ok(
+    String(linkEl.props.className || '').includes('linkBlurred'),
+    'Unauthenticated tracked link input must also be blurred'
+  );
+
+  // Confirm no (đ) coin artwork is rendered inside CashbackReceipt
+  assert.ok(
+    !JSON.stringify(authVNode).includes('cashback-coin'),
+    'CashbackReceipt must not render đ coin images'
+  );
 
   authCopyBtn.props.onClick();
   assert.equal(authCopyCalled, true, 'onCopy must be called when authenticated');
+
+  // 3. After Copy link is clicked (copied=true), tracked link becomes unblurred/visible
+  const copiedVNode = CashbackReceipt({
+    product: dummyProduct,
+    trackedLink: dummyProduct.trackedLink,
+    copied: true,
+    onCopy: () => {},
+    onBuy: () => {},
+    onClear: () => {},
+    isLoggedIn: true,
+  });
+  const copiedLinkSection = copiedVNode.props.children.find(
+    (c) => c && c.props && c.props.className && c.props.className.includes('linkSection')
+  );
+  const copiedLinkRow = copiedLinkSection.props.children.find(
+    (c) => c && c.props && c.props.className && c.props.className.includes('linkRow')
+  );
+  const [copiedLinkEl] = copiedLinkRow.props.children;
+  assert.ok(
+    !String(copiedLinkEl.props.className || '').includes('linkBlurred'),
+    'Tracked link input must reveal cleanly once Copy link is clicked'
+  );
 });
 
 test('home-client.tsx passes isLoggedIn and onRequireAuth, guards copy and link redirect', () => {

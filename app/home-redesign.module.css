@@ -654,9 +654,28 @@
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: transparent;
+  background: #fff;
   text-align: left;
   cursor: pointer;
+  transition: background-color .22s ease, border-color .22s ease, color .15s ease;
+}
+.linkRow > a.linkBlurred,
+.linkRow > button.linkRowUnauth.linkBlurred {
+  background: #f8fafc;
+}
+.linkText {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: filter .24s ease, opacity .24s ease;
+}
+.linkBlurred .linkText {
+  -webkit-filter: blur(5px);
+  filter: blur(5px);
+  opacity: .48;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .linkRow > a:hover,
 .linkRow > button.linkRowUnauth:hover {
