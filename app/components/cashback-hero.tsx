@@ -164,9 +164,11 @@ export function CashbackEmpty({ busy }: { busy: boolean }) {
             "Dán link nhận deal hời"
           )}
         </h2>
-        <p className={styles.emptyDescription}>
-          {busy ? "Đang kiểm tra sản phẩm. Bạn chờ một chút nhé." : "Xem khoản hoàn trước khi mua."}
-        </p>
+        {busy && (
+          <p className={styles.emptyDescription}>
+            Đang kiểm tra sản phẩm. Bạn chờ một chút nhé.
+          </p>
+        )}
       </div>
       <ol className={styles.steps} data-xmas-steps={isChristmas ? "true" : undefined} aria-label="Ba bước xem tiền hoàn">
         {steps.map(({ title, detail, xmasImg, Icon }, index) => (
