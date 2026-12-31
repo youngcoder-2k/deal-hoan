@@ -1048,14 +1048,11 @@ export default function HomeClient({
           </div>
         </div>
       </section>
-      {/* Tạm thời ẩn thanh LIVE hoạt động rút tiền */}
-      {false && (
-        <section className={styles.socialProof} aria-label="Cộng đồng DealHoàn">
-          <div className="container">
-            <LiveWithdrawalTicker initialItems={recentWithdrawals} />
-          </div>
-        </section>
-      )}
+      <section className={styles.socialProof} aria-label="Cộng đồng DealHoàn">
+        <div className="container">
+          <LiveWithdrawalTicker initialItems={recentWithdrawals} />
+        </div>
+      </section>
       {/* Tạm thời ẩn phần Deal chớp nhoáng */}
       {false && (
       <section className="container flash-section" id="flash">
