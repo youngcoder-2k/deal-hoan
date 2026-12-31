@@ -425,11 +425,11 @@
   }
 }
 .hero { position: relative; overflow: clip; background: #fff1e4 url('/hero/cashback-background.webp') center top / cover no-repeat; color: var(--cashback-ink); }
-.heroGrid { max-width: 1320px; margin: 0 auto; padding: 40px 0 40px 32px; display: grid; grid-template-columns: minmax(0, .66fr) minmax(0, 1fr); align-items: start; gap: 44px; }
+.heroGrid { max-width: 1320px; min-height: 760px; margin: 0 auto; padding: 56px 0 64px 32px; display: grid; grid-template-columns: minmax(0, .66fr) minmax(0, 1fr); align-items: start; gap: 44px; }
 .story { position: relative; min-width: 0; padding-top: 26px; }
 .slogan { margin: 0; font-size: clamp(42px, 3.85vw, 59px); font-weight: 900; letter-spacing: -2.8px; line-height: 1.14; color: #720c05; }
 .slogan > span { display: block; margin-top: 20px; color: #f14815; font-size: clamp(65px, 6.1vw, 94px); font-weight: 900; line-height: 1.06; letter-spacing: -4px; }
-.storyDescription { margin: 12px 0 18px; color: #374958; font-size: 20px; line-height: 1.4; letter-spacing: -.45px; height: 1.4em; }
+.storyDescription { margin: 14px 0 20px; color: #374958; font-size: 20px; line-height: 1.4; letter-spacing: -.45px; height: 2em; }
 .marketplaces { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; min-height: 40px; margin-top: 24px; }
 .marketplaces > span:first-child { color: #647080; font-size: 13px; }
 .marketplaceBrand { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 15px; font-weight: 600; color: #10131a; }
@@ -437,7 +437,7 @@
 .shopeeBrand { color: #f04b27; font-weight: 500; }
 .lazadaBrand { object-fit: contain; width: 103px; height: auto; }
 .shopeeFoodBrand { display: block; flex-shrink: 0; object-fit: contain; width: 124px; height: auto; }
-.heroIllustration { position: relative; width: calc(100% + 50px); height: 422px; margin: 18px -25px 0; pointer-events: none; }
+.heroIllustration { position: relative; width: calc(100% + 50px); height: 450px; margin: 18px -25px 0; pointer-events: none; }
 .shoppingBag { position: absolute; width: 100%; height: auto; bottom: -4px; left: 0; object-fit: contain; }
 .floatingCoin { position: absolute; height: auto; object-fit: contain; animation: coinFloat 4.8s ease-in-out infinite; }
 .coinOne { width: 92px; top: 4px; left: 7%; rotate: -16deg; }
@@ -743,11 +743,11 @@
   .header :global(.search > svg) { display: none; }
 }
 @media (max-width: 900px) {
-  .heroGrid { grid-template-columns: 1fr; gap: 26px; max-width: 760px; padding: 32px 24px; }
+  .heroGrid { grid-template-columns: 1fr; gap: 32px; max-width: 760px; min-height: auto; padding: 44px 24px 52px; }
   .story { padding-top: 0; padding-right: 200px; }
   .slogan { font-size: 37px; }
   .slogan > span { margin-top: 14px; font-size: 52px; line-height: 1.15; letter-spacing: -2px; }
-  .storyDescription { margin: 10px 0 12px; font-size: 14px; height: 1.4em; }
+  .storyDescription { margin: 12px 0 14px; font-size: 14px; height: 2em; }
   .marketplaces { margin-top: 14px; gap: 9px 15px; }
   .marketplaces > span:first-child { flex-basis: auto; font-size: 12px; }
   .heroIllustration { position: absolute; right: -20px; bottom: 0; width: 220px; height: 240px; margin: 0; }
@@ -772,18 +772,18 @@
   .header :global(.account-balance-tag) { display: none; }
   .header :global(.account-name) { max-width: 52px; }
   .hero { background-position: 75% top; }
-  .heroGrid { padding: 26px 14px 28px; gap: 20px; }
+  .heroGrid { padding: 34px 14px 44px; gap: 28px; }
   .story { padding: 0; }
   .slogan { font-size: 28px; letter-spacing: -1.2px; }
   .slogan > span { max-width: 280px; margin-top: 14px; font-size: 43px; letter-spacing: -2px; line-height: 1.22; }
-  .storyDescription { max-width: 255px; font-size: 12px; margin: 10px 0 10px; line-height: 1.6; height: 1.6em; }
+  .storyDescription { max-width: 255px; font-size: 12px; margin: 12px 0 12px; line-height: 1.6; height: 2.2em; }
   .marketplaces { position: relative; z-index: 1; min-height: 28px; margin-top: 12px; flex-wrap: nowrap; gap: 10px; }
   .marketplaces > span:first-child { font-size: 10px; }
   .marketplaceBrand { font-size: 11px; gap: 4px; }
   .marketplaceBrand img { width: 19px; height: auto; }
   .lazadaBrand { width: 72px; }
   .shopeeFoodBrand { width: 92px; }
-  .heroIllustration { width: 136px; height: 170px; right: -4px; bottom: 53px; opacity: .95; }
+  .heroIllustration { width: 148px; height: 184px; right: -4px; bottom: 50px; opacity: .95; }
   .coinOne { width: 33px; top: 13px; left: 12px; }
   .coinTwo { width: 47px; top: -3px; right: 4px; }
   .coinThree { width: 30px; top: 84px; left: -1px; }
@@ -1562,20 +1562,20 @@
     /* The bag meets the snow about 9% above the bottom of village.webp. */
     &:has(.calculatorIntro) {
       --card-rim: clamp(16px, 2vw, 30px);
-      min-height: clamp(660px, 50vw, 780px);
-      padding-block: 44px calc(76px + var(--card-rim));
+      min-height: clamp(780px, 64vw, 920px);
+      padding-block: 60px calc(104px + var(--card-rim));
       @media (max-width: 1200px) {
         &::before { transform: translateX(-6%); }
         & .marketplaces { max-width: 340px; flex-wrap: wrap; }
       }
-      & .story { padding-top: 20px; }
+      & .story { padding-top: 32px; }
       & .slogan { font-size: clamp(42px, 3.85vw, 59px); }
       & .slogan > span { font-size: clamp(64px, 6vw, 90px); line-height: 1.02; margin-top: 14px; }
       & .storyDescription, & .heroIllustration { display: none; }
       & .marketplaces { margin-top: 22px; flex-wrap: wrap; gap: 10px 12px; }
       & .calculatorIntro {
         align-self: end;
-        margin-top: calc(140px + var(--card-rim));
+        margin-top: calc(180px + var(--card-rim));
       }
     }
   }
