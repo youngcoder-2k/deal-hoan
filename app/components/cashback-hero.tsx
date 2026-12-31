@@ -44,20 +44,17 @@ export function CashbackStory() {
   return (
     <div className={styles.story}>
       <h1 className={styles.slogan} data-xmas-slogan="true">
-        Mua thả ga
-        <span>Hoàn<br className={styles.desktopBreak} /> siêu đã</span>
+        Mua sắm ngay,
+        <span>Hoàn tiền<br className={styles.desktopBreak} /> liền tay</span>
       </h1>
       <div className={styles.storyDescription} aria-hidden="true" />
-      {/* Tạm thời ẩn dải logo các sàn hỗ trợ */}
-      {false && (
-        <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, TikTok Shop và Lazada">
-          <span>Hỗ trợ:</span>
-          <MarketplaceBrand platform="Shopee" />
-          <MarketplaceBrand platform="ShopeeFood" />
-          <MarketplaceBrand platform="TikTok Shop" />
-          <MarketplaceBrand platform="Lazada" />
-        </div>
-      )}
+      <div className={styles.marketplaces} aria-label="Hỗ trợ Shopee, ShopeeFood, TikTok Shop và Lazada">
+        <span>Hỗ trợ:</span>
+        <MarketplaceBrand platform="Shopee" />
+        <MarketplaceBrand platform="ShopeeFood" />
+        <MarketplaceBrand platform="TikTok Shop" />
+        <MarketplaceBrand platform="Lazada" />
+      </div>
       <div className={styles.heroIllustration} aria-hidden="true">
         <Image
           className={`${styles.shoppingBag} ${isChristmas ? "xmas-hero-bag-scene" : ""}`}

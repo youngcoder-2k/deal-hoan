@@ -1562,19 +1562,20 @@
     /* The bag meets the snow about 9% above the bottom of village.webp. */
     &:has(.calculatorIntro) {
       --card-rim: clamp(16px, 2vw, 30px);
-      padding-block: 32px calc(70px + var(--card-rim));
+      min-height: clamp(660px, 50vw, 780px);
+      padding-block: 44px calc(76px + var(--card-rim));
       @media (max-width: 1200px) {
         &::before { transform: translateX(-6%); }
-        & .marketplaces { max-width: 320px; }
+        & .marketplaces { max-width: 340px; flex-wrap: wrap; }
       }
-      & .story { padding-top: 12px; }
-      & .slogan { font-size: clamp(36px, 3.6vw, 52px); }
-      & .slogan > span { font-size: clamp(56px, 5.6vw, 80px); margin-top: 12px; }
+      & .story { padding-top: 20px; }
+      & .slogan { font-size: clamp(42px, 3.85vw, 59px); }
+      & .slogan > span { font-size: clamp(64px, 6vw, 90px); line-height: 1.02; margin-top: 14px; }
       & .storyDescription, & .heroIllustration { display: none; }
-      & .marketplaces { margin-top: 16px; flex-wrap: wrap; gap: 8px 12px; }
+      & .marketplaces { margin-top: 22px; flex-wrap: wrap; gap: 10px 12px; }
       & .calculatorIntro {
         align-self: end;
-        margin-top: calc(124px + var(--card-rim));
+        margin-top: calc(140px + var(--card-rim));
       }
     }
   }
