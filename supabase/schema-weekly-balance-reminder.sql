@@ -1,4 +1,6 @@
--- DealHoàn: Job tự động gửi email nhắc rút tiền lúc 09:00 sáng Thứ 7 hàng tuần (giờ VN)
+-- DealHoàn: Job tự động gửi email nhắc rút tiền theo giờ Việt Nam (UTC+7):
+--   - 20:00 tối Thứ 3 & Thứ 6 hàng tuần
+--   - 09:00 sáng Thứ 7 hàng tuần
 -- cho tất cả người dùng có số dư khả dụng (balance) >= 10.000đ.
 -- Chạy 1 lần tại: Supabase Dashboard -> SQL Editor -> New query -> Run
 
@@ -89,17 +91,25 @@ do $$
 declare j record;
 begin
   for j in select jobid from cron.job where jobname in (
-    'dealhoan-weekly-balance-reminder'
+    'dealhoan-weekly-balance-reminder',
+    'dealhoan-balance-reminder-tue-fri-20h'
   ) loop
     perform cron.unschedule(j.jobid);
   end loop;
 end $$;
 
--- 5. Lập lịch chạy cố định 09:00 sáng Thứ 7 hàng tuần theo giờ Việt Nam (UTC+7)
--- 09:00 Thứ 7 UTC+7 = 02:00 Thứ 7 UTC -> biểu thức cron UTC: '0 2 * * 6' (6 = Thứ 7)
+-- 5. Lập lịch chạy cố định theo giờ Việt Nam (UTC+7):
+-- 5a. 09:00 sáng Thứ 7 UTC+7 = 02:00 Thứ 7 UTC -> '0 2 * * 6' (6 = Thứ 7)
 select cron.schedule(
   'dealhoan-weekly-balance-reminder',
   '0 2 * * 6',
+  $job$select dealhoan_private.invoke_weekly_balance_reminder();$job$
+);
+
+-- 5b. 20:00 tối Thứ 3 & Thứ 6 UTC+7 = 13:00 Thứ 3 & Thứ 6 UTC -> '0 13 * * 2,5' (2 = Thứ 3, 5 = Thứ 6)
+select cron.schedule(
+  'dealhoan-balance-reminder-tue-fri-20h',
+  '0 13 * * 2,5',
   $job$select dealhoan_private.invoke_weekly_balance_reminder();$job$
 );
 

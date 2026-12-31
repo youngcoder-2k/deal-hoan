@@ -4,27 +4,35 @@ const fs = require("node:fs");
 const path = require("node:path");
 const loadTs = require("./helpers/load-ts.cjs");
 
-test("getVietnamWeekKey anchors each Vietnam week to Saturday and cron SQL schedules Saturday 09:00 VN (02:00 UTC)", () => {
+test("getVietnamReminderSlotKey yields distinct VN calendar date keys for Tue 20:00, Fri 20:00, and Sat 09:00 and cron SQL schedules all 3 slots", () => {
   const load = loadTs({
     "@supabase/supabase-js": { createClient: () => ({}) },
     nodemailer: { createTransport: () => ({ sendMail: async () => ({}) }) },
   });
-  const { getVietnamWeekKey } = load("lib/email/weekly-balance-reminder.ts");
+  const { getVietnamWeekKey, getVietnamReminderSlotKey } = load("lib/email/weekly-balance-reminder.ts");
 
-  // Saturday 2026-12-12 09:00 VN = 2026-12-12T02:00:00Z
+  // Backward-compatible weekly Saturday anchor
   assert.equal(getVietnamWeekKey(Date.parse("2026-12-12T02:00:00Z")), "2026-12-12");
-  // Wednesday 2026-12-09 10:00 VN -> same week's Saturday
   assert.equal(getVietnamWeekKey(Date.parse("2026-12-09T03:00:00Z")), "2026-12-12");
-  // Sunday 2026-12-13 08:00 VN -> same weekend's Saturday
   assert.equal(getVietnamWeekKey(Date.parse("2026-12-13T01:00:00Z")), "2026-12-12");
-  // Next Saturday 2026-12-19 09:00 VN -> new week key
   assert.equal(getVietnamWeekKey(Date.parse("2026-12-19T02:00:00Z")), "2026-12-19");
+
+  // Per-day VN reminder slot keys: Tue 20:00, Fri 20:00, and Sat 09:00 in the same week are all distinct
+  const tue20h = Date.parse("2026-12-08T13:00:00Z"); // Tue 20:00 VN
+  const tue20hRetry = Date.parse("2026-12-08T13:15:00Z"); // Tue 20:15 VN (same slot -> deduped)
+  const fri20h = Date.parse("2026-12-11T13:00:00Z"); // Fri 20:00 VN
+  const sat09h = Date.parse("2026-12-12T02:00:00Z"); // Sat 09:00 VN
+  assert.equal(getVietnamReminderSlotKey(tue20h), "2026-12-08");
+  assert.equal(getVietnamReminderSlotKey(tue20hRetry), "2026-12-08");
+  assert.equal(getVietnamReminderSlotKey(fri20h), "2026-12-11");
+  assert.equal(getVietnamReminderSlotKey(sat09h), "2026-12-12");
 
   const sql = fs.readFileSync(
     path.join(process.cwd(), "supabase", "schema-weekly-balance-reminder.sql"),
     "utf-8"
   );
   assert.match(sql, /'0 2 \* \* 6'/, "pg_cron must schedule 02:00 UTC Saturday (= 09:00 VN Saturday)");
+  assert.match(sql, /'0 13 \* \* 2,5'/, "pg_cron must schedule 13:00 UTC Tue & Fri (= 20:00 VN Tue & Fri)");
   assert.match(sql, /notify-withdrawable-balance/);
 });
 

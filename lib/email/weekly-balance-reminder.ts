@@ -63,7 +63,7 @@ export function maskEmail(email: string): string {
 
 /**
  * Returns a stable weekly key in Asia/Ho_Chi_Minh (UTC+7) anchored to the week's Saturday
- * (YYYY-MM-DD), so duplicate triggers within the same weekly cycle never spam users twice.
+ * (YYYY-MM-DD). Retained for backward compatibility with existing callers/tests.
  */
 export function getVietnamWeekKey(nowMs = Date.now()): string {
   const vn = new Date(nowMs + VN_OFFSET_MS);
@@ -74,6 +74,20 @@ export function getVietnamWeekKey(nowMs = Date.now()): string {
   const y = sat.getUTCFullYear();
   const m = String(sat.getUTCMonth() + 1).padStart(2, "0");
   const d = String(sat.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Returns the Vietnam calendar date key (`YYYY-MM-DD` in UTC+7) for idempotent per-run
+ * deduplication across scheduled reminder slots (Tue 20:00, Fri 20:00, Sat 09:00 VN).
+ * Retries on the same day share the same key so users never get duplicate emails, while
+ * distinct reminder days in the same week each send cleanly.
+ */
+export function getVietnamReminderSlotKey(nowMs = Date.now()): string {
+  const vn = new Date(nowMs + VN_OFFSET_MS);
+  const y = vn.getUTCFullYear();
+  const m = String(vn.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(vn.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
 
@@ -268,9 +282,9 @@ async function fetchAuthUsersMap(
 }
 
 /**
- * Runs the weekly Saturday 09:00 AM (VN) withdrawable balance reminder job.
+ * Runs the scheduled withdrawable balance reminder job (Tue 20:00, Fri 20:00, Sat 09:00 VN).
  * Queries all users with `user_wallets.balance >= minBalance` (default 10,000 VND),
- * deduplicates per week via `weekly_balance_notifications`, and emails each user cleanly.
+ * deduplicates per scheduled day via `weekly_balance_notifications`, and emails each user cleanly.
  */
 export async function runWeeklyBalanceReminderJob(options?: {
   minBalance?: number;
@@ -288,7 +302,7 @@ export async function runWeeklyBalanceReminderJob(options?: {
 }): Promise<WeeklyReminderRunResult> {
   const startedAt = Date.now();
   const nowMs = options?.nowMs ?? startedAt;
-  const weekKey = getVietnamWeekKey(nowMs);
+  const weekKey = getVietnamReminderSlotKey(nowMs);
   const minBalance = Math.max(
     MIN_WITHDRAWABLE_BALANCE,
     Math.floor(Number(options?.minBalance) || MIN_WITHDRAWABLE_BALANCE)
